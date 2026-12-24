@@ -1,16 +1,14 @@
 <script lang="ts">
-  // Survey timeline: plays the cave growing trip by trip, in survey order. It only shows and hides
-  // trips (the same switch as the Show menu's Trips list), so nothing in the cave changes; when it is
-  // closed the trips shown before it started come back exactly as they were.
+  // Survey timeline: plays the cave growing trip by trip, in survey order. It only changes what the working views show
+  // for now (the transient trip filter, `setViewTrips`): nothing is written to the cave, so undo, collaborators and
+  // read-only caves are untouched. Closing it (or the panel going away) shows every trip again.
   import { onDestroy } from 'svelte';
   import { Play, Pause, X, SkipBack } from '@lucide/svelte';
-  import { filter } from '../lib/cave.svelte';
+  import { setViewTrips } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
 
   let { trips, onChange, onClose }: { trips: { id: string; name: string }[]; onChange: () => void; onClose: () => void } = $props();
 
-  /** The trips shown before the timeline took over, given back on close. */
-  const before = [...filter.hiddenTrips];
   /** Dates from the notebook, by trip id (the scene lists names only). */
   const dates = new Map<string, string>();
   try {
@@ -27,7 +25,7 @@
 
   function show(n: number) {
     step = Math.max(1, Math.min(trips.length, n));
-    filter.hiddenTrips = trips.slice(step).map((t) => t.id);
+    setViewTrips(trips.slice(step).map((t) => t.id));
     onChange();
   }
   function stopTimer() {
@@ -46,14 +44,17 @@
   }
   function close() {
     stopTimer();
-    filter.hiddenTrips = before;
+    setViewTrips([]);
     onChange();
     onClose();
   }
   // starts at the first trip, playing
   show(1);
   play();
-  onDestroy(stopTimer);
+  onDestroy(() => {
+    stopTimer();
+    setViewTrips([]);
+  });
 
   const current = $derived(trips[step - 1]);
   const date = $derived(current ? (dates.get(current.id) ?? '') : '');
@@ -76,7 +77,7 @@
       <option value={2.5}>Slow</option>
     </select>
   </label>
-  <button class="icon" title="Close the timeline and show the trips as they were" onclick={close}><X size={15} /></button>
+  <button class="icon" title="Close the timeline and show every trip" onclick={close}><X size={15} /></button>
 </div>
 
 <style>

@@ -4,7 +4,7 @@
   // differ. A change is written to every object that does not already have it, as undoable steps in the Stations history
   // (and the drawing's own). Nothing here is specific to a kind of object: a new property in the registry shows up here.
   import { untrack } from 'svelte';
-  import { FlipHorizontal2, Landmark, Lock, TriangleAlert, VolumeX } from '@lucide/svelte';
+  import { FlipHorizontal2, Landmark, Lock, RotateCcw, TriangleAlert, VolumeX } from '@lucide/svelte';
   import type { Component } from 'svelte';
   import LengthField from './LengthField.svelte';
   import PanelUndo from './PanelUndo.svelte';
@@ -147,9 +147,9 @@
     list.filter((p) => p.control === 'length').map((len) => ({ len, open: list.find((p) => p.id === `${len.id}_open`) }));
   /** The histories these edits go to: stations and shots in Stations, a drawn object in the view it was drawn in. */
   const scopes = $derived.by<{ scope: Scope; label: string }[]>(() => {
-    const names: Record<string, string> = { stations: 'the survey', map: 'the map', profile: 'the profile', section: 'the cross section', scans: 'the scans', cavers: 'the Cavers list', photos: 'Photos', notes: 'Notes', notebook: 'the notebook', sheets: 'the sheets', settings: 'settings' };
+    const names: Record<string, string> = { stations: 'the survey', map: 'the map', profile: 'the profile', section: 'the cross section', scans: 'the scans', cavers: 'the Cavers list', photos: 'Photos', notes: 'Notes', notebook: 'the notebook', sheets: 'the sheets', settings: 'settings', layers: 'the layers' };
     const seen = new Set<string>();
-    const own: Record<string, string> = { scan: 'scans', scanpage: 'scans', caver: 'cavers', photo: 'photos', voice: 'notes', measure: 'photos', trip: 'notebook', member: 'notebook', viewframe: 'sheets', sectiongrid: 'sheets', sheet: 'sheets', halo: 'settings' };
+    const own: Record<string, string> = { scan: 'scans', scanpage: 'scans', caver: 'cavers', photo: 'photos', voice: 'notes', measure: 'photos', trip: 'notebook', member: 'notebook', viewframe: 'sheets', sectiongrid: 'sheets', sheet: 'sheets', halo: 'settings', layer: 'layers' };
     for (const s of subjects) seen.add(s.type === 'drawn' ? (s.data as { view: string }).view : (own[s.type] ?? 'stations'));
     return [...seen].map((scope) => ({ scope: scope as Scope, label: `in ${names[scope] ?? scope}` }));
   });
@@ -219,16 +219,28 @@
       </select>
     </label>
   {:else if p.control === 'range'}
-    {@const shown = drag[p.id] ?? (sv.various ? null : (sv.value as number))}
-    <label class="rng"><span>{p.label} <b>{shown === null ? 'VARIOUS' : (p.format?.(shown) ?? String(shown))}</b></span>
+    {@const byk = !(p.id in drag) && !sv.various && sv.value === ''}
+    {@const shown = drag[p.id] ?? (sv.various || byk ? null : (sv.value as number))}
+    <label class="rng"><span>{p.label} {#if byk}<b class="byk">By Kind</b>{:else}<b>{shown === null ? 'VARIOUS' : (p.format?.(shown) ?? String(shown))}</b>{/if}</span>
       <input type="range" min={p.min} max={p.max} step={p.step} value={shown ?? p.min} aria-label={p.label}
         oninput={(e) => (drag[p.id] = Number(e.currentTarget.value))}
         onchange={(e) => { const v = Number(e.currentTarget.value); delete drag[p.id]; write(p, v); }} />
+      {#if p.byKind}<button class="small ico" title="By Kind" aria-label={`${p.label}: By Kind`} disabled={byk} onclick={() => write(p, '')}><RotateCcw size={14} /></button>{/if}
     </label>
   {:else if p.control === 'color'}
+    {@const hex = sv.various ? '' : String(sv.value ?? '')}
     <label class="clr"><span>{p.label}</span>
-      <input type="color" aria-label={p.label} value={sv.various || !sv.value ? '#e8e6e1' : String(sv.value)} onchange={(e) => write(p, e.currentTarget.value)} />
-      <button class="small" disabled={!sv.various && !sv.value} onclick={() => write(p, '')}>Auto</button>
+      <input type="color" aria-label={p.label} value={hex || '#e8e6e1'} onchange={(e) => write(p, e.currentTarget.value)} />
+      {#if p.byKind}
+        <input class="hex" type="text" maxlength="7" spellcheck="false" aria-label={`${p.label} code`} value={hex} placeholder={sv.various ? 'VARIOUS' : 'By Kind'}
+          onchange={(e) => {
+            const box = e.currentTarget;
+            if (!write(p, box.value.trim())) box.value = hex;
+          }} />
+        <button class="small ico" title="By Kind" aria-label={`${p.label}: By Kind`} disabled={!sv.various && !hex} onclick={() => write(p, '')}><RotateCcw size={14} /></button>
+      {:else}
+        <button class="small" disabled={!sv.various && !sv.value} onclick={() => write(p, '')}>Auto</button>
+      {/if}
     </label>
   {:else}
     <LengthField id={`common-${p.id}`} label={inside ? '' : p.label} prefix={inside ? short(p) : ''} name={p.label} min={p.min} placeholder={sv.various ? 'VARIOUS' : ''} bind:value={() => lens[p.id] ?? null, (v) => (lens[p.id] = v)} />
@@ -318,6 +330,10 @@
   .clr input[type='color'] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
   .small { font: inherit; font-size: 12px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); }
   .small:disabled { opacity: 0.5; }
+  .small.ico { display: inline-grid; place-items: center; min-width: 32px; min-height: 32px; padding: 0; }
+  .rng b.byk { color: var(--muted); font-weight: normal; font-style: italic; }
+  .rng .small.ico { align-self: flex-end; }
+  .clr input.hex { width: 8ch; font: inherit; }
   .undos { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .undo { display: inline-flex; gap: 2px; }
   .msg { color: var(--danger); font-size: 11px; }

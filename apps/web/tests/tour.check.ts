@@ -1,4 +1,5 @@
 // The tutorial's steps and navigation (lib/tour.ts). Run: npm run test:tour
+import { drawingSection } from '../src/lib/drawing-section.ts';
 import { STEPS, overlapArea, placeClear, progressPct, stepAfter, stepBefore, textOf, visibleSteps } from '../src/lib/tour.ts';
 
 let failures = 0;
@@ -31,6 +32,8 @@ check('the Wall step finishes on release of a stroke', free.find((x) => x.id ===
 check('the symbol step asks for a drag (place and scale)', free.find((x) => x.id === 'symbols-place')?.completeWhen === 'symbolDragged');
 check('the multi-select step also rings the contextual tab when it appears', free.find((x) => x.id === 'select')?.also === 'tab-context');
 check('the Selection tab step pulses to draw the eye', free.find((x) => x.id === 'selection-tab')?.pulse === true);
+// a pulse says "click this": steps that only point at a button the tutorial does not use stay steady (Nathan, 2026-12-23)
+check('Add scans and Align under map do not pulse', ['scans-add', 'scans-align'].every((id) => !free.find((x) => x.id === id)?.pulse));
 check('the Selection tab step switches the ribbon to that tab', free.find((x) => x.id === 'selection-tab')?.activate === true);
 check('the Selection tab step lights the ribbon body with its tab', (free.find((x) => x.id === 'selection-tab')?.union ?? []).includes('ribbon-body'));
 check('multi-select comes after Profile', ids.indexOf('profile') < ids.indexOf('select'));
@@ -84,6 +87,41 @@ check('empty list is 0', progressPct(0, 0) === 0);
   const full = { left: 0, top: 0, right: W, bottom: H };
   const p5 = placeClear({ x: 400, y: 300 }, full, pw, ph, W, H);
   check('a box that fills the window still gets a popup inside the window', p5.x >= 8 && p5.y >= 8 && p5.x + pw <= W - 8 && p5.y + ph <= H - 8);
+}
+
+// After Wall is picked the Map glides in to a stretch of passage (lib/drawing-section.ts)
+{
+  check('the Wall step still fits the whole cave, so the draw step reads as a move in', free.find((x) => x.id === 'wall')?.fit === true);
+  check('the draw step zooms in to a stretch for drawing, not the whole cave', ((s) => s?.zoom === 'drawing' && !s.fit)(free.find((x) => x.id === 'draw')));
+  check('symbols are placed at the same close view (it frames the same stretch again)', ((s) => s?.zoom === 'drawing' && !s.fit)(free.find((x) => x.id === 'symbols-place')));
+  check('no step between drawing and placing a symbol fits back out', free.slice(ids.indexOf('draw'), ids.indexOf('symbols-place') + 1).every((s) => !s.fit));
+  // Nathan (2026-12-23): the Map stays on the same close stretch for selecting, never zooming back out
+  check('selecting several things stays on the same close stretch', ((s) => s?.zoom === 'drawing' && !s.fit)(free.find((x) => x.id === 'select')));
+  check('no step from drawing to selecting fits back out', free.slice(ids.indexOf('draw'), ids.indexOf('select') + 1).every((s) => !s.fit));
+  type P = [number, number, number];
+  const leg = (from: P, to: P, style = 'new') => ({ from, to, style });
+  // a long level passage A1..A9 along x (10 m legs), a 40 m shaft down at A9 and a short side branch at A2
+  const A: P[] = Array.from({ length: 9 }, (_, i) => [i * 10, 0, 0] as P);
+  const legs = A.slice(1).map((p, i) => leg(A[i], p));
+  legs.push(leg(A[8], [80, 0, -40]), leg(A[1], [10, 3, 0]));
+  const scene = {
+    stations: [...A, [80, 0, -40] as P, [10, 3, 0] as P].map((at) => ({ at })),
+    legs,
+    lrud: A.flatMap((p) => [{ from: p, to: [p[0], p[1] + 2, p[2]] as P }, { from: p, to: [p[0], p[1] - 3, p[2]] as P }]),
+    bounds: [0, -3, -40, 80, 3, 0],
+  };
+  const b = drawingSection(scene)!;
+  const w = b[3] - b[0];
+  check('a stretch of 3 legs (4 stations) is framed, with margin', w > 30 && w < 45);
+  check('the stretch is near the middle of the cave', (b[0] + b[3]) / 2 > 25 && (b[0] + b[3]) / 2 < 55);
+  check('the stations\' walls (LRUD) are in the box', b[1] < -3 && b[4] > 2);
+  check('it does not run through a junction', b[0] >= 10 - 6);
+  check('the same scene gives the same stretch', JSON.stringify(drawingSection(scene)) === JSON.stringify(b));
+  // a shaft only: never zero size
+  const shaft = { stations: [{ at: [0, 0, 0] as P }, { at: [0, 0, -30] as P }], legs: [leg([0, 0, 0], [0, 0, -30])], bounds: [0, 0, -30, 0, 0, 0] };
+  const sb = drawingSection(shaft)!;
+  check('a cave with no level passage still gets a box of a few metres', sb[3] - sb[0] >= 4 && sb[4] - sb[1] >= 4);
+  check('no stations: nothing to frame', drawingSection({ stations: [], legs: [] }) === null);
 }
 
 console.log(failures ? `${failures} failed` : 'tour: all passed');

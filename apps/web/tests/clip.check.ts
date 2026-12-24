@@ -29,5 +29,18 @@ ok(!lead.lines[0].style.includes('ABC'), 'a leader is not fastened to the origin
   ok(c.lines[0].straight === '100', 'a copy keeps which stretches are straight');
   ok(c.lines[1].straight === undefined && c.lines[2].straight === undefined && c.lines[3].straight === undefined, 'flags that do not fit, or mark nothing, are left out');
 }
+// the layer goes with a copy (a paste into its view keeps it); one that is not an id is dropped, never the copy
+{
+  const c = clipFrom('profile', [
+    { kind: 'wall', points: [[0, 0], [1, 0]], layer: '6W2XJRXJ8A0N5HE1VJ7D4ME2WK' },
+    { kind: 'wall', points: [[0, 0], [1, 0]], layer: 'not an id' },
+    { kind: 'wall', points: [[0, 0], [1, 0]] },
+  ]);
+  ok(c.lines[0].layer === '6W2XJRXJ8A0N5HE1VJ7D4ME2WK' && c.lines[1].layer === undefined && c.lines[2].layer === undefined, 'a copy keeps its layer id');
+  const back = decodeClip(encodeClip(c));
+  ok(back?.lines[0].layer === '6W2XJRXJ8A0N5HE1VJ7D4ME2WK', 'the layer survives the clipboard');
+  const odd = decodeClip('cavecad-clip:' + JSON.stringify({ v: 1, view: 'map', lines: [{ kind: 'wall', points: [[0, 0], [1, 1]], widths: null, closed: false, text: '', style: '', layer: { x: 1 } }] }));
+  ok(!!odd && odd.lines[0].layer === undefined, 'a layer that is not an id is dropped, the line kept');
+}
 console.log(bad ? 'FAILED' : 'clip checks ok');
 process.exit(bad ? 1 : 0);

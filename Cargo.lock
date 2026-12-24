@@ -121,9 +121,11 @@ name = "cave-draw"
 version = "0.2.0"
 dependencies = [
  "cave-doc",
+ "cave-draw",
  "cave-geom",
  "cave-id",
  "cave-pattern",
+ "cave-style",
  "cave-survey",
  "cave-symbols",
  "serde_json",
@@ -248,6 +250,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "cave-layers"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-draw",
+ "cave-id",
+ "cave-photo",
+ "cave-style",
+ "cave-symbols",
+ "serde_json",
+]
+
+[[package]]
 name = "cave-log"
 version = "0.2.0"
 dependencies = [
@@ -367,6 +382,7 @@ dependencies = [
  "cave-fixture",
  "cave-geom",
  "cave-id",
+ "cave-layers",
  "cave-mesh",
  "cave-notebook",
  "cave-profile",
@@ -405,6 +421,8 @@ dependencies = [
 name = "cave-sheet"
 version = "0.2.0"
 dependencies = [
+ "cave-id",
+ "cave-style",
  "serde",
  "serde_json",
 ]
@@ -587,6 +605,7 @@ dependencies = [
  "cave-geomag",
  "cave-id",
  "cave-instrument",
+ "cave-layers",
  "cave-log",
  "cave-mesh",
  "cave-notebook",

@@ -19,6 +19,7 @@ cave-samples = { path = "../cave-samples" }
 cave-formats = { path = "../cave-formats" }
 cave-th2 = { path = "../cave-th2" }
 cave-scene = { path = "../cave-scene" }
+cave-layers = { path = "../cave-layers" }
 cave-style = { path = "../cave-style" }
 cave-dxf = { path = "../cave-dxf" }
 cave-draw = { path = "../cave-draw" }

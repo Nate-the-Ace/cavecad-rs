@@ -5,6 +5,12 @@
   // Gates come first (lib/gates.ts): until a cave is open only the Caves tab works; opening one shows Survey.
   // Each screen is made the first time it is opened and then kept (hidden, not destroyed), so switching back finds it
   // as it was, the Map's 3D view included. The ribbon is not shown: what the survey needs from it is in the Survey tab.
+  import PhonePeerSync from './PhonePeerSync.svelte';
+  import PhoneCaveMode from './PhoneCaveMode.svelte';
+  import PhoneGetReady from './PhoneGetReady.svelte';
+  import { Footprints } from '@lucide/svelte';
+  import { caveMode, openReady } from '../lib/cave-mode.svelte';
+  import { available as peerAvailable } from '../lib/peer-link.svelte';
   import QuickRef from './QuickRef.svelte';
   import { quickRef, closeQuickRef } from '../lib/quick-ref.svelte';
   import { untrack } from 'svelte';
@@ -83,12 +89,19 @@
 </script>
 
 <div class="phone shell-phone">
+  {#if caveMode.on && !gate}
+  <!-- cave mode (lib/cave-mode.svelte.ts): the only screen while a trip is on; End trip comes back here -->
+  <PhoneCaveMode />
+  {:else}
   <!-- one top bar: the menu of screens and views, the open cave (tap for Caves), you -->
   <div class="top">
     <ScreenMenu gated={!!gate} caveName={cave.hasCave && !forgotten ? caveLabel : ''} {dirty} />
     <button class="cave" aria-label="Caves: {caveLabel}{dirty ? ', unsaved changes' : ''}" onclick={() => showPhoneTab('caves')}>
       <span class="cname">{caveLabel}</span>{#if dirty && cave.hasCave}<span class="unsaved" title="Unsaved changes"></span>{/if}
     </button>
+    <!-- Start survey: Get ready, then cave mode -->
+    {#if cave.hasCave && !gate}<button class="startsv" aria-label="Start survey" title="Start survey" onclick={() => openReady()}><Footprints size={18} /></button>{/if}
+    {#if peerAvailable()}<PhonePeerSync />{/if}
     <!-- you: the same avatar and sync ring as the desktop's top-right icon, opening your account and feedback. Never
          locked by a gate, so a new user can always sign in to reach their caves on the server. -->
     <div class="me"><UserMenu /></div>
@@ -113,6 +126,8 @@
     {#if made.notebook}<section class="pane" aria-label="Notebook" hidden={tab !== 'notebook'}><PhoneNotebook /></section>{/if}
     {#if made.settings}<section class="pane" aria-label="Settings" hidden={tab !== 'settings'}><PhoneSettings /></section>{/if}
   </main>
+  {/if}
+  {#if caveMode.ready && !caveMode.on}<PhoneGetReady />{/if}
   <!-- the sheet after a voice note: on every screen, since the note may have been started on another -->
   {#if voice.sheet}
     <VoiceNoteSheet id={voice.sheet.id} scope={voice.sheet.scope} onrerecord={() => void rerecordSheet()} onclose={() => (voice.sheet = null)} />
@@ -123,6 +138,7 @@
 
 <style>
   .phone {
+    position: relative;
     display: flex; flex-direction: column; flex: 1; width: 100%; min-width: 0; height: 100%; background: var(--bg, var(--panel));
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box;
   }
@@ -131,6 +147,7 @@
   .cave { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; min-height: var(--p-hit); padding: 0 4px; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; touch-action: manipulation; }
   .cname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .unsaved { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
+  .startsv { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--p-row); min-height: var(--p-row); padding: 0; border: 1px solid var(--accent); border-radius: var(--p-radius); background: var(--panel-2); color: var(--accent); cursor: pointer; touch-action: manipulation; }
   .me { flex: none; display: flex; align-items: center; padding: 0 2px 0 0; }
   .panes { flex: 1; min-height: 0; position: relative; }
   .pane { position: absolute; inset: 0; overflow: hidden; }

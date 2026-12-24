@@ -20,8 +20,11 @@ fn sheet() -> SheetDef {
         twist: 0.0,
         locked: false,
         hidden: vec![],
+        layers: Default::default(),
+        trips: Default::default(),
         clip: vec![],
         label: "Detail".into(),
+        label_at: String::new(),
         shows: String::new(),
         extra: Default::default(),
     });
@@ -245,10 +248,9 @@ fn a_new_paper_refits_the_default_frame_and_keeps_the_others_on_the_paper() {
             turned: Some(true),
             ..Default::default()
         },
-        &none(),
     )
     .unwrap();
-    let want = default_rect(&d, &effective_values(&d, &none())).unwrap();
+    let want = default_rect(&d).unwrap();
     assert_eq!(
         d.frames[0].rect, want,
         "the frame that filled the old box fills the new one"
@@ -272,31 +274,41 @@ fn a_new_paper_refits_the_default_frame_and_keeps_the_others_on_the_paper() {
 }
 
 #[test]
-fn turning_the_band_off_gives_the_default_frame_the_whole_paper() {
+fn unband_grows_an_old_banded_main_frame_to_the_whole_box_once() {
+    // a sheet as an older version stored it: the band on and the main frame in the box above the furniture
     let mut d = sheet();
-    edit_sheet(
-        &mut d,
-        &[],
-        &SheetEdit {
-            band: Some(false),
-            ..Default::default()
-        },
-        &none(),
-    )
-    .unwrap();
+    d.band = true;
     let (w, h) = paper_size(&d).unwrap();
-    assert_eq!(d.frames[0].rect, [M, M, w - M, h - M]);
-    edit_sheet(
-        &mut d,
-        &[],
-        &SheetEdit {
-            band: Some(true),
-            ..Default::default()
-        },
-        &none(),
-    )
-    .unwrap();
-    assert!(d.frames[0].rect[1] > M, "back above the band");
+    let old = banded_rect(&d, &effective_values(&d, &none())).unwrap();
+    assert!(old[1] > M + 1.0, "the old box stood above the furniture");
+    d.frames[0].rect = old;
+    let detail = d.frames[1].rect;
+    let centres: Vec<[f64; 2]> = d.frames.iter().map(|f| f.center).collect();
+    let u = unband(&d, &none()).expect("a banded sheet is brought over");
+    assert!(!u.band, "the band flag is cleared");
+    assert_eq!(
+        u.frames[0].rect,
+        [M, M, w - M, h - M],
+        "the main frame fills the margin box"
+    );
+    assert_eq!(u.frames[1].rect, detail, "other frames stay");
+    assert_eq!(
+        u.frames.iter().map(|f| f.center).collect::<Vec<_>>(),
+        centres,
+        "no map centre moves"
+    );
+    assert_eq!(unband(&u, &none()), None, "once only");
+}
+
+#[test]
+fn unband_leaves_a_hand_sized_main_frame_alone() {
+    let mut d = sheet();
+    d.band = true;
+    let old = banded_rect(&d, &effective_values(&d, &none())).unwrap();
+    d.frames[0].rect = [old[0] + 1.0, old[1], old[2] - 2.0, old[3]];
+    let u = unband(&d, &none()).expect("a banded sheet is brought over");
+    assert!(!u.band);
+    assert_eq!(u.frames, d.frames, "no frame changes");
 }
 
 #[test]
@@ -309,15 +321,15 @@ fn a_sheet_name_must_be_given_and_not_taken() {
         ..Default::default()
     };
     assert_eq!(
-        edit_sheet(&mut d, others, &name("  "), &none()),
+        edit_sheet(&mut d, others, &name("  ")),
         Err(SheetError::EmptyName)
     );
     assert_eq!(
-        edit_sheet(&mut d, others, &name("cave map"), &none()),
+        edit_sheet(&mut d, others, &name("cave map")),
         Err(SheetError::NameTaken("cave map".into())),
         "names that differ only in case would print alike"
     );
-    edit_sheet(&mut d, others, &name(" Sheet 1 "), &none()).unwrap();
+    edit_sheet(&mut d, others, &name(" Sheet 1 ")).unwrap();
     assert_eq!(d.name, "Sheet 1", "its own name again is fine");
     assert_eq!(
         edit_sheet(
@@ -326,8 +338,7 @@ fn a_sheet_name_must_be_given_and_not_taken() {
             &SheetEdit {
                 paper: Some("Napkin".into()),
                 ..Default::default()
-            },
-            &none()
+            }
         ),
         Err(SheetError::UnknownPaper)
     );
@@ -405,10 +416,9 @@ fn a_main_frame_off_the_box_and_a_big_detail_end_on_a_smaller_paper() {
             turned: Some(true),
             ..Default::default()
         },
-        &none(),
     )
     .unwrap();
-    let want = default_rect(&d, &effective_values(&d, &none())).unwrap();
+    let want = default_rect(&d).unwrap();
     assert_eq!(d.frames[0].rect, want, "the main frame fills the new box");
     let (w, h) = paper_size(&d).unwrap();
     for f in &d.frames {
@@ -436,10 +446,10 @@ fn a_frame_within_a_hair_of_the_old_box_counts_as_filling_it() {
         &mut d,
         &[],
         &SheetEdit {
-            band: Some(false),
+            paper: Some(A4.into()),
+            turned: Some(true),
             ..Default::default()
         },
-        &none(),
     )
     .unwrap();
     let (w, h) = paper_size(&d).unwrap();
@@ -448,7 +458,7 @@ fn a_frame_within_a_hair_of_the_old_box_counts_as_filling_it() {
 
 #[test]
 fn a_generated_sheets_own_name_paper_or_title_change_keeps_it_from_its_grid() {
-    let edit = |d: &mut SheetDef, e: SheetEdit| edit_sheet(d, &[], &e, &none()).unwrap();
+    let edit = |d: &mut SheetDef, e: SheetEdit| edit_sheet(d, &[], &e).unwrap();
     let edited = |d: &SheetDef| d.auto.as_ref().unwrap().edited;
     let mut d = cell();
     edit(
@@ -481,4 +491,65 @@ fn a_generated_sheets_own_name_paper_or_title_change_keeps_it_from_its_grid() {
         },
     );
     assert!(edited(&d));
+}
+
+#[test]
+fn a_frame_label_goes_where_it_is_put_and_the_default_is_stored_as_nothing() {
+    let mut d = sheet();
+    let at = |d: &mut SheetDef, v: &str| {
+        edit_frame(
+            d,
+            "d",
+            &FrameEdit {
+                label_at: Some(v.into()),
+                ..Default::default()
+            },
+        )
+    };
+    at(&mut d, "bottom-right-out").unwrap();
+    assert_eq!(d.frames[1].label_at, "bottom-right-out");
+    assert_eq!(at(&mut d, "middle"), Err(SheetError::UnknownLabelPosition));
+    assert_eq!(
+        d.frames[1].label_at, "bottom-right-out",
+        "a refusal changes nothing"
+    );
+    at(&mut d, "top-left").unwrap();
+    assert_eq!(
+        d.frames[1].label_at, "",
+        "the default reads as an old sheet does"
+    );
+    assert!(!serde_json::to_string(&d).unwrap().contains("label_at"));
+    // a section cell's label is laid out by its grid
+    let mut c = cell();
+    assert_eq!(at(&mut c, "top-center"), Err(SheetError::FromGrid));
+}
+
+#[test]
+fn label_positions_sit_inside_or_just_outside_each_edge() {
+    let r = [1.0, 2.0, 5.0, 4.0];
+    let (len, h) = (1.0, 0.2);
+    let o = |a: &str| label_origin(r, a, len, h);
+    assert_eq!(o("top-left"), o(""), "empty is the default");
+    assert_eq!(o("nonsense"), o("top-left"));
+    let [x, y] = o("top-left");
+    assert!(x > r[0] && y + h < r[3], "inside the top left corner");
+    let [x, y] = o("top-center-out");
+    assert!(
+        (x + len / 2.0 - 3.0).abs() < 1e-9 && y > r[3],
+        "centred, above the top edge"
+    );
+    let [x, y] = o("bottom-right");
+    assert!(x + len < r[2] && y > r[1], "inside the bottom right corner");
+    let [x, y] = o("bottom-left-out");
+    assert!(
+        (x - r[0]).abs() < 1e-9 && y + h < r[1],
+        "below the bottom edge, flush left"
+    );
+    for a in LABEL_POSITIONS {
+        let [x, _] = o(a);
+        assert!(
+            x >= r[0] - 1e-9 && x + len <= r[2] + 1e-9,
+            "{a} stays within the frame's width"
+        );
+    }
 }

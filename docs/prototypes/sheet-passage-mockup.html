@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en" data-theme="dark" style="--bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --text-strong: #ffffff; --muted: #a9b8c6; --dim: #788ca1; --accent: #188cff; --accent-bg: #2e455c; --hover: #2e455c; --field: #121a21; --danger: #ff7b6b; --warn: #f0b24a; color-scheme: dark;">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sheet passage fill and overlaps</title>
+<!-- Sheet tools 1 (Nathan, 2026-12-23): passage fill (None / Flat tint / Depth wash / Height colours, darker near walls,
+     paper texture) and overlaps (Gap, Dashed, Shadow, Covers, each a switch). Sheets only; the Map, Profile, Cross
+     Section and sketchpad are untouched. Live: change anything and the sheet redraws. -->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .page { padding: 0 24px 80px; max-width: 1480px; }
+  h1 { font-size: 21px; margin: 26px 0 4px; color: var(--text-strong); }
+  .sub { color: var(--muted); max-width: 1000px; margin: 0 0 14px; }
+  .sub b, .lead b, li b { color: var(--text); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 40px 0 6px; border-top: 1px solid var(--line); padding-top: 20px; }
+  h2 b { color: var(--text-strong); letter-spacing: 0; text-transform: none; font-size: 17px; margin-left: 6px; }
+  .lead { color: var(--muted); max-width: 1000px; margin: 0 0 12px; }
+  svg.i { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  .app { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--bg); max-width: 1440px; }
+  .tabs { display: flex; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid var(--line); }
+  .tabs span { padding: 5px 12px; color: var(--muted); border-radius: 6px 6px 0 0; font-size: 12px; }
+  .tabs span.on { background: var(--panel); color: var(--text-strong); border: 1px solid var(--line); border-bottom-color: var(--panel); margin-bottom: -1px; }
+  .ribbon { height: 80px; display: flex; background: var(--panel); border-bottom: 1px solid var(--line); overflow: hidden; }
+  .grp { display: flex; flex-direction: column; padding: 4px 9px 0; border-right: 1px solid var(--line); flex: none; }
+  .grp .body { height: 58px; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+  .grp .row { display: flex; gap: 5px; align-items: center; height: 26px; }
+  .grp .name { font-size: 10px; color: var(--dim); text-align: center; height: 16px; line-height: 16px; }
+  .grp.new { background: linear-gradient(var(--panel), #1f2f40); }
+  .grp.new .name::after { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); margin-left: 5px; vertical-align: middle; }
+  .grp.ghost .body { color: var(--dim); font-size: 11px; justify-content: center; align-items: center; min-width: 70px; }
+  .lbl { color: var(--muted); font-size: 11px; }
+  select { background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; font: inherit; font-size: 12px; height: 24px; }
+  input[type=range] { accent-color: var(--accent); width: 80px; }
+  .sw { width: 24px; height: 24px; border-radius: 4px; border: 1px solid var(--line); padding: 0; cursor: pointer; background: none; }
+  input[type=color].sw { -webkit-appearance: none; appearance: none; }
+  input[type=color].sw::-webkit-color-swatch-wrapper { padding: 0; }
+  input[type=color].sw::-webkit-color-swatch { border: none; border-radius: 3px; }
+  .tg { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; width: 52px; height: 52px; border: 1px solid transparent; border-radius: 6px; background: none; color: var(--text); font-size: 10px; cursor: pointer; }
+  .tg:hover { background: var(--hover); }
+  .tg.on { background: var(--accent-bg); border-color: var(--accent); }
+  .tg svg.i { width: 20px; height: 20px; }
+  .panel { display: flex; flex-direction: column; height: 600px; }
+  .ptab { height: 28px; display: flex; align-items: center; padding: 0 10px; font-size: 12px; color: var(--text-strong); background: var(--panel); border-bottom: 1px solid var(--line); }
+  .desk { flex: 1; background: var(--panel-2); display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .sheet { width: 660px; height: 500px; box-shadow: 0 2px 14px rgba(0,0,0,.45); }
+  .sheet svg { width: 100%; height: 100%; display: block; }
+  .note { color: var(--muted); max-width: 1000px; padding-left: 18px; }
+  .qs { max-width: 1000px; }
+  .qs li { margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<div class="page">
+<h1>Passage fill and overlaps on sheets</h1>
+<p class="sub">Two more groups on the Sheets tab, next to Style and Kind (the dot marks what is new). Sheets only: the working views do not change. Saved with the cave as part of its style, one undo step per change; presets set sensible defaults. Everything is live.</p>
+
+<h2>1 <b>Sheets tab: Passage and Overlaps groups</b></h2>
+<p class="lead"><b>Passage</b>: fill mode (None, Flat tint, Depth wash, Height colours), the tint colour (flat tint only), transparency, how much darker the fill gets near the walls, and the paper texture (None, Paper grain, Watercolour). Depth wash and Height colours add a small key to the sheet's furniture. <b>Overlaps</b>: four switches for where one passage passes over another.</p>
+
+<div class="app">
+  <div class="tabs"><span>Home</span><span>Draw</span><span>Survey</span><span class="on">Sheets</span><span>View</span></div>
+  <div class="ribbon" id="ribbon"></div>
+  <div class="panel">
+    <div class="ptab">Sheet</div>
+    <div class="desk"><div class="sheet"><svg id="sv" viewBox="0 0 660 500"></svg></div></div>
+  </div>
+</div>
+<ul class="note">
+  <li>The upper passage here crosses over the lower one in the middle of the sheet; try each overlap switch on and off.</li>
+  <li>In B&amp;W printing the fill and keys print as greys; colours become greys of the same lightness.</li>
+  <li>Presets: Classic ink and Print B&amp;W start with fill None and Gap + Dashed; Field sketch with a flat buff tint, grain and Gap; Blueprint with Covers + Shadow.</li>
+</ul>
+
+<h2>Decided (Nathan, 2026-12-23)</h2>
+<ol class="qs">
+  <li><b>Key:</b> a Key checkbox in the Show group, on by default when a wash is picked.</li>
+  <li><b>Shadow:</b> light direction and softness are settings in the Overlaps group.</li>
+  <li><b>Upper passage:</b> from the survey only (higher floor where they cross).</li>
+  <li><b>Textures:</b> Paper grain, Watercolour, Parchment, Linen, Grid paper, Rock speckle (rock outside the passage only).</li>
+</ol>
+</div>
+
+<script>
+const I = {
+  gap: '<svg class="i" viewBox="0 0 24 24"><path d="M3 8h6M15 8h6M3 16h6M15 16h6M12 3v18"/></svg>',
+  dash: '<svg class="i" viewBox="0 0 24 24"><path d="M3 12h3M9 12h3M15 12h3M21 12h0"/><path d="M12 3v18"/></svg>',
+  shadow: '<svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="12" height="12" rx="1"/><path d="M8 20h12V8"/></svg>',
+  cover: '<svg class="i" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="8" rx="1"/><path d="M12 3v5M12 16v5"/></svg>',
+};
+const st = { light: 315, soft: 5, key: true, mode: 'flat', tint: '#d9cdb4', alpha: 0.6, edge: 0.4, texture: 'none', gap: true, dash: true, shadow: false, cover: true, paper: '#ffffff' };
+
+// two passages: lower runs left-right, upper crosses top-bottom over it
+const lower = { c: [[60, 300], [180, 280], [330, 300], [470, 270], [610, 290]], w: 34, z0: -30, z1: -42 };
+const upper = { c: [[300, 60], [320, 160], [330, 300], [345, 420], [380, 470]], w: 26, z0: -8, z1: -20 };
+function offsetPath(c, d) {
+  const out = [];
+  for (let i = 0; i < c.length; i++) {
+    const a = c[Math.max(0, i - 1)], b = c[Math.min(c.length - 1, i + 1)];
+    const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1;
+    out.push([c[i][0] - dy / L * d, c[i][1] + dx / L * d]);
+  }
+  return out;
+}
+const pathD = (pts) => 'M' + pts.map((p) => p.map((v) => v.toFixed(1)).join(',')).join(' L');
+function outline(p) { const l = offsetPath(p.c, p.w / 2), r = offsetPath(p.c, -p.w / 2).reverse(); return pathD([...l, ...r]) + ' Z'; }
+function depthColor(t) { const k = Math.round(230 - 170 * t); return `rgb(${k},${k},${k})`; }
+function heightColor(t) { const h = 220 - 200 * (1 - t); return `hsl(${h},70%,62%)`; }
+function fillFor(p, id) {
+  if (st.mode === 'flat') return st.tint;
+  const g = `url(#g-${id})`; return g;
+}
+function grad(p, id) {
+  const a = p.c[0], b = p.c[p.c.length - 1];
+  const zl = -42, zh = -8; const t0 = (p.z0 - zl) / (zh - zl), t1 = (p.z1 - zl) / (zh - zl);
+  const col = st.mode === 'depth' ? (t) => depthColor(1 - t) : heightColor;
+  return `<linearGradient id="g-${id}" gradientUnits="userSpaceOnUse" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"><stop offset="0" stop-color="${col(t0)}"/><stop offset="1" stop-color="${col(t1)}"/></linearGradient>`;
+}
+function draw() {
+  let defs = `<clipPath id="cu"><path d="${outline(upper)}"/></clipPath>`;
+  defs += `<mask id="notUpper"><rect width="660" height="500" fill="white"/><path d="${outline(upper)}" fill="black"/></mask>`;
+  defs += `<filter id="sh" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${st.soft}"/></filter>`;
+  defs += `<filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="3"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 .08 0"/></filter>`;
+  defs += `<filter id="wash"><feTurbulence type="fractalNoise" baseFrequency="0.015" numOctaves="3" seed="8"/><feColorMatrix values="0 0 0 0 .55  0 0 0 0 .45  0 0 0 0 .3  0 0 0 .12 0"/></filter>`;
+  defs += `<mask id="rockOnly"><rect width="660" height="500" fill="white"/><path d="${outline(upper)}" fill="black"/><path d="${outline(lower)}" fill="black"/></mask>`;
+  defs += `<filter id="edge"><feMorphology operator="erode" radius="1"/></filter>`;
+  if (st.mode === 'depth' || st.mode === 'height') defs += grad(lower, 'l') + grad(upper, 'u');
+  let g = `<defs>${defs}</defs><rect width="660" height="500" fill="${st.paper}"/>`;
+  g += `<rect x="16" y="16" width="628" height="468" fill="none" stroke="#111" stroke-width="1"/>`;
+  const fillPass = (p, id, extra = '') => {
+    if (st.mode === 'none') return '';
+    let s = `<path d="${outline(p)}" fill="${fillFor(p, id === 'l' ? 'l' : 'u')}" fill-opacity="${st.alpha}" ${extra}/>`;
+    if (st.edge > 0) s += `<path d="${outline(p)}" fill="none" stroke="#000" stroke-opacity="${(st.edge * 0.35).toFixed(2)}" stroke-width="${(p.w * 0.35).toFixed(1)}" clip-path="url(#c${id})" ${extra}/>`;
+    return s;
+  };
+  defs = '';
+  g = g.replace('</defs>', `<clipPath id="cl"><path d="${outline(lower)}"/></clipPath></defs>`);
+  // lower passage fill (covered by upper when Covers is on)
+  g += fillPass(lower, 'l', st.cover ? 'mask="url(#notUpper)"' : '');
+  // lower walls: dashed + lighter under the upper passage, gap at the crossing edges
+  const wallsL = [offsetPath(lower.c, lower.w / 2), offsetPath(lower.c, -lower.w / 2)];
+  for (const w of wallsL) {
+    g += `<path d="${pathD(w)}" fill="none" stroke="#111" stroke-width="1.6" mask="url(#notUpper)"/>`;
+    if (st.dash) g += `<path d="${pathD(w)}" fill="none" stroke="#111" stroke-opacity=".5" stroke-width="1.2" stroke-dasharray="5 4" clip-path="url(#cu)"/>`;
+    if (!st.dash && !st.gap) g += `<path d="${pathD(w)}" fill="none" stroke="#111" stroke-width="1.6" clip-path="url(#cu)"/>`;
+  }
+  if (st.gap) {
+    // a paper-coloured band either side of the upper walls breaks the lower walls where they meet
+    for (const w of [offsetPath(upper.c, upper.w / 2), offsetPath(upper.c, -upper.w / 2)]) g += `<path d="${pathD(w)}" fill="none" stroke="${st.paper}" stroke-width="7" clip-path="url(#cl)"/>`;
+  }
+  // shadow under the upper passage where it sits over the lower one
+  if (st.shadow) { const a = (st.light + 180) * Math.PI / 180, d = 6; g += `<path d="${outline(upper)}" transform="translate(${(Math.sin(a) * d).toFixed(1)},${(-Math.cos(a) * d).toFixed(1)})" fill="#000" fill-opacity=".35" filter="url(#sh)" clip-path="url(#cl)"/>`; }
+  // upper passage
+  g += fillPass(upper, 'u');
+  for (const w of [offsetPath(upper.c, upper.w / 2), offsetPath(upper.c, -upper.w / 2)]) g += `<path d="${pathD(w)}" fill="none" stroke="#111" stroke-width="1.6"/>`;
+  // survey legs
+  g += `<path d="${pathD(lower.c)}" fill="none" stroke="#d1352b" stroke-width="1" stroke-opacity=".8"/><path d="${pathD(upper.c)}" fill="none" stroke="#d1352b" stroke-width="1" stroke-opacity=".8"/>`;
+  // texture
+  if (st.texture === 'grain') g += `<rect width="660" height="500" filter="url(#grain)"/>`;
+  if (st.texture === 'wash') g += `<rect width="660" height="500" filter="url(#wash)"/>`;
+  if (st.texture === 'parchment') g += `<rect width="660" height="500" filter="url(#wash)" opacity="1.6"/><rect width="660" height="500" fill="none" stroke="#8a6a3a" stroke-opacity=".25" stroke-width="40"/>`;
+  if (st.texture === 'linen') { let l = ''; for (let x = 0; x < 660; x += 3) l += `M${x} 0V500`; for (let y = 0; y < 500; y += 3) l += `M0 ${y}H660`; g += `<path d="${l}" stroke="#000" stroke-opacity=".035" stroke-width=".8"/>`; }
+  if (st.texture === 'grid') { let l = ''; for (let x = 16; x < 644; x += 14) l += `M${x} 16V484`; for (let y = 16; y < 484; y += 14) l += `M16 ${y}H644`; g += `<path d="${l}" stroke="#4a7fb5" stroke-opacity=".18" stroke-width=".6"/>`; }
+  if (st.texture === 'rock') { let d = ''; let s = 7; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280; for (let i = 0; i < 900; i++) { const x = 16 + rnd() * 628, y = 16 + rnd() * 468; d += `M${x.toFixed(1)} ${y.toFixed(1)}l${(rnd() * 3).toFixed(1)} ${(rnd() * 2 - 1).toFixed(1)}`; } g += `<path d="${d}" stroke="#555" stroke-opacity=".5" stroke-width="1" mask="url(#rockOnly)"/>`; }
+  // furniture: title, scale bar, key when a wash is on
+  g += `<rect x="16" y="444" width="180" height="40" fill="${st.paper}" stroke="#111"/><text x="24" y="469" font-size="15" font-family="system-ui" fill="#111">PITFALL CAVE</text>`;
+  g += `<rect x="420" y="462" width="100" height="5" fill="none" stroke="#111"/><rect x="420" y="462" width="25" height="5" fill="#111"/><rect x="470" y="462" width="25" height="5" fill="#111"/><text x="420" y="457" font-size="8" font-family="system-ui" fill="#111">SCALE 1:500</text>`;
+  if ((st.mode === 'depth' || st.mode === 'height') && st.key) {
+    const col = st.mode === 'depth' ? (t) => depthColor(1 - t) : heightColor;
+    g += `<rect x="226" y="446" width="170" height="34" fill="${st.paper}" stroke="#111" stroke-width=".6"/>`;
+    for (let i = 0; i < 10; i++) g += `<rect x="${234 + i * 15.4}" y="452" width="15.4" height="9" fill="${col(1 - i / 9)}"/>`;
+    g += `<text x="234" y="474" font-size="8" font-family="system-ui" fill="#111">-8 m</text><text x="366" y="474" font-size="8" font-family="system-ui" fill="#111">-42 m</text><text x="292" y="474" font-size="8" font-family="system-ui" fill="#111">${st.mode === 'depth' ? 'DEPTH' : 'HEIGHT'}</text>`;
+  }
+  g += `<path d="M614 470 L614 432 M608 442 L614 430 L620 442" stroke="#111" fill="none"/><text x="610" y="428" font-size="9" font-family="system-ui" fill="#111">N</text>`;
+  document.getElementById('sv').innerHTML = g;
+}
+function ribbon() {
+  const r = document.getElementById('ribbon');
+  const flat = st.mode === 'flat', none = st.mode === 'none';
+  r.innerHTML = `
+  <div class="grp ghost"><div class="body">Paper and scale</div><div class="name">Paper and scale</div></div>
+  <div class="grp"><div class="body"><div class="row"><span class="lbl">☐ Title block ☐ Scale bar ☐ North</span></div><div class="row"><label class="lbl"><input type="checkbox" id="key" ${st.key ? "checked" : ""}> Key</label></div></div><div class="name">Show</div></div>
+  <div class="grp ghost"><div class="body">Style</div><div class="name">Style</div></div>
+  <div class="grp ghost"><div class="body">Kind</div><div class="name">Kind</div></div>
+  <div class="grp new"><div class="body">
+    <div class="row"><select id="mode" style="width:120px" title="Fill"><option value="none">No fill</option><option value="flat">Flat tint</option><option value="depth">Depth wash</option><option value="height">Height colours</option></select>
+      <input type="color" class="sw" id="tint" value="${st.tint}" title="Tint" ${flat ? '' : 'disabled'} style="${flat ? '' : 'opacity:.35'}">
+      <input type="range" id="alpha" min="10" max="100" step="5" value="${Math.round(st.alpha * 100)}" title="Fill strength ${Math.round(st.alpha * 100)} %" ${none ? 'disabled' : ''}></div>
+    <div class="row"><span class="lbl">Walls</span><input type="range" id="edge" min="0" max="100" step="5" value="${Math.round(st.edge * 100)}" title="Darker near walls ${Math.round(st.edge * 100)} %" ${none ? 'disabled' : ''}>
+      <select id="tex" title="Texture"><option value="none">No texture</option><option value="grain">Paper grain</option><option value="wash">Watercolour</option><option value="parchment">Parchment</option><option value="linen">Linen</option><option value="grid">Grid paper</option><option value="rock">Rock speckle</option></select></div>
+  </div><div class="name">Passage</div></div>
+  <div class="grp new"><div class="body" style="flex-direction:row;align-items:center;gap:2px">
+    <button class="tg ${st.gap ? 'on' : ''}" data-k="gap" title="Gap: the lower walls break where the upper passage crosses">${I.gap}Gap</button>
+    <button class="tg ${st.dash ? 'on' : ''}" data-k="dash" title="Dashed: the lower walls dashed and lighter under the upper passage">${I.dash}Dashed</button>
+    <button class="tg ${st.shadow ? 'on' : ''}" data-k="shadow" title="Shadow: a soft shadow under the upper passage">${I.shadow}Shadow</button>
+    <button class="tg ${st.cover ? 'on' : ''}" data-k="cover" title="Covers: the upper fill hides the lower one">${I.cover}Covers</button>
+    <div style="display:flex;flex-direction:column;gap:4px;margin-left:6px"><div class="row"><span class="lbl">Light</span><select id="light" title="Light comes from" ${st.shadow ? '' : 'disabled'}>${[['315','Top left'],['0','Top'],['45','Top right'],['90','Right'],['135','Bottom right'],['180','Bottom'],['225','Bottom left'],['270','Left']].map(([v,t]) => `<option value="${v}" ${+v === st.light ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <div class="row"><span class="lbl">Soft</span><input type="range" id="soft" min="1" max="12" step="1" value="${st.soft}" title="Shadow softness" ${st.shadow ? '' : 'disabled'}></div></div>
+  </div><div class="name">Overlaps</div></div>
+  <div class="grp ghost"><div class="body">Save</div><div class="name">Save</div></div>`;
+  document.getElementById('mode').value = st.mode;
+  document.getElementById('tex').value = st.texture;
+  document.getElementById('mode').onchange = (e) => { st.mode = e.target.value; all(); };
+  document.getElementById('tint').oninput = (e) => { st.tint = e.target.value; draw(); };
+  document.getElementById('alpha').oninput = (e) => { st.alpha = e.target.value / 100; draw(); };
+  document.getElementById('edge').oninput = (e) => { st.edge = e.target.value / 100; draw(); };
+  document.getElementById('tex').onchange = (e) => { st.texture = e.target.value; draw(); };
+  const lt = document.getElementById('light'); if (lt) lt.onchange = (e) => { st.light = +e.target.value; draw(); };
+  const sf = document.getElementById('soft'); if (sf) sf.oninput = (e) => { st.soft = +e.target.value; draw(); };
+  document.getElementById('key').onchange = (e) => { st.key = e.target.checked; draw(); };
+  r.querySelectorAll('.tg').forEach((b) => b.onclick = () => { st[b.dataset.k] = !st[b.dataset.k]; all(); });
+}
+function all() { ribbon(); draw(); }
+all();
+</script>
+</body>
+</html>

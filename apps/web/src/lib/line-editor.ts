@@ -38,8 +38,9 @@ export function topLineAt<T extends { points: Pt[]; closed?: boolean; kind?: str
  */
 export function linesAt<T extends { points: Pt[]; closed?: boolean; kind?: string; text?: string; style?: string; straight?: string }>(lines: T[], toScreen: (p: Pt) => Pt, x: number, y: number, reachPx: number, paperPx?: number, ornament?: OrnamentOf): number[] {
   const out: number[] = [];
-  for (let i = lines.length - 1; i >= 0; i--) if (reach(lines[i], toScreen, x, y, paperPx, ornament) <= reachPx) out.push(i);
-  for (let i = lines.length - 1; i >= 0; i--) if (!out.includes(i) && isFillKind(lines[i].kind) && lines[i].points.length >= 3 && insideCurve(lines[i].points.map(toScreen), x, y, lines[i].straight)) out.push(i);
+  const locked = (i: number) => isLocked(lines[i]); // a locked layer or trip is never picked
+  for (let i = lines.length - 1; i >= 0; i--) if (!locked(i) && reach(lines[i], toScreen, x, y, paperPx, ornament) <= reachPx) out.push(i);
+  for (let i = lines.length - 1; i >= 0; i--) if (!out.includes(i) && !locked(i) && isFillKind(lines[i].kind) && lines[i].points.length >= 3 && insideCurve(lines[i].points.map(toScreen), x, y, lines[i].straight)) out.push(i);
   return out;
 }
 
@@ -58,6 +59,9 @@ export interface EditableLine {
   /** Which stretches are straight instead of curved: one 0 or 1 per point (1: the stretch leaving that point), or none. */
   straight?: string;
 }
+
+/** True for a line on a locked layer or trip (the scene marks it `locked`): drawn, never picked, erased or carried on. */
+export const isLocked = (l: object): boolean => !!(l as { locked?: boolean }).locked;
 
 export interface Hooks<T extends EditableLine> {
   /** The lines drawn in this view, in drawing order. */
@@ -78,8 +82,6 @@ export interface Hooks<T extends EditableLine> {
   /** Deletes a line (one undoable edit). */
   remove: (id: string) => void;
   redraw: () => void;
-  /** True for a type that is switched off in the Show menu (it cannot be picked, seen or erased). */
-  hidden?: (kind: string | undefined) => boolean;
   /** How many pixels a millimetre of paper is here (a leader's text is sized on paper), when the view knows. */
   paperPx?: () => number;
   /** The marks that dress a shaped line, so it can be picked by any part of them. */
@@ -142,10 +144,9 @@ export class LineEditor<T extends EditableLine = EditableLine> {
     return nearestVertex(this.shown(), exclude, this.h.toScreen, x, y, snapReach());
   }
 
-  /** The lines that are switched on (every labelled symbol with its label's note point). */
+  /** The lines drawn here (every labelled symbol with its label's note point); a hidden layer's never reach the view. */
   private shown(): T[] {
-    const hide = this.h.hidden;
-    return resolveLeaders(withLabelSpots(hide ? this.h.lines().filter((l) => !hide(l.kind)) : this.h.lines()));
+    return resolveLeaders(withLabelSpots(this.h.lines()));
   }
 
   /** The lines to draw: the one being dragged shows its live points. */
@@ -311,7 +312,8 @@ export class LineEditor<T extends EditableLine = EditableLine> {
     return out;
   }
 
-  /** The lines the eraser may cut: those switched on in the Show menu, in the view's own metres (lib/eraser-drag.ts). */
+  /** The lines the eraser and Trim see, in the view's own metres (lib/eraser-drag.ts): a locked layer's or trip's line
+   *  keeps its `locked` mark, so it is never cut but still bounds a Trim (as AutoCAD lets a locked object be an edge). */
   erasable(): T[] {
     return this.shown();
   }
@@ -401,7 +403,7 @@ export class LineEditor<T extends EditableLine = EditableLine> {
     const now = this.h.ids ? this.h.ids() : [this.h.selected()];
     if (!now.includes(line.id)) this.h.select(line.id);
     this.h.redraw();
-    return () => lines.filter((k) => k.kind === line.kind).map((k) => k.id);
+    return () => lines.filter((k) => k.kind === line.kind && !isLocked(k)).map((k) => k.id); // a locked layer's lines are never picked
   }
 
   /** The words of the stamp (symbol, text or leader) at screen (`x`, `y`), with where they start on screen: what a double click edits. Null when none. */
@@ -414,9 +416,11 @@ export class LineEditor<T extends EditableLine = EditableLine> {
     return spot ? { id: l.id, text: l.text ?? '', kind: l.kind ?? '', ...spot } : null;
   }
 
-  /** The ids of every line drawn in this view that is switched on (what Select All picks). */
+  /** The ids of every line drawn in this view that may be picked (what Select All picks): never a locked one. */
   allIds(): string[] {
-    return this.shown().map((k) => k.id);
+    return this.shown()
+      .filter((k) => !isLocked(k))
+      .map((k) => k.id);
   }
 
   /** Delete or Backspace removes the selected line; Escape lets go of it. Returns true if the key was used. */
@@ -458,10 +462,11 @@ export function endsOnItsStart(pts: Pt[], reach = scaled(PICKUP_REACH)): boolean
 
 /** The open line of kind `kind` with an end near screen (`x`, `y`): which line, which end, where on screen. */
 export function endpointNear<T extends EditableLine>(lines: T[], kind: string, toScreen: (p: Pt) => Pt, x: number, y: number, reach = scaled(PICKUP_REACH)): { line: T; atStart: boolean; at: Pt } | null {
+  if (kind === 'name') return null; // a passage name is words along a curve: never carried on
   let best: { line: T; atStart: boolean; at: Pt } | null = null;
   let bestD = reach;
   for (const line of lines) {
-    if (line.closed || line.kind !== kind || line.points.length < 2) continue;
+    if (line.closed || line.kind !== kind || line.points.length < 2 || isLocked(line)) continue; // a locked layer's line is never carried on
     for (const atStart of [false, true]) {
       const at = toScreen(atStart ? line.points[0] : line.points[line.points.length - 1]);
       const d = Math.hypot(at[0] - x, at[1] - y);

@@ -5,7 +5,7 @@ let bad = 0;
 const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m); } };
 const near = (a: number, b: number, e = 1e-9) => Math.abs(a - b) <= e;
 
-// The Sheets tab's list, as the engine gives it (a sample of it).
+// The Sheet panel's Scale list, as the engine gives it (a sample of it).
 const scales = [
   { label: '1" = 10 ft', feet_per_inch: 10, metric: false },
   { label: '1" = 20 ft', feet_per_inch: 20, metric: false },

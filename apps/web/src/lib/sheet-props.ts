@@ -3,8 +3,9 @@
 // properties share; the properties themselves are added beside them (frameProps, gridProps, sheetProps, titleProps).
 // Engine-free (the engine comes in as small IO interfaces), so the rules are checked in Node.
 import { MIXED, type Prop, type Subject, type Value } from './properties.ts';
-import type { FrameEdit, GridPatch, SectionGridParams, SheetEdit, TitleValue } from './engine';
+import type { FrameEdit, GridPatch, RunInfo, SectionGridParams, SheetEdit, TitleValue } from './engine';
 import { parseScale } from './sheet-scale.ts';
+import { familyShown, vpShowPatch, type FrameLayer } from './frame-layers.ts';
 
 /** A picked viewframe: which sheet it is on, that sheet's name and grid (a section cell's), and the frame as stored. */
 export interface FrameData {
@@ -12,7 +13,7 @@ export interface FrameData {
   sheetName: string;
   /** The section grid that made the sheet, or ''. */
   group: string;
-  frame: { id: string; feet_per_inch: number; twist: number; locked: boolean; hidden: string[]; label: string; shows: string };
+  frame: { id: string; feet_per_inch: number; twist: number; locked: boolean; hidden: string[]; label: string; label_at?: string; shows: string; layers?: Record<string, FrameLayer>; trips?: Record<string, boolean> };
 }
 /** A title block's typed words and what each field prints now (typed or the notebook's). */
 export interface TitleData {
@@ -32,7 +33,6 @@ export interface SheetData extends TitleData {
   name: string;
   paper: string;
   turned: boolean;
-  band: boolean;
 }
 
 /** The title block fields a person types (`cave_sheet::title::FIELDS` without the Sheet line, which is the sheet's
@@ -54,8 +54,8 @@ export const TITLE_FIELDS = [
 ] as const;
 
 /** The eight Shows buttons of a viewframe (decision 15): the walls, the centreline, one per Draw-tab family (keys
- * are `cave_style::TOOL_GROUPS` names), every symbol, and everything else. Which kinds each holds is asked at write
- * time, so the list follows the cave. */
+ * are `cave_style::TOOL_GROUPS` names), every symbol, and everything else. Each switches VP Show on the default layers
+ * of its kinds (`cave_layers::frame_families`, asked at write time, so the list follows the cave). */
 export const FAMILIES = [
   { key: 'walls', label: 'Walls', face: 'Walls' },
   { key: 'centreline', label: 'Centreline', face: 'Centre' },
@@ -95,15 +95,28 @@ export function splitFrame(id: string): [string, string] {
   return [id.slice(0, i), id.slice(i + 1)];
 }
 
-/** The engine call a viewframe's settings write through (lib/engine.ts). */
+/** The engine call a viewframe's settings write through (lib/engine.ts), and the runs a profile frame may show. */
 export interface FrameIO {
   sheetSetFrame(sheet: string, frame: string, e: FrameEdit): string;
+  profileRuns?(adjusted: boolean): RunInfo[];
+}
+
+/** What a profile frame's `shows` starts with; the run's key follows (cave-sheet's `PROFILE_SHOWS`). */
+export const PROFILE_SHOWS = 'profile:';
+
+/** Run choices for a profile frame: each run of the cave (`key · N stations`), plus each held run no longer listed. */
+export function runChoices(runs: RunInfo[], held: string[]): [string, string][] {
+  const out: [string, string][] = runs.map((r) => [r.key, `${r.key} · ${r.stations} station${r.stations === 1 ? '' : 's'}`]);
+  for (const k of held) if (k && !out.some(([v]) => v === k)) out.push([k, `${k} (not in the cave now)`]);
+  return out;
 }
 
 const fd = (s: Subject): FrameData => s.data as FrameData;
 const isFrame = (s: Subject): boolean => s.type === 'viewframe';
 const isCell = (s: Subject): boolean => isFrame(s) && fd(s).frame.shows.startsWith('section:');
 const isMapFrame = (s: Subject): boolean => isFrame(s) && !isCell(s);
+const isProfileFrame = (s: Subject): boolean => isFrame(s) && fd(s).frame.shows.startsWith(PROFILE_SHOWS);
+const runOf = (s: Subject): string => fd(s).frame.shows.slice(PROFILE_SHOWS.length);
 const readOnly = () => 'error: this is read only';
 
 /** Scale choices: the listed scales (`[feet per inch, label]`), after any `first`, plus each held scale not listed as
@@ -117,10 +130,30 @@ export function scaleChoices(list: [number, string][], held: number[], first: [s
 /** What to type for a scale. */
 export const SCALE_HELP = 'type a scale like 1:250 or 1" = 20 ft (1:10 to 1:100000)';
 
-/** A viewframe's settings (decisions 2, 11–16): Frame (Scale, 1:N, Twist, Lock, Label), Shows (eight families), and
- * for a section cell Lock, LRUD ticks, Station mark and read-only Scale, Twist and Grid. `scales` lists the plot
- * scales in the View tab's units; `kindsOf` says which kinds a Shows family holds now. */
-export function frameProps<S extends Subject>(io: FrameIO, scales: () => [number, string][], kindsOf: (family: string) => string[]): Prop<S>[] {
+/** Where a frame's label sits along the border (the engine's `LABEL_POSITIONS` without `-out`). */
+export const LABEL_SPOTS: [string, string][] = [
+  ['top-left', 'Top left'],
+  ['top-center', 'Top centre'],
+  ['top-right', 'Top right'],
+  ['bottom-left', 'Bottom left'],
+  ['bottom-center', 'Bottom centre'],
+  ['bottom-right', 'Bottom right'],
+];
+/** A frame's stored label place split into its spot and whether it is outside the border. */
+export function labelAt(stored: string | undefined): { spot: string; out: boolean } {
+  const v = stored ?? '';
+  const out = v.endsWith('-out');
+  const spot = out ? v.slice(0, -4) : v;
+  return { spot: LABEL_SPOTS.some(([k]) => k === spot) ? spot : 'top-left', out };
+}
+/** The stored value for a spot and side (the default, inside top left, is the engine's `top-left`). */
+export const labelAtValue = (spot: string, out: boolean): string => `${spot}${out ? '-out' : ''}`;
+
+/** A viewframe's settings (decisions 2, 11–16): Frame (Scale, 1:N, Twist, Lock, Label), Shows (eight families, each
+ * VP Show of its layers in that frame), and for a section cell Lock, LRUD ticks, Station mark and read-only Scale,
+ * Twist and Grid. `scales` lists the plot scales in the View tab's units; `layersOf` says which layers a Shows family
+ * switches now in a frame whose `shows` is given (a profile frame: the profile's layers; a plan frame: the plan's). */
+export function frameProps<S extends Subject>(io: FrameIO, scales: () => [number, string][], layersOf: (family: string, shows: string) => string[]): Prop<S>[] {
   const set = (s: S, e: FrameEdit) => io.sheetSetFrame(fd(s).sheet, fd(s).frame.id, e);
   // a mixed pick: a locked frame keeps its scale and twist (the hint says how many), so the change goes to the rest
   const unlessLocked = (s: S, e: FrameEdit) => (fd(s).frame.locked ? 'ok' : set(s, e));
@@ -137,8 +170,14 @@ export function frameProps<S extends Subject>(io: FrameIO, scales: () => [number
     control: 'toggle',
     look: 'button',
     applies: isMapFrame,
-    read: (s) => familyState(fd(s).frame.hidden, kindsOf(family)),
-    write: (s, v) => set(s, { hidden: withFamily(fd(s).frame.hidden, kindsOf(family), !!v) }),
+    read: (s) => {
+      const v = familyShown(fd(s).frame, layersOf(family, fd(s).frame.shows));
+      return v === 'mixed' ? MIXED : v;
+    },
+    write: (s, v) => {
+      const ids = layersOf(family, fd(s).frame.shows);
+      return ids.length ? set(s, { layers: vpShowPatch(ids, !!v) }) : 'ok';
+    },
   });
   const cellShows = (key: 'lrud' | 'mark', label: string): Prop<S> => ({
     id: `cell.${key}`,
@@ -179,6 +218,38 @@ export function frameProps<S extends Subject>(io: FrameIO, scales: () => [number
     { id: 'frame.twist', label: 'Twist', group: 'Frame', control: 'angle', applies: isMapFrame, disabled: lockedWhy, read: (s) => fd(s).frame.twist, write: (s, v) => unlessLocked(s, { twist: v === null ? 0 : Number(v) }) },
     { id: 'frame.locked', label: 'Lock', group: 'Frame', control: 'toggle', look: 'button', face: 'lock', applies: isFrame, read: (s) => fd(s).frame.locked, write: (s, v) => set(s, { locked: !!v }) },
     { id: 'frame.label', label: 'Label', group: 'Frame', control: 'text', one: true, applies: isMapFrame, read: (s) => fd(s).frame.label, write: (s, v) => set(s, { label: String(v ?? '') }) },
+    {
+      id: 'frame.labelSpot',
+      label: 'Label at',
+      group: 'Frame',
+      control: 'select',
+      options: () => LABEL_SPOTS,
+      applies: isMapFrame,
+      read: (s) => labelAt(fd(s).frame.label_at).spot,
+      write: (s, v) => set(s, { label_at: labelAtValue(String(v), labelAt(fd(s).frame.label_at).out) }),
+    },
+    {
+      id: 'frame.labelOut',
+      label: 'Label side',
+      group: 'Frame',
+      control: 'select',
+      look: 'segmented',
+      options: () => [['in', 'Inside'], ['out', 'Outside']],
+      applies: isMapFrame,
+      read: (s) => (labelAt(fd(s).frame.label_at).out ? 'out' : 'in'),
+      write: (s, v) => set(s, { label_at: labelAtValue(labelAt(fd(s).frame.label_at).spot, v === 'out') }),
+    },
+    {
+      // the run a profile frame shows; the engine centres the frame on the new run's band
+      id: 'frame.run',
+      label: 'Run',
+      group: 'Frame',
+      control: 'select',
+      options: (subjects = []) => runChoices(io.profileRuns?.(true) ?? [], subjects.filter(isProfileFrame).map(runOf)),
+      applies: isProfileFrame,
+      read: (s) => runOf(s),
+      write: (s, v) => (String(v ?? '').trim() ? set(s, { run: String(v) }) : 'error: choose a run'),
+    },
     ...FAMILIES.map((f) => shows(f.key, f.label, f.face)),
     cellShows('lrud', 'LRUD ticks'),
     cellShows('mark', 'Station mark'),
@@ -289,7 +360,8 @@ export interface SheetIO {
   sheetSet(sheet: string, e: SheetEdit): string;
 }
 
-/** A stored sheet's settings (decisions 4, 21, 22): Name (one sheet at a time), Paper, Portrait, Band for the title. */
+/** A stored sheet's settings (decisions 4, 21, 22): Name (one sheet at a time), Paper, Portrait. The
+ * title block, scale bar and north arrow always sit over the map, so there is no band to turn on or off. */
 export function sheetProps<S extends Subject>(io: SheetIO, papers: () => string[]): Prop<S>[] {
   const sd = (s: S) => s.data as SheetData;
   const isSheet = (s: S) => s.type === 'sheet';
@@ -298,6 +370,5 @@ export function sheetProps<S extends Subject>(io: SheetIO, papers: () => string[
     { id: 'sheet.name', label: 'Name', group: 'Name', control: 'text', one: true, applies: isSheet, read: (s) => sd(s).name, write: (s, v) => set(s, { name: String(v ?? '') }) },
     { id: 'sheet.paper', label: 'Paper', group: 'Paper', control: 'select', options: () => papers().map((p): [string, string] => [p, p]), applies: isSheet, read: (s) => sd(s).paper, write: (s, v) => set(s, { paper: String(v) }) },
     { id: 'sheet.turned', label: 'Portrait', group: 'Paper', control: 'toggle', applies: isSheet, read: (s) => sd(s).turned, write: (s, v) => set(s, { turned: !!v }) },
-    { id: 'sheet.band', label: 'Band for the title', group: 'Paper', control: 'toggle', applies: isSheet, read: (s) => sd(s).band, write: (s, v) => set(s, { band: !!v }) },
   ];
 }

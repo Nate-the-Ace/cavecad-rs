@@ -62,6 +62,17 @@ pub enum Kind {
     /// the prefix its clashing station names were given. Its id comes from that cave's id, so the record is one object
     /// wherever the bring-in is repeated.
     CaveFold,
+    /// A layer: a name, whether it shows, is locked or prints, and a look. A kind's default layer has an id made from
+    /// its palette key; a layer a person made has a random id.
+    Layer,
+    /// A named group of layers in the layer manager (one level of nesting: `GroupParent`).
+    LayerGroup,
+    /// One layer filed in one group; its id comes from the pair, so filing it twice on two devices is one entry.
+    LayerGroupMember,
+    /// A saved layer state: what each layer's switches and look were, restored on request.
+    LayerState,
+    /// One trip's things on one layer: Show, Lock and Plot for just those. Its id comes from the pair.
+    TripLayer,
 }
 
 /// The type of value a field holds.
@@ -285,6 +296,21 @@ pub enum Field {
     /// that leaves that point (to the next, or from the last back to the first on a loop) is straight, `0` when it is
     /// part of the smooth curve. Empty, or of another length than the points, means every stretch is curved.
     FeatureStraight,
+    /// This one drawn thing's own ink colour, `#rrggbb`, when it differs from its kind's (Map Style). Empty: By Kind.
+    FeatureColor,
+    /// This one drawn thing's own line weight, paper millimetres (Map Style). Empty: By Kind.
+    FeatureWeight,
+    /// This one drawn thing's own opacity, 0 to 1 (Map Style). Empty: By Kind.
+    FeatureOpacity,
+    /// A paper-coloured mask behind this symbol or text: `1` on, `0` off, empty By Kind (Map Style).
+    FeatureMask,
+    /// How big this symbol's or text's mask is against its own extent (1.0 its border, 1.1 ten percent larger). Empty: By Kind.
+    FeatureMaskScale,
+    /// This one word's own type family on sheets (`sans`, `serif`, `mono`, `cond`), when it differs from its kind's
+    /// (Map Style). Empty: By Kind.
+    FeatureFont,
+    /// This one word's own italic on sheets: `1` italic, `0` upright, empty By Kind (Map Style).
+    FeatureItalic,
     /// Free-form tags.
     FeatureTags,
     /// Which symbol from the palette.
@@ -488,6 +514,93 @@ pub enum Field {
     PhotoTiltGiven,
     /// The language the voice note's transcript is made in (BCP-47, `en-US`); empty: the device's own language.
     NoteLanguage,
+    /// The layer's name.
+    LayerName,
+    /// True when the layer is switched off (hidden).
+    LayerHidden,
+    /// True when the layer is locked: its things show but cannot be changed.
+    LayerLocked,
+    /// True when the layer is left off sheets (does not plot).
+    LayerNoPlot,
+    /// A note a person left on the layer.
+    LayerNote,
+    /// The layer's colour, as text; empty to keep each thing's own.
+    LayerColor,
+    /// The layer's line weight in paper mm; not set to keep each thing's own.
+    LayerWeight,
+    /// The layer's line type, by name; empty to keep each thing's own.
+    LayerLinetype,
+    /// The layer's opacity from 0 to 1; not set to keep each thing's own.
+    LayerOpacity,
+    /// Unused (superseded by one field per part, `LayerMask` ... `LayerTaper`, 2026-12-23); carried for files that hold
+    /// it. Was the layer's word, mask and taper look parts: part name to value text.
+    LayerLook,
+    /// True for a layer a person made (false for a kind's default layer).
+    LayerOwn,
+    /// The group's name.
+    GroupName,
+    /// The group this group sits in (one level of nesting); none for a top-level group.
+    GroupParent,
+    /// The group the member is filed in.
+    MemberGroup,
+    /// The layer filed in the group.
+    MemberLayer,
+    /// The saved layer state's name.
+    StateName,
+    /// What each layer's switches and look were: layer id to a record of them.
+    StateRecords,
+    /// True when everything of the trip is switched off.
+    TripHidden,
+    /// True when everything of the trip is locked.
+    TripLocked,
+    /// True when everything of the trip is left off sheets.
+    TripNoPlot,
+    /// The trip of the pair.
+    TripLayerTrip,
+    /// The layer of the pair.
+    TripLayerLayer,
+    /// True when the trip's things on this layer are switched off.
+    TripLayerHidden,
+    /// True when the trip's things on this layer are locked.
+    TripLayerLocked,
+    /// True when the trip's things on this layer are left off sheets.
+    TripLayerNoPlot,
+    /// The layer a drawn line or area is on; none for its kind's default layer.
+    FeatureLayer,
+    /// The layer a symbol is on; none for its kind's default layer.
+    SymbolLayer,
+    /// The layer a word is on; none for its kind's default layer.
+    TextLayer,
+    /// A layer of your own's mask behind its symbols and words: `1` on, `0` off, empty to keep the default.
+    LayerMask,
+    /// A layer of your own's mask size, 1 to 3 times; not set to keep the default.
+    LayerMaskScale,
+    /// A layer of your own's font (`sans`, `serif`, `mono`, `cond`); empty to keep the default.
+    LayerFont,
+    /// A layer of your own's italic: `1` on, `0` off, empty to keep the default.
+    LayerItalic,
+    /// A layer of your own's letter case, by name; empty to keep the default.
+    LayerCase,
+    /// A layer of your own's letter spacing in em; not set to keep the default.
+    LayerSpacing,
+    /// A layer of your own's word size in pt; not set to keep the default.
+    LayerSize,
+    /// A layer of your own's line taper in paper mm; not set to keep the default.
+    LayerTaper,
+    /// True when a default group (one from the catalogue, at an id made from its path) was deleted.
+    GroupGone,
+    /// True when the layer is taken out of the group (a default layer out of the group the catalogue files it in).
+    MemberOut,
+    /// The view a layer of your own belongs to: `plan` (or empty), `profile` or `section`. Only things drawn in that
+    /// view may be moved onto it (Nathan, 2026-12-23: Plan, Profile and Section drawings are on separate layers).
+    LayerPlane,
+    /// The views the member draws on the trip's phones, in cave mode: `plan`, `profile` and `section`, comma-separated
+    /// in that order; empty for none (that phone adds photos, clips and notes only).
+    MemberDraws,
+    /// A cross-section sketch drawn ahead of the survey (phone cave mode): the name of the station it is drawn at, kept
+    /// until a station of that name exists; the sketch then shows at that station (matched by name, ignoring case).
+    /// Empty on a sketch that names its station by `FeatureStation`.
+    FeatureStationLabel,
 }
 
 impl Field {
@@ -564,7 +677,9 @@ impl Field {
             FeatureFlip => (K::Feature, V::Flag),
             FeatureText | FeatureNote => (K::Feature, V::Text),
             FeatureAnchored => (K::Feature, V::Anchored),
-            FeatureStyle | FeatureStraight => (K::Feature, V::Text),
+            FeatureStyle | FeatureStraight | FeatureColor | FeatureMask | FeatureFont
+            | FeatureItalic => (K::Feature, V::Text),
+            FeatureWeight | FeatureOpacity | FeatureMaskScale => (K::Feature, V::Number),
             FeatureTags => (K::Feature, V::Map),
             SymbolName => (K::Symbol, V::Text),
             SymbolAt => (K::Symbol, V::Point),
@@ -619,6 +734,41 @@ impl Field {
                 (K::Photo, V::Number)
             }
             NoteLanguage => (K::VoiceNote, V::Text),
+            LayerName => (K::Layer, V::Text),
+            LayerHidden => (K::Layer, V::Flag),
+            LayerLocked => (K::Layer, V::Flag),
+            LayerNoPlot => (K::Layer, V::Flag),
+            LayerNote => (K::Layer, V::Text),
+            LayerColor => (K::Layer, V::Text),
+            LayerWeight => (K::Layer, V::Number),
+            LayerLinetype => (K::Layer, V::Text),
+            LayerOpacity => (K::Layer, V::Number),
+            LayerLook => (K::Layer, V::Map),
+            LayerOwn => (K::Layer, V::Flag),
+            GroupName => (K::LayerGroup, V::Text),
+            GroupParent => (K::LayerGroup, V::Ref),
+            MemberGroup => (K::LayerGroupMember, V::Ref),
+            MemberLayer => (K::LayerGroupMember, V::Ref),
+            StateName => (K::LayerState, V::Text),
+            StateRecords => (K::LayerState, V::Map),
+            TripHidden => (K::Trip, V::Flag),
+            TripLocked => (K::Trip, V::Flag),
+            TripNoPlot => (K::Trip, V::Flag),
+            TripLayerTrip => (K::TripLayer, V::Ref),
+            TripLayerLayer => (K::TripLayer, V::Ref),
+            TripLayerHidden => (K::TripLayer, V::Flag),
+            TripLayerLocked => (K::TripLayer, V::Flag),
+            TripLayerNoPlot => (K::TripLayer, V::Flag),
+            FeatureLayer => (K::Feature, V::Ref),
+            SymbolLayer => (K::Symbol, V::Ref),
+            TextLayer => (K::Text, V::Ref),
+            LayerMask | LayerFont | LayerItalic | LayerCase => (K::Layer, V::Text),
+            LayerMaskScale | LayerSpacing | LayerSize | LayerTaper => (K::Layer, V::Number),
+            GroupGone => (K::LayerGroup, V::Flag),
+            MemberOut => (K::LayerGroupMember, V::Flag),
+            LayerPlane => (K::Layer, V::Text),
+            MemberDraws => (K::TripMember, V::Text),
+            FeatureStationLabel => (K::Feature, V::Text),
         }
     }
 

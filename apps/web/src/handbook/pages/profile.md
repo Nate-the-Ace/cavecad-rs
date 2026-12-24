@@ -32,7 +32,7 @@ The Profile shows one run of the cave from the side, so you can see how the pass
 
 ### Cross sections beside stations
 
-1. Tick **Sections** in the toolbar. Sketches made in the [Cross Section](section) panel appear beside their stations.
+1. Click into the Profile panel and tick **Sections** in the **Show** group of its Profile tab on the ribbon. Sketches made in the [Cross Section](section) panel appear beside their stations.
 2. Drag one to place it. The drop is saved.
 
 ### Continue a line
@@ -48,7 +48,7 @@ When you start a stroke on the end of an open line of the same kind, it carries 
 | "N stations on side branches are not on this band." | Branches off the run are not drawn here | Pick the branch from the **Run** list |
 | "N sketches hang on stations that are not on this band." | Some sketches belong to stations on another run | Pick the run that holds those stations |
 | "A fill needs a loop: draw all the way around the area." | A filled area was not closed | Draw all the way round the area |
-| Sketches next to stations are missing | **Sections** is not ticked | Tick **Sections** |
+| Sketches next to stations are missing | **Sections** is not ticked | Tick **Sections** in the Profile tab |
 
 ## Related
 

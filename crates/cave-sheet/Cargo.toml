@@ -10,3 +10,5 @@ workspace = true
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
+cave-style = { path = "../cave-style" }
+cave-id = { path = "../cave-id" }

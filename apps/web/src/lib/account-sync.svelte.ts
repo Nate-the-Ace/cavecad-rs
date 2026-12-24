@@ -22,6 +22,7 @@ import { X1_MARKS_KEY, reloadX1Marks } from './x1-marks.svelte';
 import { HOLD_TO_TALK_KEY, reloadPhonePrefs } from './phone-prefs.svelte';
 import { account } from './account.svelte';
 import { aliasesForAccount, aliasesFromAccount } from './aliases.svelte';
+import { stylesForAccount, stylesFromAccount } from './map-style.svelte';
 import { signedInPhase } from './gates';
 
 /** Only a member's settings go to an account: a free user's (or the app's while it is still asking who this is) never do. */
@@ -81,7 +82,7 @@ const parse = (t: string | null): unknown => {
   }
 };
 
-type Pref = { key: 'settings' | 'dock' | 'aliases'; read(): unknown; write(v: unknown): void; /** A device with nothing of this kind (read gives null) sends nothing at all. */ silentWhenNone?: boolean };
+type Pref = { key: 'settings' | 'dock' | 'aliases' | 'styles'; read(): unknown; write(v: unknown): void; /** A device with nothing of this kind (read gives null) sends nothing at all. */ silentWhenNone?: boolean };
 
 const settings: Pref = {
   key: 'settings',
@@ -154,7 +155,16 @@ const aliasPrefs: Pref = {
   silentWhenNone: true,
 };
 
-const PREFS = [settings, dock, aliasPrefs];
+// The caver's own Map Style presets, like the aliases: their own "newer copy wins", and a device that never had any
+// sends nothing (lib/map-style.svelte.ts).
+const stylePrefs: Pref = {
+  key: 'styles',
+  read: () => stylesForAccount(),
+  write: (v) => stylesFromAccount(v),
+  silentWhenNone: true,
+};
+
+const PREFS = [settings, dock, aliasPrefs, stylePrefs];
 const atKey = (p: Pref) => `cavecad.sync.${p.key}.at`;
 const seen: Record<string, string> = {};
 

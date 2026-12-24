@@ -2,7 +2,7 @@
 // distance is its size (radius, in the view's metres) and whose direction is its up. Used by the selected
 // symbol's tab (Size and Rotation), so a symbol can be resized and turned exactly, not only by dragging.
 import { engine } from './engine';
-import { cave } from './cave.svelte';
+import { cave, wireFilter } from './cave.svelte';
 import { isSymbolKind } from './symbols';
 
 type Pt = [number, number];
@@ -31,8 +31,8 @@ export function placedPoints(id: string, view: string): Pt[] | null {
     const p = list?.find((s) => s.id === id)?.points;
     return p ? p.map((q) => [q[0], q[1]] as Pt) : null;
   };
-  if (view === 'map') return pick(engine.mapLines(cave.adjusted));
-  if (view === 'profile') return pick(engine.profileBand(cave.run, cave.adjusted)?.sketches);
+  if (view === 'map') return pick(engine.mapLines(cave.adjusted, wireFilter()));
+  if (view === 'profile') return pick(engine.profileBand(cave.run, cave.adjusted, wireFilter())?.sketches);
   if (view === 'section') return pick(engine.sectionAt(cave.adjusted, cave.station, false)?.sketches);
   return null;
 }
@@ -52,6 +52,7 @@ export function setShape(id: string, view: string, change: { size?: number; rota
  * where the note was pulled to, and a label added back starts beside the symbol again. Returns `ok` or why not. */
 export function setText(id: string, text: string): string {
   const info = engine.lineInfo(id);
+  if (info?.kind === 'name' && !text.trim()) return 'ok'; // a passage name keeps its words: clearing them is no edit
   if (info && isSymbolKind(info.kind) && !text.trim()) {
     const pts = placedPoints(id, info.view);
     if (pts && pts.length > 2) return engine.editLineText(id, pts.slice(0, 2), text, cave.adjusted);

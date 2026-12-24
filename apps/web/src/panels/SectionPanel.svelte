@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { caveMode } from '../lib/cave-mode.svelte';
   import { drawGrips } from '../lib/grips';
   import { paneGripHover } from '../lib/grip-menu.svelte';
   import { phone } from '../lib/phone.svelte';
@@ -13,9 +14,10 @@
   import { drawViewDirection } from '../lib/viewport/photo-mark';
   import { onTheme } from '../lib/theme';
   import { Maximize, ChevronLeft, ChevronRight } from '@lucide/svelte';
+  import { offerCommands } from '../lib/panel-commands.svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
   import { GRID_OPACITY_DEFAULT, drawGrid, gridChoice } from '../lib/sketch-grid';
-  import { looks } from '../lib/ink';
+  import { looks, viewKindLook } from '../lib/ink';
   import { drawHandles, drawStrokes, ornamentFor } from '../lib/section-glyph';
   import { LineEditor, endpointNear, endsOnItsStart, joinFit } from '../lib/line-editor';
 import { PaneSnap } from '../lib/snap-pane';
@@ -44,7 +46,8 @@ import { planFrame } from '../lib/snap-types';
   import { guideSets } from '../lib/clip-walls.svelte';
   import { drawGuides, guideThings } from '../lib/clip-walls';
   import { cloudOpacity, sectionDots } from '../lib/depth-view';
-  import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, filter, wireFilter, haloFade, haloOn, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
+  import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, wireFilter, haloFade, haloOn, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
+  import { scanTripShown } from '../lib/layers.svelte';
   import { drawScan } from '../lib/scan-draw';
   import { cleanScan, cleaned, givePoint, have, placedOutline, scanImage, scans, scansUnder, waitingForPoint } from '../lib/scans.svelte';
   import { piecePath, scanRefId } from '../lib/scan-ref';
@@ -108,7 +111,6 @@ import { planFrame } from '../lib/snap-types';
     snap: (x, y, id) => psnap.pick(x, y, id)?.p ?? null,
     paperPx: () => (scale * drawing.scale) / 1000,
     ornament: (l) => ornamentFor(l.kind ?? '', l.id ?? '', smooth(l.points, null, 10, !!l.closed, (l as { straight?: string }).straight).pts, !!l.closed, [[0, 0]] as [number, number][]).lines,
-    hidden: (kind) => !!kind && filter.hiddenTypes.includes(kind),
   });
 
   // Object snap, the same as on the map: markers, tooltip, guides, the one-pick menu (Shift or Ctrl right click).
@@ -120,7 +122,6 @@ import { planFrame } from '../lib/snap-types';
     wants: (): boolean => (!!cave.tool && !isEraseTool(cave.tool)) || (copyOp.on && copyOp.view === 'section') || (pasteOp.on && pasteOp.view === 'section') || editor.dragging || !!cave.arrowOp.op,
     redraw: () => schedule(),
     stamp: (kind) => isStampKind(kind),
-    hidden: (kind) => !!kind && filter.hiddenTypes.includes(kind),
     openMenu: (x, y) => (snap.menu = { x, y }),
   });
   // A new tool starts with a clean pick (and the eraser's circle goes when the Eraser is put down).
@@ -176,9 +177,10 @@ import { planFrame } from '../lib/snap-types';
   function refresh() {
     if (!ready) return;
     stations = engine.sectionStations(cave.adjusted, true, wireFilter());
-    if (!stations.some((s) => s.id === cave.station)) cave.station = (stations.find((s) => s.outlined) ?? stations[0])?.id ?? '';
+    // a station the survey has not reached (`ahead:<name>`, cave mode's At chip) is kept: its section is drawn ahead
+    if (!cave.station.startsWith('ahead:') && !stations.some((s) => s.id === cave.station)) cave.station = (stations.find((s) => s.outlined) ?? stations[0])?.id ?? '';
     section = cave.station ? engine.sectionAt(cave.adjusted, cave.station, true, wireFilter()) : null;
-    placed = cave.station ? engine.scanPlacements(`section:${cave.station}`, cave.adjusted).filter((p) => !filter.hiddenTrips.includes(p.trip) && have(p.path)) : [];
+    placed = cave.station ? engine.scanPlacements(`section:${cave.station}`, cave.adjusted).filter((p) => scanTripShown(p.trip) && have(p.path)) : [];
     fixedHere = !!cave.station && engine.scene(cave.adjusted).stations.some((x) => x.id === cave.station && x.benchmark);
     frameOnce();
     schedule();
@@ -189,7 +191,6 @@ import { planFrame } from '../lib/snap-types';
     void cave.version;
     void cave.adjusted;
     void cave.station;
-    void filter.hiddenTrips.length;
     void scans.paths.length; // scans appear when they are added or their folder is opened
     void scans.fetched; // a page of the cave arrived from the server
     void option('showScansSection', true);
@@ -197,6 +198,7 @@ import { planFrame } from '../lib/snap-types';
     void option('gridOpacity', GRID_OPACITY_DEFAULT);
     void haloOn();
     void option('handInk', false); // Ink style redraws every line
+    void option('layerLooks', false); // so does Layer looks
     void haloReach();
     void haloFade();
     void option('scanOpacity', 0.5);
@@ -345,6 +347,9 @@ import { planFrame } from '../lib/snap-types';
       }
     }
 
+    // the measured outline (LRUD) and points: in the theme's look, or with the Layer looks switch on in their layers'
+    const lrudLook = viewKindLook('lrud');
+    const pointLook = viewKindLook('splay');
     // the measured outline: a guide to trace against, never the passage itself
     if (s.outline.length >= 3) {
       g.beginPath();
@@ -360,21 +365,23 @@ import { planFrame } from '../lib/snap-types';
       g.globalAlpha = 1;
       // light and dashed: only a reference to trace against
       g.setLineDash([6, 4]);
-      g.strokeStyle = c.muted;
-      g.globalAlpha = 0.5;
-      g.lineWidth = 1.2;
+      g.strokeStyle = lrudLook?.color ?? c.muted;
+      g.globalAlpha = 0.5 * (lrudLook?.opacity ?? 1);
+      g.lineWidth = lrudLook ? Math.max(0.75, lrudLook.weight * 0.6) : 1.2;
       g.lineJoin = 'round';
       g.stroke();
       g.globalAlpha = 1;
       g.setLineDash([]);
     }
-    g.fillStyle = c.muted;
+    g.fillStyle = pointLook?.color ?? c.muted;
+    g.globalAlpha = pointLook?.opacity ?? 1;
     for (const p of s.measured) {
       const [x, y] = toScreen(p[0], p[1]);
       g.beginPath();
       g.arc(x, y, 3.2, 0, Math.PI * 2);
       g.fill();
     }
+    g.globalAlpha = 1;
 
     // what has been sketched
     const look = looks();
@@ -561,6 +568,10 @@ import { planFrame } from '../lib/snap-types';
       if (editor.press(e.clientX - r.left, e.clientY - r.top, e.shiftKey || e.metaKey || e.ctrlKey)) return;
     }
     const draws = !!cave.tool && !middle && e.button === 0 && (e.pointerType !== 'touch' || option('finger', true)) && !!section;
+    if (draws && cave.tool === 'name') {
+      message = 'Passage names are drawn in the Map';
+      return;
+    }
     if (draws) {
       if (isStampKind(cave.tool)) {
         // A symbol: press where it goes, drag to say which way is up and how big.
@@ -828,6 +839,8 @@ import { planFrame } from '../lib/snap-types';
     else doUndo();
   }
 
+  $effect(() => offerCommands('section', { fit, step }));
+
   function step(by: number) {
     const next = stations[index + by];
     if (next) cave.station = next.id;
@@ -932,36 +945,39 @@ import { planFrame } from '../lib/snap-types';
       openContextMenu(e.clientX, e.clientY, lineItems('section', similar, editWords));
     }}
   ></canvas>
-  <div class="bar" bind:clientHeight={barH}>
+  <!-- cave mode: the At chip (PhoneSectionAt) picks the station; the map keeps only that -->
+  <div class="bar" class:gone={caveMode.on && phone.on} bind:clientHeight={barH}>
     <button title="Previous station" disabled={index <= 0} onclick={() => step(-1)}><ChevronLeft size={15} /></button>
     <select bind:value={cave.station} aria-label="Station">
       {#each stations as s}<option value={s.id}>{s.label}{s.outlined ? '' : ' (no walls)'}{s.sketches ? ` · ${s.sketches} sketch${s.sketches === 1 ? '' : 'es'}` : ''}</option>{/each}
     </select>
     <button title="Next station" disabled={index < 0 || index >= stations.length - 1} onclick={() => step(1)}><ChevronRight size={15} /></button>
-    <!-- this Cross Section's own scans switch: the Map and the Profile keep theirs -->
-    <label class="show" title="Show the scanned section pages aligned under this Cross Section (only here; the Map and the Profile have their own)"><input type="checkbox" checked={option('showScansSection', true)} onchange={(e) => setOption('showScansSection', e.currentTarget.checked)} /> Scans</label>
+    {#if phone.on && !caveMode.on}
+      <!-- the phone has no ribbon: this Cross Section's own scans switch stays here (the Map and the Profile keep theirs) -->
+      <label class="show" title="Show the scanned section pages aligned under this Cross Section (only here; the Map and the Profile have their own)"><input type="checkbox" checked={option('showScansSection', true)} onchange={(e) => setOption('showScansSection', e.currentTarget.checked)} /> Scans</label>
+    {/if}
     <PanelUndo scope="section" label="in this cross section" />
     <button title="Fit (or double middle-click)" onclick={fit}><Maximize size={15} /></button>
   </div>
-  {#if ready && !stations.length}
+  {#if ready && !stations.length && !cave.station.startsWith('ahead:')}
     <div class="empty">No surveyed legs</div>
   {:else if message}
     <div class="note warn" role="status">{message}</div>
-  {:else if caption}
+  {:else if caption && !(caveMode.on && !section?.note)}
     <div class="note" class:warn={!!section?.note} role="status">{caption}</div>
   {/if}
 </div>
 
 <style>
+  .bar.gone { display: none; }
   .section { position: relative; height: 100%; overflow: hidden; background: var(--panel-2); }
   canvas { position: absolute; inset: 0; display: block; touch-action: none; outline: none; }
   .bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; width: fit-content; max-width: calc(100% - 16px); }
   select, button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
   select { max-width: 200px; }
-  .show { display: flex; gap: 4px; align-items: center; color: var(--muted); }
+  .show { display: flex; gap: 4px; align-items: center; color: var(--muted); font-size: 12px; white-space: nowrap; }
   button:disabled { opacity: 0.4; cursor: default; }
   .note { position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 6px 10px; font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
   .note.warn { color: var(--text); border-color: var(--warn); }
   .empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; color: var(--muted); font-size: 13px; }
-  .show { display: flex; gap: 4px; align-items: center; color: var(--muted); font-size: 12px; white-space: nowrap; }
 </style>

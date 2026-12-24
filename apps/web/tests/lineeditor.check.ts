@@ -37,12 +37,23 @@ ok(ed.refitLine('nothing', 5) === false, 'no such line');
 lines.push({ id: 'sym', kind: 'sym-pit', points: [[0, 0], [0, 10]], widths: null });
 ok(ed.refitLine('sym', 5) === false, 'a symbol has no curve to re-fit');
 lines.pop(); lines.pop();
-// the eraser cuts the lines the view shows, in the view's own metres; a type switched off in the Show menu is left alone
+// the eraser cuts the lines the view shows, in the view's own metres; a locked layer's line is left alone, and Select All
+// skips it too
 {
-  const shownEd = new LineEditor({ lines: () => [...lines, { id: 'h', kind: 'ledge', points: [[0, 0], [1, 1]], widths: null }], toScreen: (p) => p, toWorld: (x, y) => [x, y], selected: () => '', select: () => {}, commit: () => {}, remove: () => {}, redraw: () => {}, hidden: (k) => k === 'ledge' });
+  const lockedLine = { id: 'h', kind: 'ledge', points: [[0, 0], [1, 1]], widths: null, locked: true } as EditableLine;
+  const shownEd = new LineEditor({ lines: () => [...lines, lockedLine], toScreen: (p) => p, toWorld: (x, y) => [x, y], selected: () => '', select: () => {}, commit: () => {}, remove: () => {}, redraw: () => {} });
   const ids = shownEd.erasable().map((l) => l.id);
-  ok(ids.includes('a') && ids.includes('b') && !ids.includes('h'), 'the eraser reaches shown lines only');
+  ok(ids.includes('a') && ids.includes('b') && shownEd.erasable().find((l) => l.id === 'h')?.locked === true, 'the eraser sees a locked line, marked locked (an edge for Trim, never cut)');
   ok(shownEd.erasable().find((l) => l.id === 'b')?.points[1][0] === 100, 'in the view\'s own metres');
+  const all = shownEd.allIds();
+  ok(all.includes('a') && all.includes('b') && !all.includes('h'), 'Select All skips a locked line');
+  ok(shownEd.display().some((l) => l.id === 'h'), 'a locked line is still drawn');
+  const twin = { id: 'h2', kind: 'ledge', points: [[0, 300], [100, 300]], widths: null } as EditableLine;
+  const simEd = new LineEditor({ lines: () => [lockedLine, twin], toScreen: (p) => p, toWorld: (x, y) => [x, y], selected: () => '', select: () => {}, commit: () => {}, remove: () => {}, redraw: () => {} });
+  const similar = simEd.contextAt(50, 300)?.() ?? [];
+  ok(similar.includes('h2') && !similar.includes('h'), 'Select similar skips a locked line of the same kind');
+  ok(endpointNear([lockedLine], 'ledge', (p) => p, 1, 1) === null, 'a locked line is never carried on from its end');
+  ok(endpointNear([{ ...lockedLine, locked: false } as EditableLine], 'ledge', (p) => p, 1, 1)?.line.id === 'h', 'an unlocked one is');
 }
 // picking up an unclosed line where it ended
 const open: EditableLine[] = [

@@ -10,11 +10,10 @@ A station clip taken on a phone with depth is the cave's LiDAR: the phone measur
 
 ## The clip's points
 
-A clip with depth shows as points at its station: in 3D on the Map, and as dots in the Profile and Cross Section. Where the phone saw a station card the clip sits exactly, drawn full strength. Where no card was in view the clip is **placed by compass** and its points are paler: right in direction, less sure in position. A clip where the phone measured **no direction** places nothing and shows no points. Map menu > Survey > **Clip depth points** shows or hides them.
+A clip with depth shows as points at its station: in 3D on the Map, and as dots in the Profile and Cross Section. Where the phone saw a station card the clip sits exactly, drawn full strength. Where no card was in view the clip is **placed by compass** and its points are paler: right in direction, less sure in position. A clip where the phone measured **no direction** places nothing and shows no points. On the desktop, **Clip depth points** in the **Clips** group of the Map tab (click into the Map panel) shows or hides them; on the phone it is Map menu > Survey > **Clip depth points**.
 
 ## The procedure
 
-![Walls from clips at A4: right-click the clip's points, the guides in the Map, Profile and Cross Section, Make wall lines, Done](walls-from-clips.mp4)
 
 1. On the Map, right-click a clip's points or its station and choose **Walls from clips at A4…** (the station's name). Nothing happens without asking: the guides are never made by themselves.
 2. The ribbon shows the **Walls from clips at A4** tab. Every clip with depth at that station is cut together, card-placed and compass-placed alike. Dashed guides show:

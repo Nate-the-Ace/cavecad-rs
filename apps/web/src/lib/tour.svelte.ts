@@ -4,6 +4,8 @@ import { versionSeen } from './consent';
 import { phone } from './phone.svelte';
 import { stepAfter, stepBefore, visibleSteps, type TourStep } from './tour';
 import { click, find, runSetup, wallVisible } from './tour-ui';
+import { LOOK_FROM, mapCommands } from './map-commands';
+import { endTutorialLayout, tutorialLayout } from './workspace.svelte';
 
 /** Bump to show the tutorial to everyone again (it starts by itself once per browser per version, including for people who used CaveCAD before it existed). */
 export const TOUR_VERSION = '1';
@@ -35,10 +37,31 @@ export const tour = $state({
 });
 
 const skip = (s: TourStep) => (s.skipWhen === 'wallVisible' && wallVisible()) || (s.skipWhen === 'noSelection' && !find('tab-context'));
+/** Fits the Map to the cave a few times while `still()` holds: the Map may still be sizing to its cell, or the cave loading. */
+const fitSoon = (still: () => boolean) => {
+  for (const ms of [250, 800, 1600]) setTimeout(() => still() && mapCommands.fit?.(), ms);
+};
+/** Glides the Map, looking from the top (drawing works there), in to a stretch of passage to draw along, once the
+ *  Wall click has settled (the step before fitted the whole cave, so this reads as a move in); placing a symbol
+ *  frames the same stretch again, which leaves the view still when the person has not moved it. */
+const zoomToDrawing = (still: () => boolean) => {
+  setTimeout(() => {
+    const box = still() ? mapCommands.drawingSection?.() : null;
+    if (box) mapCommands.frame?.(box, { animate: true, from: LOOK_FROM.top });
+  }, 150);
+};
 const arrive = () => {
   tour.nudge = '';
   const s = tour.steps[tour.i];
   if (s?.setup) runSetup(s.setup);
+  if (s?.fit) {
+    const i = tour.i;
+    fitSoon(() => tour.active && tour.i === i);
+  }
+  if (s?.zoom === 'drawing') {
+    const i = tour.i;
+    zoomToDrawing(() => tour.active && tour.i === i);
+  }
 };
 
 /** Starts the tutorial at step 1 (not on the phone layout, which gets its own). */
@@ -51,6 +74,8 @@ export function startTour() {
   tour.advancing = false;
   tour.moved = {};
   runSetup('clearSelection'); // Replay or Redo may start with a selection or a tool still active
+  tutorialLayout(); // a clean grid of the panels the steps use; the person's own layout comes back when it ends
+  fitSoon(() => tour.active);
   tour.active = true;
   arrive();
 }
@@ -80,6 +105,7 @@ export const keepGoing = () => (tour.confirming = false);
 
 /** Stops the tutorial without counting it as seen (the layout became the phone's, which has its own tutorial later). */
 export function stopTour() {
+  endTutorialLayout();
   tour.active = false;
   tour.confirming = false;
   tour.ended = false;

@@ -691,7 +691,7 @@
           {:else if remote}{@render head(title, starred(remote.id), () => setFavoriteRoom(remote!.id, !starred(remote!.id)))}
           {:else}{@render head(title, null, null)}{/if}
           <p class="stats">
-            {#if summary.empty}Nothing surveyed yet.{:else}{length(summary.length_m)} surveyed · {summary.stations} stations · {summary.trips.length} trip{summary.trips.length === 1 ? '' : 's'}{#if summary.depth_m !== null && summary.depth_m > 0}{' · '}{length(summary.depth_m)} deep{/if}{#if record && record.id === shelf.currentId && voidState.whole?.finished}{' · '}void {formatVolume(voidState.whole.void_m3, cave.units)}{/if} · <span class="health" title={HEALTH_HINT}>{health(summary)}</span>{/if}
+            {#if summary.empty}Nothing surveyed yet.{:else}{length(summary.length_m)} surveyed · {summary.stations} stations · {summary.trips.length} trip{summary.trips.length === 1 ? '' : 's'}{#if summary.depth_m !== null && summary.depth_m > 0}{' · '}{length(summary.depth_m)} deep{/if}{#if record && record.id === shelf.currentId}{#if voidState.building}{' · '}void {Math.round(voidState.progress * 100)}%{:else if voidState.whole?.finished}{' · '}<span title={voidState.whole.cut_back_m3 > 0.05 ? `Station clips cut back ${formatVolume(voidState.whole.cut_back_m3, cave.units)} of the survey passage` : 'The cave void: the survey passage joined with what station clips measured'}>void {formatVolume(voidState.whole.void_m3, cave.units)}</span>{/if}{/if} · <span class="health" title={HEALTH_HINT}>{health(summary)}</span>{/if}
           </p>
           {#if remote}
             <p class="stored">On the CaveCAD server, from one of your other devices · made {when(remote.createdAt)}</p>

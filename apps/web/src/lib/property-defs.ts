@@ -1,7 +1,7 @@
 // The properties of every kind of object (see `properties.ts`): what a station, a leg or splay, and a drawn object each
 // expose, classified into groups so a selection can show what it shares. A property that two kinds both have (the Note,
 // for instance) is ONE property here, which is what lets stations, legs and symbols be changed together.
-import { engine, SCAN_LOOK_DEFAULT, type ScanAlignment, type ScanLook, type ShotDetail, type ShotEdit, type StationDetail, type PhotoInfo, type VoiceNoteInfo, type MeasureInfo, type CaverRow } from './engine';
+import { engine, SCAN_LOOK_DEFAULT, type ScanAlignment, type ScanLook, type ShotDetail, type ShotEdit, type StationDetail, type PhotoInfo, type VoiceNoteInfo, type MeasureInfo, type CaverRow, type LayerRow, type Scope, type TypeStyle } from './engine';
 import { caverNameProp, noteByProp, photoByProp } from './caver-props';
 import { photoStationProp } from './photo-props';
 import { stationProps } from './station-props';
@@ -28,6 +28,8 @@ import { frameProps, gridProps, sheetProps, splitFrame, titleProps, type FrameDa
 import { orderedScales } from './sheet.svelte';
 import { gridParams, gridSet, shownStations } from './section-grid.svelte';
 import { haloProps, type HaloData } from './halo-props';
+import { onSheet, styleProps } from './style-props';
+import { layerMoveProp, layerProps, partsFor, type KindTraits, type LayerData } from './layer-props';
 import { syncToTrip } from './survey.svelte';
 import type { TripDetail } from './notebook';
 import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, PATTERN_PREFIX, SHAPE_LABELS, parseStyle, styleText, withFlag, type LineStyle } from './line-style-text';
@@ -36,7 +38,8 @@ import { isFillKind } from './fills';
 import { isShapedKind } from './shaped';
 import { isSymbolKind, symbolChoices } from './symbols';
 
-export type DrawnInfo = NonNullable<ReturnType<typeof engine.lineInfo>>;
+/** A drawn thing as the engine tells it, with the layer it is on now (`onLayer`, read once per pick for the Layer setting). */
+export type DrawnInfo = NonNullable<ReturnType<typeof engine.lineInfo>> & { onLayer?: string | null };
 export type StationSubject = Subject<StationDetail> & { type: 'station' };
 export type ShotSubject = Subject<ShotDetail> & { type: 'shot' };
 export type DrawnSubject = Subject<DrawnInfo> & { type: 'drawn' };
@@ -63,7 +66,9 @@ export type GridSubject = Subject<GridData> & { type: 'sectiongrid' };
 export type SheetSubject = Subject<SheetData> & { type: 'sheet' };
 /** The cave's rock halo (id `halo`; spec 2026-12-14-sheets-frames-registry decision 25). */
 export type HaloSubject = Subject<HaloData> & { type: 'halo' };
-export type AnySubject = StationSubject | ShotSubject | DrawnSubject | ScanSubject | PhotoSubject | VoiceSubject | MeasureSubject | CaverSubject | TripSubject | MemberSubject | ScanPageSubject | FrameSubject | GridSubject | SheetSubject | HaloSubject;
+/** A layer picked in the Layers panel (id: the layer's; spec 2026-12-23-layers-design). */
+export type LayerSubject = Subject<LayerData> & { type: 'layer' };
+export type AnySubject = StationSubject | ShotSubject | DrawnSubject | ScanSubject | PhotoSubject | VoiceSubject | MeasureSubject | CaverSubject | TripSubject | MemberSubject | ScanPageSubject | FrameSubject | GridSubject | SheetSubject | HaloSubject | LayerSubject;
 
 const station = (s: Subject): StationDetail => s.data as StationDetail;
 const shot = (s: Subject): ShotDetail => s.data as ShotDetail;
@@ -145,24 +150,10 @@ const plotScales = (): [number, string][] => {
     return [];
   }
 };
-/** Which kinds a viewframe's Shows family holds now (lib/sheet-props.ts FAMILIES). */
-const familyKinds = (family: string): string[] => {
+/** Which layers a viewframe's Shows family switches VP Show on now (`cave_layers::frame_families`). */
+const familyLayers = (family: string, shows: string): string[] => {
   try {
-    if (family === 'walls') return ['passage-wall'];
-    if (family === 'centreline') return ['centerline'];
-    // Symbols: every symbol of the catalogue and any symbol kind the map holds (one the catalogue lacks), so every
-    // placed symbol belongs to a family
-    if (family === 'symbols') {
-      const placed = engine.mapLines(cave.adjusted).map((l) => l.kind);
-      return [...new Set([...engine.symbols().map((s) => s.key), ...placed].filter((k) => isSymbolKind(k)))];
-    }
-    const groups = engine.drawToolGroups();
-    const g = groups.find((x) => x.name === family);
-    if (g) return g.tools.map((t) => t.key);
-    // Other: areas, and any kind the map holds that no family names
-    const named = new Set([...groups.flatMap((x) => x.tools.map((t) => t.key)), 'passage-wall', 'centerline']);
-    const kinds = new Set([...engine.fills().map((f) => f.key), 'fill-custom', ...engine.mapLines(cave.adjusted).map((l) => l.kind)]);
-    return [...kinds].filter((k) => !named.has(k) && !isSymbolKind(k));
+    return engine.sheetFrameFamilies(shows).find((f) => f.key === family)?.layers ?? [];
   } catch {
     return [];
   }
@@ -239,12 +230,21 @@ const shotFlag = (key: ShotFlag, label: string): Prop => ({
 // ---- drawn objects: lines, areas, symbols, text and leaders ----
 const kindOf = (s: Subject): string => drawn(s).kind;
 const isDrawn = (s: Subject): boolean => s.type === 'drawn';
-/** Lines and areas (anything with a pattern of its own): not symbols, text or a custom fill. */
-const hasPattern = (s: Subject): boolean => isDrawn(s) && !isStampKind(kindOf(s)) && kindOf(s) !== 'fill-custom';
-const isPlainLine = (s: Subject): boolean => isDrawn(s) && !isStampKind(kindOf(s)) && !isFillKind(kindOf(s));
-const hasWords = (s: Subject): boolean => isDrawn(s) && isStampKind(kindOf(s)) && (kindOf(s) === 'text' || kindOf(s) === 'callout' || !!drawn(s).text);
+/** Lines and areas (anything with a pattern of its own): not symbols, text, a passage name (words along a curve) or a custom fill. */
+const hasPattern = (s: Subject): boolean => isDrawn(s) && !isStampKind(kindOf(s)) && kindOf(s) !== 'fill-custom' && kindOf(s) !== 'name';
+const isPlainLine = (s: Subject): boolean => isDrawn(s) && !isStampKind(kindOf(s)) && !isFillKind(kindOf(s)) && kindOf(s) !== 'name';
+/** Things with words: text, leaders, a symbol with words, and a passage name (a curve with its name along it, not a stamp). */
+const hasWords = (s: Subject): boolean => isDrawn(s) && (kindOf(s) === 'name' || (isStampKind(kindOf(s)) && (kindOf(s) === 'text' || kindOf(s) === 'callout' || !!drawn(s).text)));
 const isLeader = (s: Subject): boolean => isDrawn(s) && kindOf(s) === 'callout';
 
+/** Whether a drawn thing's kind has a mask in the cave's Map Style (what its Mask By Kind gives). */
+const kindMask = (s: Subject): boolean => {
+  try {
+    return engine.palette().find((t) => t.key === kindOf(s))?.mask ?? false;
+  } catch {
+    return false;
+  }
+};
 const styleOf = (s: Subject): LineStyle => parseStyle(drawn(s).style);
 const setStyle = (s: Subject, patch: Partial<LineStyle>): string => engine.setLineStyle(s.id, styleText({ ...styleOf(s), ...patch }));
 const times = (v: number): string => `×${v.toFixed(2)}`;
@@ -390,6 +390,17 @@ export const DRAWN_PROPERTIES: Prop[] = [
     read: (s) => drawn(s).flip,
     write: (s, v) => engine.setLineFlip(s.id, !!v),
   },
+  // a drawn thing's own Colour, Thickness, Transparency, Mask and Mask size (and a word's Font and Italic), each By Kind until set (Map Style; a note's
+  // old colour and a leader's old paper backing read through them)
+  ...styleProps<Subject>({
+    isDrawn,
+    isMaskable: (s) => isLeader(s) || hasWords(s) || (isDrawn(s) && isSymbolKind(kindOf(s))),
+    lookOf: (s) => drawn(s).look,
+    isWords: (s) => isDrawn(s) && ['text', 'callout', 'name'].includes(kindOf(s)), // the words kinds: a Font and Italic of their own on sheets (station labels are not drawn through Map Style)
+    kindMask,
+    // the Look applies only to things picked on a sheet, so it is the Sheet panel's work: one step in `sheets` (its Undo)
+    setLineLook: (id, part, v) => engine.setLineLookIn('sheets', id, part, v), // the panel that wrote calls changed()
+  }),
   // the words of a note, a text or a label
   styleSelect('text.font', 'Type face', 'Text format', 'font', FONT_LABELS, hasWords),
   styleRange('text.size', 'Size', 'Text format', 'size', 0.4, 4, 0.05, hasWords),
@@ -397,12 +408,13 @@ export const DRAWN_PROPERTIES: Prop[] = [
   { ...styleFlag('text.italic', 'Italic', 'Text format', 'i', hasWords), look: 'button', face: 'I' },
   { ...styleFlag('text.underline', 'Underline', 'Text format', 'u', hasWords), look: 'button', face: 'U' },
   { ...styleSelect('text.align', 'Align', 'Text format', 'align', ALIGN_LABELS, hasWords), look: 'segmented' },
+  // the working views' note colour and paper backing (style text); a sheet draws from the Look instead, so not for sheet picks
   {
     id: 'text.color',
     label: 'Colour',
     group: 'Text format',
     control: 'color',
-    applies: hasWords,
+    applies: (s) => hasWords(s) && !onSheet(s),
     read: (s) => styleOf(s).color,
     write: (s, v) => setStyle(s, { color: String(v ?? '') }),
   },
@@ -411,7 +423,7 @@ export const DRAWN_PROPERTIES: Prop[] = [
   styleSelect('leader.shape', 'Leader line', 'Leader', 'shape', SHAPE_LABELS, isLeader),
   styleSelect('leader.frame', 'Note frame', 'Leader', 'frame', FRAME_LABELS, isLeader),
   styleFlag('leader.outline', 'Frame outline', 'Leader', 'n', isLeader, true),
-  styleFlag('leader.backing', 'Paper backing', 'Leader', 'f', isLeader),
+  styleFlag('leader.backing', 'Paper backing', 'Leader', 'f', (s) => isLeader(s) && !onSheet(s)),
   styleFlag('leader.halo', 'Letter outline', 'Leader', 'h', isLeader),
 ];
 
@@ -463,16 +475,54 @@ const pageOf = (s: Subject): ScanPageData => s.data as ScanPageData;
 /** A trip's detail as its settings read it. */
 const tripData = (d: TripDetail): TripData => ({ name: d.name, date: d.date, instruments: d.instruments, declination: d.declination, source: d.declination_source, unit: d.unit, tape: d.tape_mode, prefix: d.prefix, start: d.start, index: d.index, count: d.count, shots: d.shots, splays: d.splays, length: d.length, bearings: d.bearings });
 
+/** What a kind of thing draws with (lib/layer-props.ts `partsFor`): the palette's words and line, a mask behind symbols and words. */
+function traitsOf(viewKind: string, palette: TypeStyle[]): KindTraits {
+  // a profile or section kind (`profile|wall`) draws as its base kind
+  const kind = viewKind.replace(/^(profile|section)\|/, '');
+  const family = kind.startsWith('symfam-');
+  const e = family ? undefined : palette.find((t) => t.key === kind); // a symbol family's layer: symbols, a mask and no words
+  const words = !!e?.words || kind === 'text' || kind === 'callout' || kind === 'name';
+  return { words, line: !!e?.line && !words, mask: words || family || isStampKind(kind), leader: kind === 'callout' };
+}
+
+/** A layer's row as its settings read it, with the look parts that apply to the kinds on it (the engine lists them;
+ *  a default layer of a drawing the survey makes: its own kind). */
+function layerData(r: LayerRow, palette: TypeStyle[]): LayerData {
+  const kinds = r.kinds?.length ? r.kinds : r.kind ? [r.kind] : [];
+  const look = r.look ? { color: r.look.color, mm: r.look.mm, opacity: r.look.opacity, linetype: r.look.linetype, mask: r.look.mask, maskScale: r.look.maskScale, font: r.look.font, italic: r.look.italic, case: r.look.case, spacing: r.look.spacing, sizePt: r.look.sizePt, taperMm: r.look.taperMm } : null;
+  return { id: r.id, name: r.name, full: r.full || r.name, plane: r.plane ?? null, own: r.own, kind: r.kind, count: r.count, show: r.show, lock: r.lock, plot: r.plot, note: r.note, look, parts: look ? partsFor(kinds.map((k) => traitsOf(k, palette))) : [] };
+}
+
 /** Every property, by the kinds of object it applies to. A property several kinds have is listed once. */
 export const PROPERTIES: Prop[] = [
   ...DRAWN_PROPERTIES,
+  // which layer a drawn thing is on: moved in the panel it was picked in (a sheet pick: the Sheet panel)
+  layerMoveProp(
+    {
+      targets: (ids) => engine.layerMoveTargets(ids),
+      move: (ids, layer, scope) => engine.layerMove(ids, layer, scope as Scope),
+      nameOf: (layer) => {
+        try {
+          const r = engine.layersList().find((x) => x.id === layer);
+          return r ? r.full || r.name : '';
+        } catch {
+          return '';
+        }
+      },
+    },
+    isDrawn,
+    (s) => drawn(s).onLayer ?? null,
+    (s) => (onSheet(s) ? 'sheets' : drawn(s).view || 'map'),
+  ),
+  // a layer picked in the Layers panel: its name, switches, look and note, one step in Layers
+  ...layerProps({ set: (id, part, v) => engine.layerSet(id, part, v), linetypes: () => [...LINETYPE_LABELS.filter(([v]) => v !== ''), ...patternChoices('lines')] }, (s) => s.data as LayerData),
   scanFitProp(scanIO, placeOf),
   ...SCAN_PROPERTIES,
   ...scanPageProps(scanIO, pageOf, tripChoices, (m) => formatLength(m, cave.units, 2)),
   ...tripProps(tripIO, tripOfSubject, (m) => formatLength(m, cave.units, 1), stationChoices),
   ...memberProps(tripIO, memberOf),
   ...haloProps(engine, (m) => formatLength(m, cave.units)),
-  ...frameProps(engine, plotScales, familyKinds),
+  ...frameProps(engine, plotScales, familyLayers),
   ...gridProps({ sheetGridSet: gridSet }, paperNames, plotScales, tripChoices, shownStations),
   ...sheetProps(engine, paperNames),
   ...titleProps(engine),
@@ -508,7 +558,7 @@ export const PROPERTIES: Prop[] = [
       measure: s.type === 'measure' ? { label: (s.data as MeasureInfo).label } : undefined,
       caver: s.type === 'caver' ? { note: caverOf(s).note } : undefined,
     }),
-    (kind) => isStampKind(kind) || kind === 'text' || kind === 'callout',
+    (kind) => isStampKind(kind) || kind === 'text' || kind === 'callout' || kind === 'name', // a passage name's words are its note
   ),
   ...stationProps(
     engine,
@@ -546,8 +596,9 @@ export const PROPERTIES: Prop[] = [
 ];
 
 /** What a selection is made of: survey things picked (`stations`, `shots`: ids), drawn objects selected (ids), placed
- * scans (scan pick ids), photos, voice notes, measurements, cavers, trips, members (`<trip>\t<caver>`) and scan pages (paths). */
-export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn?: string[]; scans?: string[]; photos?: string[]; voiceNotes?: string[]; measures?: string[]; cavers?: string[]; trips?: string[]; members?: string[]; scanPages?: string[]; frames?: string[]; grids?: string[]; sheets?: string[]; halo?: boolean }): AnySubject[] {
+ * scans (scan pick ids), photos, voice notes, measurements, cavers, trips, members (`<trip>\t<caver>`), scan pages (paths)
+ * and layers picked in the Layers panel (ids). */
+export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn?: string[]; scans?: string[]; photos?: string[]; voiceNotes?: string[]; measures?: string[]; cavers?: string[]; trips?: string[]; members?: string[]; scanPages?: string[]; frames?: string[]; grids?: string[]; sheets?: string[]; halo?: boolean; layers?: string[] }): AnySubject[] {
   const out: AnySubject[] = [];
   for (const id of sel.stations ?? []) {
     const data = engine.stationDetail(id, cave.adjusted);
@@ -560,9 +611,18 @@ export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn
       if (data) out.push({ type: 'shot', id, data });
     });
   }
-  for (const id of sel.drawn ?? []) {
-    const data = engine.lineInfo(id);
-    if (data) out.push({ type: 'drawn', id, data });
+  if (sel.drawn?.length) {
+    // the layer each is on, in one read (the Layer setting shows it)
+    let on: (string | null)[] = [];
+    try {
+      on = engine.layersOf(sel.drawn);
+    } catch {
+      on = [];
+    }
+    sel.drawn.forEach((id, i) => {
+      const data = engine.lineInfo(id);
+      if (data) out.push({ type: 'drawn', id, data: { ...data, onLayer: on[i] ?? null } });
+    });
   }
   for (const id of sel.scans ?? []) {
     const ref = parseScanRef(id);
@@ -649,9 +709,17 @@ export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn
   }
   for (const id of sel.sheets ?? []) {
     const d = sheetsAll.find((x) => x.id === id);
-    if (d) out.push({ type: 'sheet', id, data: { id, name: d.name, paper: d.paper, turned: d.turned, band: d.band, values: d.values ?? {}, shown: engine.sheetTitleValues(id) ?? {} } });
+    if (d) out.push({ type: 'sheet', id, data: { id, name: d.name, paper: d.paper, turned: d.turned, values: d.values ?? {}, shown: engine.sheetTitleValues(id) ?? {} } });
   }
   if (sel.halo) out.push({ type: 'halo', id: 'halo', data: engine.halo() });
+  if (sel.layers?.length) {
+    const rows = engine.layersList();
+    const palette = engine.palette();
+    for (const id of sel.layers) {
+      const r = rows.find((x) => x.id === id);
+      if (r) out.push({ type: 'layer', id, data: layerData(r, palette) });
+    }
+  }
   return out;
 }
 

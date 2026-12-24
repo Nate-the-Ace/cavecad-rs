@@ -733,7 +733,7 @@ mod tests {
             said.contains("1 sketch scrap placed on the map (1 lines, 1 symbols, 1 words, 1 fills"),
             "{said}"
         );
-        let lines: serde_json::Value = serde_json::from_str(&crate::map_lines(true)).unwrap();
+        let lines: serde_json::Value = serde_json::from_str(&crate::map_lines(true, "")).unwrap();
         let wall = lines
             .as_array()
             .unwrap()
@@ -753,7 +753,7 @@ mod tests {
     const TOPODROID_TH2: &str = "encoding utf-8\n# created by TopoDroid v. 6.3.20\nscrap Cave-1p -projection plan -scale [0 0 39.3701 0 0 0 1 0 m]\nline wall\n  0 39.3701\n  393.701 39.3701\n  393.701 433.0711\nendline\nline u:user\n  10 10\n  20 20\nendline\npoint 0 0 station -name \"E1\"\npoint 393.701 0 station -name \"E2\"\npoint 393.701 393.701 station -name \"E3\"\nendscrap\n";
 
     fn wall_end() -> (f64, f64) {
-        let lines: serde_json::Value = serde_json::from_str(&crate::map_lines(true)).unwrap();
+        let lines: serde_json::Value = serde_json::from_str(&crate::map_lines(true, "")).unwrap();
         let wall = lines
             .as_array()
             .unwrap()
@@ -807,7 +807,7 @@ mod tests {
         let r: serde_json::Value = serde_json::from_str(&r).unwrap();
         assert_eq!(r["ok"], true);
         if let Ok(out) = std::env::var("DUMP_DIR") {
-            std::fs::write(format!("{out}/lines.json"), crate::map_lines(true)).unwrap();
+            std::fs::write(format!("{out}/lines.json"), crate::map_lines(true, "")).unwrap();
             let legs: Vec<[f64; 4]> = crate::DOC.with(|d| {
                 let d = d.borrow();
                 let scene = cave_scene::build(d.as_ref().unwrap(), true);

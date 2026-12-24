@@ -19,10 +19,15 @@ mod depth;
 mod filelog;
 mod fold;
 mod formats;
+#[cfg(test)]
+mod fuzz_doors;
 mod geo;
+mod layers;
 mod photos;
+mod sheet_passage;
 mod sheets;
 mod snap;
+mod style;
 mod survey;
 mod team;
 mod voice;
@@ -332,10 +337,11 @@ pub fn save_dxf(adjusted: bool) -> String {
 /// The stations a cross section can be cut at (JSON array), in survey order.
 #[wasm_bindgen]
 pub fn section_stations(adjusted: bool, fill_gaps: bool, filter: &str) -> String {
-    let filter = parse_filter(filter);
     DOC.with(|d| {
         let list = match d.borrow().as_ref() {
-            Some(doc) => cave_scene::section_stations(doc, adjusted, fill_gaps, &filter),
+            Some(doc) => {
+                cave_scene::section_stations(doc, adjusted, fill_gaps, &view_filter(doc, filter))
+            }
             None => Vec::new(),
         };
         serde_json::to_string(&list).unwrap_or_else(|_| "[]".to_string())
@@ -345,12 +351,10 @@ pub fn section_stations(adjusted: bool, fill_gaps: bool, filter: &str) -> String
 /// The cross section at one station (an id as text) with its sketches (JSON), or `null`.
 #[wasm_bindgen]
 pub fn section_at(adjusted: bool, station: &str, fill_gaps: bool, filter: &str) -> String {
-    let filter = parse_filter(filter);
     DOC.with(|d| {
-        let section = d
-            .borrow()
-            .as_ref()
-            .and_then(|doc| cave_scene::section_at(doc, adjusted, station, fill_gaps, &filter));
+        let section = d.borrow().as_ref().and_then(|doc| {
+            cave_scene::section_at(doc, adjusted, station, fill_gaps, &view_filter(doc, filter))
+        });
         serde_json::to_string(&section).unwrap_or_else(|_| "null".to_string())
     })
 }
@@ -358,10 +362,9 @@ pub fn section_at(adjusted: bool, station: &str, fill_gaps: bool, filter: &str) 
 /// The cross-section sketches to show on the map, next to their stations (JSON array).
 #[wasm_bindgen]
 pub fn map_sections(adjusted: bool, filter: &str) -> String {
-    let filter = parse_filter(filter);
     DOC.with(|d| {
         let list = match d.borrow().as_ref() {
-            Some(doc) => cave_scene::map_sections(doc, adjusted, &filter),
+            Some(doc) => cave_scene::map_sections(doc, adjusted, &view_filter(doc, filter)),
             None => Vec::new(),
         };
         serde_json::to_string(&list).unwrap_or_else(|_| "[]".to_string())
@@ -370,10 +373,12 @@ pub fn map_sections(adjusted: bool, filter: &str) -> String {
 
 /// The profile sketches placed along their runs in 3D, for the map (JSON array).
 #[wasm_bindgen]
-pub fn map_profile_sketches(adjusted: bool) -> String {
+pub fn map_profile_sketches(adjusted: bool, filter: &str) -> String {
     DOC.with(|d| {
         let list = match d.borrow().as_ref() {
-            Some(doc) => cave_scene::profile_sketches_3d(doc, adjusted),
+            Some(doc) => {
+                cave_scene::profile_sketches_3d_filtered(doc, adjusted, &view_filter(doc, filter))
+            }
             None => Vec::new(),
         };
         serde_json::to_string(&list).unwrap_or_else(|_| "[]".to_string())
@@ -576,8 +581,10 @@ pub fn sheet_options() -> String {
 
 /// A sheet laid out for a cave `width` x `height` metres: `paper` is an index into the papers,
 /// `turned` 0 landscape / 1 portrait / 2 whichever fits, `feet_per_inch` 0 for the most detailed scale
-/// that fits. `lines` is a JSON array of title block lines. Returns `{w, h, map, feet_per_inch, shapes,
-/// turned, fits}` as JSON (inches from the paper's lower left corner).
+/// that fits. `lines` is a JSON array of title block lines; `key` adds the passage fill's key; `legend` is the
+/// legend's entry count (0: no legend; see `sheet_legend("")`). The furniture is drawn in the open cave's page look
+/// (`page_look`). Returns `{w, h, map, feet_per_inch, shapes, turned, fits}` as JSON (inches from the paper's lower
+/// left corner).
 #[wasm_bindgen]
 #[allow(clippy::too_many_arguments)]
 pub fn sheet_plan(
@@ -591,6 +598,8 @@ pub fn sheet_plan(
     title: bool,
     bar: bool,
     north: bool,
+    key: bool,
+    legend: u8,
 ) -> String {
     let papers = cave_sheet::papers();
     let Some(paper) = papers.get(paper).or(papers.first()) else {
@@ -601,14 +610,20 @@ pub fn sheet_plan(
         name,
         lines: &lines,
     };
-    let wants = cave_sheet::Wants { title, bar, north };
+    let wants = cave_sheet::Wants {
+        title,
+        bar,
+        north,
+        key,
+        legend: legend > 0,
+        legend_entries: legend,
+    };
     let (w_ft, h_ft) = (width * cave_sheet::FT_PER_M, height * cave_sheet::FT_PER_M);
-    let footer = |t| cave_sheet::footer_for(paper, t, wants, &words);
     let (mut is_turned, mut fits) = (turned == 1, true);
     let mut scale = feet_per_inch;
     if feet_per_inch <= 0.0 || turned == 2 {
-        let land = cave_sheet::fit(w_ft, h_ft, paper, footer(false), Some(false));
-        let port = cave_sheet::fit(w_ft, h_ft, paper, footer(true), Some(true));
+        let land = cave_sheet::fit(w_ft, h_ft, paper, 0.0, Some(false));
+        let port = cave_sheet::fit(w_ft, h_ft, paper, 0.0, Some(true));
         let best = if turned == 0 || (turned == 2 && !land.fits && !port.fits) {
             land.clone()
         } else if turned == 1 {
@@ -626,7 +641,8 @@ pub fn sheet_plan(
             fits = best.fits;
         }
     }
-    let sheet = cave_sheet::layout(paper, is_turned, scale, wants, &words);
+    let page = cave_style::resolve_page_look(&style::overrides());
+    let sheet = cave_sheet::layout_styled(paper, is_turned, scale, wants, &words, &page);
     let mut v = serde_json::to_value(&sheet).unwrap_or_default();
     v["turned"] = is_turned.into();
     v["fits"] = fits.into();
@@ -916,7 +932,7 @@ pub fn halo_adopt(json: &str) -> String {
         actions.extend(cave_draw::set_halo_reach(doc, g.reach).map_err(|e| format!("{e:?}"))?);
         actions.extend(cave_draw::set_halo_fade(doc, g.fade).map_err(|e| format!("{e:?}"))?);
         let edit = doc.edit(actions).map_err(|e| format!("{e:?}"))?;
-        filelog::record("settings", &edit, false, false); // journalled, on no history
+        filelog::record_unhistoried("settings", &edit); // journalled, on no history
         Ok::<(), String>(())
     });
     match result {
@@ -973,7 +989,7 @@ pub fn set_line_kind(id: &str, kind: &str) -> String {
 }
 
 /// Applies `make` to a drawn line as one edit on the history of the view it was drawn in.
-fn change_line(
+pub(crate) fn change_line(
     id: &str,
     make: impl FnOnce(&Document, cave_id::Id) -> Result<Vec<cave_doc::Action>, cave_draw::DrawError>,
 ) -> String {
@@ -1001,8 +1017,9 @@ fn change_line(
     }
 }
 
-/// What a drawn line is: JSON `{"kind","view","closed","flip","text","note","style","straight","trip","points"}`
-/// (`trip` the `FeatureTrip` id or empty, `points` how many fit points it has), or `null` when `id` is not a drawn line.
+/// What a drawn line is: JSON `{"kind","view","closed","flip","text","note","style","look","straight","trip","points",
+/// "layer"}` (`trip` the `FeatureTrip` id or empty, `points` how many fit points it has, `layer` the id of the layer it
+/// is on: a layer of your own or its kind's default layer), or `null` when `id` is not a drawn line.
 #[wasm_bindgen]
 pub fn line_info(id: &str) -> String {
     let Ok(line) = id.parse::<cave_id::Id>() else {
@@ -1034,7 +1051,7 @@ pub fn line_info(id: &str) -> String {
                 .reference(cave_doc::Field::FeatureTrip)
                 .map(|t| t.to_string())
                 .unwrap_or_default();
-            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "note": e.text(cave_doc::Field::FeatureNote), "style": e.text(cave_doc::Field::FeatureStyle), "straight": e.text(cave_doc::Field::FeatureStraight), "trip": trip, "points": points}))
+            Some(serde_json::json!({"kind": e.text(cave_doc::Field::FeatureType), "view": view, "closed": closed, "flip": e.flag(cave_doc::Field::FeatureFlip), "text": e.text(cave_doc::Field::FeatureText), "note": e.text(cave_doc::Field::FeatureNote), "style": e.text(cave_doc::Field::FeatureStyle), "look": cave_draw::item_look_text(e), "straight": e.text(cave_doc::Field::FeatureStraight), "trip": trip, "points": points, "layer": cave_layers::effective_layer(doc, line).map(|l| l.to_string()).unwrap_or_default()}))
         });
         info.map_or_else(|| "null".to_string(), |v| v.to_string())
     })
@@ -1066,10 +1083,12 @@ pub fn delete_line(id: &str) -> String {
 
 /// The linework drawn in plan on the map, lifted to the passage's elevation (JSON array).
 #[wasm_bindgen]
-pub fn map_lines(adjusted: bool) -> String {
+pub fn map_lines(adjusted: bool, filter: &str) -> String {
     DOC.with(|d| {
         let list = match d.borrow().as_ref() {
-            Some(doc) => cave_scene::map_lines_3d(doc, adjusted),
+            Some(doc) => {
+                cave_scene::map_lines_3d_filtered(doc, adjusted, &view_filter(doc, filter))
+            }
             None => Vec::new(),
         };
         serde_json::to_string(&list).unwrap_or_else(|_| "[]".to_string())
@@ -1509,22 +1528,40 @@ pub fn add_section_sketch(
     } else {
         serde_json::from_str(widths).ok()
     };
-    let Ok(station_id) = station.parse::<cave_id::Id>() else {
-        return "error: no such station".into();
-    };
+    // a station the survey has not reached (`ahead:A14`): the sketch keeps the name until a station of it exists
+    let ahead = station.strip_prefix(cave_draw::AHEAD).map(str::to_string);
     let result = DOC.with(|d| {
         let mut slot = d.borrow_mut();
         let doc = slot.as_mut().ok_or("no cave is open")?;
-        let trip = cave_scene::section_trip(doc, adjusted, station);
-        let (id, actions) = cave_draw::section_sketch(
-            doc,
-            &mut random_ids(),
-            kind,
-            station_id,
-            &points,
-            widths,
-            trip,
-        )
+        let real = match &ahead {
+            Some(label) => cave_draw::station_by_label(doc, label),
+            None => Some(
+                station
+                    .parse::<cave_id::Id>()
+                    .map_err(|_| "no such station".to_string())?,
+            ),
+        };
+        let (id, actions) = match real {
+            Some(station_id) => {
+                let trip = cave_scene::section_trip(doc, adjusted, &station_id.to_string());
+                cave_draw::section_sketch(
+                    doc,
+                    &mut random_ids(),
+                    kind,
+                    station_id,
+                    &points,
+                    widths,
+                    trip,
+                )
+            }
+            None => cave_draw::section_sketch_ahead(
+                &mut random_ids(),
+                kind,
+                ahead.as_deref().unwrap_or_default(),
+                &points,
+                widths,
+            ),
+        }
         .map_err(|e| format!("{e:?}"))?;
         let actions = cave_draw::with_closed(actions, closed).map_err(|e| format!("{e:?}"))?;
         let actions = cave_draw::with_text(actions, id, text);
@@ -1551,8 +1588,11 @@ pub fn last_added_id() -> String {
 
 /// Pastes several drawn lines into one view as ONE undoable edit. `view` is `map`, `profile` or `section`;
 /// `target` is the run (profile) or the station (section) they go on, empty for the map. `items` is JSON:
-/// `[{kind, points: [[x, y], ...], widths?: [...], closed?: bool, text?: string, style?: string, straight?: string}]` in
-/// that view's own space (`straight`: which stretches are straight, one `0` or `1` per point; ignored unless it fits). Returns `{"ids": [...]}` (the new lines, in order) or `error: ...`.
+/// `[{kind, points: [[x, y], ...], widths?: [...], closed?: bool, text?: string, style?: string, straight?: string,
+/// layer?: string}]` in that view's own space (`straight`: which stretches are straight, one `0` or `1` per point;
+/// ignored unless it fits; `layer`: the layer it was copied from, kept when that is a live layer of your own of this
+/// view, else the line goes on its kind's layer of this view). Returns `{"ids": [...]}` (the new lines, in order) or
+/// `error: ...`.
 #[wasm_bindgen]
 pub fn paste_lines(view: &str, target: &str, adjusted: bool, items: &str) -> String {
     #[derive(serde::Deserialize)]
@@ -1569,6 +1609,8 @@ pub fn paste_lines(view: &str, target: &str, adjusted: bool, items: &str) -> Str
         style: String,
         #[serde(default)]
         straight: String,
+        #[serde(default)]
+        layer: String,
     }
     let Ok(items) = serde_json::from_str::<Vec<Item>>(items) else {
         return "error: unreadable lines".into();
@@ -1621,6 +1663,19 @@ pub fn paste_lines(view: &str, target: &str, adjusted: bool, items: &str) -> Str
                 cave_draw::with_style(actions, id, &it.style).map_err(|e| format!("{e:?}"))?;
             let actions = cave_draw::with_straight(actions, id, &it.straight, it.points.len());
             all.extend(actions);
+            // a line copied from a layer of your own keeps it when pasted into that layer's view (AutoCAD keeps a
+            // pasted object's layer); into another view, or once that layer is gone, it goes on its kind's layer
+            if let Some(layer) = it.layer.trim().parse::<cave_id::Id>().ok().filter(|l| {
+                cave_layers::target(doc, *l) == Some(cave_layers::Target::Own)
+                    && cave_layers::layer_plane(doc, *l)
+                        == Some(cave_layers::Plane::from_view(view))
+            }) {
+                all.push(cave_doc::Action::Set {
+                    id,
+                    field: cave_doc::Field::FeatureLayer,
+                    value: cave_doc::Value::Ref(Some(layer)),
+                });
+            }
             made.push(id.to_string());
         }
         let edit = doc.edit(all).map_err(|e| format!("{e:?}"))?;
@@ -1637,7 +1692,8 @@ pub fn paste_lines(view: &str, target: &str, adjusted: bool, items: &str) -> Str
 /// run (profile) or station (section) as a fallback when a line does not say. `plan` is JSON:
 /// `{remove: [id], edits: [{id, points, widths}], adds: [{from, points, widths}]}` in the view's own space.
 /// An edit reshapes a line (and opens it if it was closed); an add makes a new line like `from` (same kind,
-/// run or station, style, flip, tags and trip). Ids that are not features drawn in `view` are ignored.
+/// run or station, style, flip, tags and trip). Ids that are not features drawn in `view`, and lines on a locked
+/// layer or trip, are ignored.
 /// Returns `{"ok":true,"removed":n,"cut":m}` or `error: ...`.
 #[wasm_bindgen]
 pub fn erase_lines(view: &str, target: &str, adjusted: bool, plan: &str) -> String {
@@ -1673,14 +1729,15 @@ pub fn erase_lines(view: &str, target: &str, adjusted: bool, plan: &str) -> Stri
     let result = DOC.with(|d| {
         let mut slot = d.borrow_mut();
         let doc = slot.as_mut().ok_or("no cave is open")?;
-        // A feature drawn in this view, by id text.
+        // A feature drawn in this view, by id text; never one on a locked layer or trip (the views skip those too).
         let drawn = |doc: &cave_doc::Document, id: &str| -> Option<cave_id::Id> {
             let id = id.parse::<cave_id::Id>().ok()?;
             let e = doc.entity(id)?;
             (e.kind() == cave_doc::Kind::Feature
                 && e.is_live()
-                && e.text(cave_doc::Field::FeatureView) == view)
-                .then_some(id)
+                && e.text(cave_doc::Field::FeatureView) == view
+                && !cave_layers::locked(doc, id))
+            .then_some(id)
         };
         let frames_for = |doc: &cave_doc::Document, run: &str| -> Vec<cave_doc::Frame> {
             match view {
@@ -1813,18 +1870,24 @@ pub fn erase_lines(view: &str, target: &str, adjusted: bool, plan: &str) -> Stri
     }
 }
 
-/// The view filter the viewer sends (JSON); anything unreadable hides nothing.
-pub(crate) fn parse_filter(json: &str) -> cave_scene::ViewFilter {
-    serde_json::from_str(json).unwrap_or_default()
+/// What shows and what is locked: the layers, trips and trips on layers stored in the cave, read once per build.
+/// Sheets and exports use this; the working views use [`view_filter`].
+pub(crate) fn cave_filter(doc: &cave_doc::Document) -> cave_scene::ViewFilter {
+    cave_scene::ViewFilter::from_doc(doc)
+}
+
+/// [`cave_filter`] with the viewer's filter JSON merged in: its `hidden_trips` (the survey timeline's transient trip
+/// filter, never stored) are hidden as well.
+pub(crate) fn view_filter(doc: &cave_doc::Document, filter: &str) -> cave_scene::ViewFilter {
+    cave_scene::ViewFilter::from_doc_with(doc, &cave_scene::ViewFilter::from_json(filter))
 }
 
 /// The open cave as a scene for the map canvas (JSON). Empty scene when nothing is open.
 #[wasm_bindgen]
 pub fn scene(adjusted: bool, filter: &str) -> String {
-    let filter = parse_filter(filter);
     DOC.with(|d| {
         let scene = match d.borrow().as_ref() {
-            Some(doc) => cave_scene::build_filtered(doc, adjusted, &filter),
+            Some(doc) => cave_scene::build_filtered(doc, adjusted, &view_filter(doc, filter)),
             None => cave_scene::Scene::default(),
         };
         serde_json::to_string(&scene).unwrap_or_else(|_| "{}".to_string())
@@ -2100,35 +2163,10 @@ pub fn fill_pattern_marks_named(
     serde_json::to_string(&m).unwrap_or_else(|_| "{}".into())
 }
 
-/// The type palette (colour role, weight, linetype per type) as JSON, for the viewer.
-#[wasm_bindgen]
-pub fn palette() -> String {
-    // the line types, then every point symbol in the colour of its family of lines (cave_style::symbol_ink)
-    let mut all: Vec<serde_json::Value> = cave_style::PALETTE
-        .iter()
-        .filter_map(|s| serde_json::to_value(s).ok())
-        .collect();
-    for sym in cave_symbols::catalogue() {
-        all.push(serde_json::json!({
-            "key": sym.key, // already "sym-…"
-            "label": sym.name,
-            "ink": cave_style::symbol_ink(&sym.category),
-            "weight": 1.4,
-            "linetype": "solid",
-            "pattern": [],
-            "opacity": 1.0,
-            "under_opacity": 0.4,
-            "layer": sym.layer,
-        }));
-    }
-    serde_json::to_string(&all).unwrap_or_else(|_| "[]".to_string())
-}
-
 /// The over/under split of the drawn lines for a camera looking from `(x, y, z)` toward the cave
 /// (z up); for a perspective camera `(x, y, z)` is the eye's position instead. Asked again whenever the camera settles, so dashes follow the view.
 #[wasm_bindgen]
 pub fn shading(adjusted: bool, x: f64, y: f64, z: f64, perspective: bool, filter: &str) -> String {
-    let filter = parse_filter(filter);
     DOC.with(|d| {
         let sh = match d.borrow().as_ref() {
             Some(doc) => cave_scene::shading(
@@ -2136,7 +2174,7 @@ pub fn shading(adjusted: bool, x: f64, y: f64, z: f64, perspective: bool, filter
                 adjusted,
                 [x, y, z],
                 perspective.then_some([x, y, z]),
-                &filter,
+                &view_filter(doc, filter),
             ),
             None => cave_scene::Shading::default(),
         };
@@ -2183,10 +2221,21 @@ pub fn profile_runs(adjusted: bool) -> String {
 #[wasm_bindgen]
 pub fn profile_band(run: &str, adjusted: bool) -> String {
     DOC.with(|d| {
-        let band = d
-            .borrow()
-            .as_ref()
-            .and_then(|doc| cave_scene::profile_scene(doc, run, adjusted));
+        let band = d.borrow().as_ref().and_then(|doc| {
+            cave_scene::profile_scene_filtered(doc, run, adjusted, &cave_filter(doc))
+        });
+        serde_json::to_string(&band).unwrap_or_else(|_| "null".to_string())
+    })
+}
+
+/// [`profile_band`] for the Profile panel: what `filter` holds back for now (the survey timeline's trips) is left out
+/// too. Sheets keep [`profile_band`], which follows only the cave.
+#[wasm_bindgen]
+pub fn profile_band_view(run: &str, adjusted: bool, filter: &str) -> String {
+    DOC.with(|d| {
+        let band = d.borrow().as_ref().and_then(|doc| {
+            cave_scene::profile_scene_filtered(doc, run, adjusted, &view_filter(doc, filter))
+        });
         serde_json::to_string(&band).unwrap_or_else(|_| "null".to_string())
     })
 }
@@ -2423,7 +2472,6 @@ pub fn passage_mesh(
     filter: &str,
     measured: bool,
 ) -> PassageMesh {
-    let filter = parse_filter(filter);
     let color = if mode == "depth" {
         cave_scene::ColorMode::Depth
     } else {
@@ -2437,7 +2485,16 @@ pub fn passage_mesh(
     let mesh = DOC.with(|d| {
         d.borrow()
             .as_ref()
-            .map(|doc| cave_scene::passage_mesh(doc, adjusted, color, fill_gaps, &filter, loft))
+            .map(|doc| {
+                cave_scene::passage_mesh(
+                    doc,
+                    adjusted,
+                    color,
+                    fill_gaps,
+                    &view_filter(doc, filter),
+                    loft,
+                )
+            })
             .unwrap_or_default()
     });
     let f32s = |v: &[f64]| v.iter().map(|x| *x as f32).collect::<Vec<f32>>();
@@ -2511,7 +2568,7 @@ mod tests {
     }
 
     fn map_wall_list() -> Vec<serde_json::Value> {
-        serde_json::from_str(&map_lines(true)).unwrap()
+        serde_json::from_str(&map_lines(true, "")).unwrap()
     }
 
     /// Upper passage U0-U4 east at z 0; lower L0-L4 north at z -8 crossing under U2; joined through J (cave-scene's test cave).
@@ -2718,6 +2775,35 @@ mod tests {
         assert!(map_wall_list().is_empty());
         assert!(undo("map"));
         assert_eq!(map_wall_list().len(), 1);
+    }
+
+    #[test]
+    fn erase_lines_leaves_a_locked_layers_lines_alone() {
+        open_demo(CAVE);
+        add_map_line("wall", "[[0,5],[3,5],[6,5]]", "", false, true, "", "");
+        let id = map_wall_list()[0]["id"].as_str().unwrap().to_string();
+        let wall = cave_layers::default_layer_id("wall").to_string();
+        assert_eq!(crate::layers::layer_set(&wall, "lock", "1"), "ok");
+        let plan =
+            serde_json::json!({"remove": [id], "edits": [{"id": id, "points": [[0,5],[1,5]]}],
+            "adds": [{"from": id, "points": [[4,5],[6,5]]}]})
+            .to_string();
+        let r: serde_json::Value =
+            serde_json::from_str(&erase_lines("map", "", true, &plan)).unwrap();
+        assert_eq!(
+            (r["removed"].as_u64(), r["cut"].as_u64()),
+            (Some(0), Some(0))
+        );
+        assert_eq!(
+            map_wall_list().len(),
+            1,
+            "locked: nothing removed, cut or added"
+        );
+        assert_eq!(crate::layers::layer_set(&wall, "lock", "0"), "ok");
+        let plan = serde_json::json!({"remove": [id]}).to_string();
+        let r: serde_json::Value =
+            serde_json::from_str(&erase_lines("map", "", true, &plan)).unwrap();
+        assert_eq!(r["removed"], 1, "unlocked: erased");
     }
 
     const CAVE: &str = r#"{"unit":"m","name":"t","shots":[
@@ -3676,6 +3762,17 @@ pub fn notebook_add_shot(trip: &str, from: &str, to: &str, splay: bool) -> Strin
     })
 }
 
+/// Revises which stations a shot joins and whether it is a leg or a splay (an empty `to`): the phone's Previous shot.
+#[wasm_bindgen]
+pub fn notebook_revise_shot(shot: &str, from: &str, to: &str) -> String {
+    let Some(shot) = parse_id(shot) else {
+        return "error: no such shot".into();
+    };
+    scoped_edit("notebook", |doc| {
+        cave_notebook::revise_shot(doc, &mut random_ids(), shot, from, to)
+    })
+}
+
 /// Takes a shot off the page.
 #[wasm_bindgen]
 pub fn notebook_remove_shot(shot: &str) -> String {
@@ -4269,7 +4366,7 @@ pub fn folder_plan(inside: &str, backups: &str, stem: &str, now: &str) -> String
 mod palette_colour_tests {
     #[test]
     fn every_symbol_has_a_palette_colour_by_its_category() {
-        let all: Vec<serde_json::Value> = serde_json::from_str(&super::palette()).unwrap();
+        let all: Vec<serde_json::Value> = serde_json::from_str(&crate::style::palette()).unwrap();
         for sym in cave_symbols::catalogue() {
             let e = all
                 .iter()
@@ -4277,7 +4374,7 @@ mod palette_colour_tests {
                 .unwrap_or_else(|| panic!("{} has no palette entry", sym.key));
             assert_eq!(
                 e["ink"],
-                serde_json::to_value(cave_style::symbol_ink(&sym.category)).unwrap(),
+                serde_json::to_value(cave_style::symbol_ink_of(&sym.key, &sym.category)).unwrap(),
                 "{}",
                 sym.key
             );

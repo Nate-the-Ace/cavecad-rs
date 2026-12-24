@@ -4,7 +4,7 @@
   // of them as one undo step. Laid out in two short rows to fit the fixed ribbon; switches with a `look` are buttons.
   // When ONE station with notes on several shots is picked, its Note is a which-shot list and that note.
   import { onDestroy, untrack, type Component } from 'svelte';
-  import { ArrowDownToLine, FlipHorizontal2, Landmark, Lock, TriangleAlert, VolumeX } from '@lucide/svelte';
+  import { ArrowDownToLine, FlipHorizontal2, Landmark, Lock, RotateCcw, TriangleAlert, VolumeX } from '@lucide/svelte';
   import LengthField from './LengthField.svelte';
   import { changed } from '../lib/cave.svelte';
   import { clearLive, setLive } from '../lib/line-style.svelte';
@@ -290,8 +290,9 @@
                 </select>
               </label>
             {:else if p.control === 'range'}
-              {@const shown = drag[p.id] ?? (sv.various ? null : (sv.value as number))}
-              <label class="num"><span>{p.label} <b>{shown === null ? 'VARIOUS' : (p.format?.(shown) ?? String(shown))}</b></span>
+              {@const byk = !(p.id in drag) && !sv.various && sv.value === ''}
+              {@const shown = drag[p.id] ?? (sv.various || byk ? null : (sv.value as number))}
+              <label class="num"><span>{p.label} {#if byk}<b class="byk">By Kind</b>{:else}<b>{shown === null ? 'VARIOUS' : (p.format?.(shown) ?? String(shown))}</b>{/if}</span>
                 <input type="range" min={p.min ?? 0} max={p.max ?? 1} step={p.step ?? 0.05} value={shown ?? p.min ?? 0} aria-label={p.label}
                   oninput={(e) => preview(p, +e.currentTarget.value)}
                   onpointerup={() => release(p.id)}
@@ -302,11 +303,22 @@
                     release(p.id);
                     write(p, v);
                   }} />
+                {#if p.byKind}<button class="small ico" title="By Kind" aria-label={`${p.label}: By Kind`} disabled={byk} onclick={() => write(p, '')}><RotateCcw size={13} /></button>{/if}
               </label>
             {:else if p.control === 'color'}
+              {@const hex = sv.various ? '' : String(sv.value ?? '')}
               <label class="num"><span>{p.label}</span>
-                <input type="color" aria-label={p.label} value={sv.various || !sv.value ? '#e8e6e1' : String(sv.value)} onchange={(e) => write(p, e.currentTarget.value)} />
-                <button class="small" disabled={!sv.various && !sv.value} onclick={() => write(p, '')}>Auto</button>
+                <input type="color" aria-label={p.label} value={hex || '#e8e6e1'} onchange={(e) => write(p, e.currentTarget.value)} />
+                {#if p.byKind}
+                  <input class="hex" type="text" maxlength="7" spellcheck="false" aria-label={`${p.label} code`} value={hex} placeholder={sv.various ? 'VARIOUS' : 'By Kind'}
+                    onchange={(e) => {
+                      const box = e.currentTarget;
+                      if (!write(p, box.value.trim())) box.value = hex;
+                    }} />
+                  <button class="small ico" title="By Kind" aria-label={`${p.label}: By Kind`} disabled={!sv.various && !hex} onclick={() => write(p, '')}><RotateCcw size={13} /></button>
+                {:else}
+                  <button class="small" disabled={!sv.various && !sv.value} onclick={() => write(p, '')}>Auto</button>
+                {/if}
               </label>
             {:else if p.control === 'press'}
               {@const ps = pressState(sv)}
@@ -388,6 +400,8 @@
   .small[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
   .small.mixed { outline: 1px dashed var(--accent); }
   .small:disabled { opacity: 0.5; }
+  .num b.byk { color: var(--muted); font-weight: normal; font-style: italic; }
+  .num input.hex { width: 7ch; font: inherit; font-size: 12px; }
   .small.ico { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; flex: none; }
   .small.ico[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
   .compact { gap: 6px; }

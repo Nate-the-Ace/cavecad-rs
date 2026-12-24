@@ -4,6 +4,7 @@
 // The all-in-one bundle is used on purpose: it is the only build that carries dockview's styles.
 import { createDockview, themeDark, themeLight } from 'dockview-core/dist/dockview-core.js';
 import { snapEdge, transpose, type Grid } from './dock-tidy';
+import { isRealSwitch } from './panel-tabs';
 import type { DockviewApi } from 'dockview-core';
 import { untrack, type Component } from 'svelte';
 import { GroupActions, SveltePanel } from './dock-parts';
@@ -17,6 +18,12 @@ import SectionPanel from '../panels/SectionPanel.svelte';
 import SymbolsPanel from '../panels/SymbolsPanel.svelte';
 import StationsPanel from '../panels/StationsPanel.svelte';
 import SheetPanel from '../panels/SheetPanel.svelte';
+import { sheetTab } from '../components/tabs/sheet-tab';
+import { notebookTab } from '../components/tabs/notebook-tab';
+import { profileTab, sectionTab } from '../components/tabs/view-tabs';
+import { mapTab } from '../components/tabs/map-tab';
+import { scansTab } from '../components/tabs/scans-tab';
+import { layersTab } from '../components/tabs/layers-tab';
 import NotebookPanel from '../panels/NotebookPanel.svelte';
 import ScansPanel from '../panels/ScansPanel.svelte';
 import PhotosPanel from '../panels/PhotosPanel.svelte';
@@ -28,12 +35,14 @@ import PatternsPanel from '../panels/PatternsPanel.svelte';
 import RoomsPanel from '../panels/RoomsPanel.svelte';
 import ChatPanel from '../panels/ChatPanel.svelte';
 import HandbookPanel from '../panels/HandbookPanel.svelte';
+import LayersPanel from '../panels/LayersPanel.svelte';
 import { showInstruments } from './features';
 import { capabilitiesFor, panelAllowed } from './capabilities';
 import { account, whenPhaseKnown } from './account.svelte';
 import { CAPTURE } from './capture-build';
 import { layoutKeeps, nonMemberPhase, requestFate } from './account-api';
 import { phone, showPhoneTab } from './phone.svelte';
+import type { Group } from '../components/Ribbon.svelte';
 
 const LAYOUT_KEY = 'cavecad.layout.v1';
 
@@ -46,36 +55,46 @@ interface PanelDef {
   width?: number;
   /** When closed and opened, join the group holding this panel as a tab, if it is open. */
   openWithin?: string;
+  /** The panel's own contextual ribbon tab, shown while it is the active panel (spec 2026-12-23-panel-tabs-design). */
+  tab?: () => Group[];
 }
 
 /** Every panel the workspace can show. Add new panels here. */
 export const PANELS: Record<string, PanelDef> = {
-  map: { title: 'Map', component: MapPanel },
-  profile: { title: 'Profile', component: ProfilePanel, width: 460 },
-  section: { title: 'Cross Section', component: SectionPanel, width: 460 },
+  map: { title: 'Map', component: MapPanel, tab: mapTab },
+  profile: { title: 'Profile', component: ProfilePanel, width: 460, tab: profileTab },
+  section: { title: 'Cross Section', component: SectionPanel, width: 460, tab: sectionTab },
   symbols: { title: 'Symbols', component: SymbolsPanel, width: 300 },
   stations: { title: 'Stations', component: StationsPanel, height: 260 },
-  notebook: { title: 'Notebook', component: NotebookPanel, height: 320 },
+  notebook: { title: 'Notebook', component: NotebookPanel, height: 320, tab: notebookTab },
   // instrument work is not ready yet: a saved layout that holds the Survey panel is dropped for the default
   ...(showInstruments ? { survey: { title: 'Device Capture', component: SurveyPanel, width: 380 } } : {}),
-  scans: { title: 'Scans', component: ScansPanel, width: 520 },
+  scans: { title: 'Scans', component: ScansPanel, width: 520, tab: scansTab },
   photos: { title: 'Photos', component: PhotosPanel, width: 420, openWithin: 'scans' },
   videos: { title: 'Videos', component: VideosPanel, width: 420, openWithin: 'photos' },
   notes: { title: 'Notes', component: NotesPanel, width: 380, openWithin: 'scans' },
   cavers: { title: 'Cavers', component: CaversPanel, width: 380, openWithin: 'stations' },
-  sheet: { title: 'Sheet', component: SheetPanel, width: 520 },
+  sheet: { title: 'Sheet', component: SheetPanel, width: 520, tab: sheetTab },
   patterns: { title: 'Patterns', component: PatternsPanel, width: 560 },
   console: { title: 'Console', component: ConsolePanel, height: 260 },
   rooms: { title: 'Rooms', component: RoomsPanel, width: 460, height: 360 },
   chat: { title: 'Chat', component: ChatPanel, width: 360, height: 360, openWithin: 'rooms' },
   handbook: { title: 'Handbook', component: HandbookPanel, width: 520, openWithin: 'profile' },
+  layers: { title: 'Layers', component: LayersPanel, width: 520, openWithin: 'notebook', tab: layersTab },
 };
 
 /** Which panels are open right now (drives the View tab's toggles). */
 /** Which panels are open, and which of those can be seen right now (not behind another tab). */
-export const panelState = $state<{ open: Record<string, boolean>; visible: Record<string, boolean> }>({ open: {}, visible: {} });
+/** `active` is the active panel (the one last clicked into), '' when none. `shown` counts `showPanel` calls, so the
+ *  ribbon brings a panel's tab to the front even when that panel was already the active one. `switched` counts the
+ *  times the person switched panels themselves (not a layout loading, a panel closing or one opened from the View tab). */
+export const panelState = $state<{ open: Record<string, boolean>; visible: Record<string, boolean>; active: string; shown: number; switched: number }>({ open: {}, visible: {}, active: '', shown: 0, switched: 0 });
 
 let api: DockviewApi | null = null;
+/** The person's own arrangement while the tutorial's grid is on screen (null when it is not): put back when the tutorial ends. */
+let beforeTutorial: ReturnType<DockviewApi['toJSON']> | null = null;
+/** When a pointer last went down in the dock (a panel or its dockview tab), so an active change it causes is a switch. */
+let pointerAt = -Infinity;
 
 function refreshOpen() {
   for (const id of Object.keys(PANELS)) {
@@ -83,22 +102,43 @@ function refreshOpen() {
     panelState.open[id] = panel !== undefined;
     panelState.visible[id] = !!panel?.api.isVisible;
   }
+  const raw = api?.activePanel?.id ?? '';
+  const id = raw in PANELS ? raw : '';
+  const prev = panelState.active;
+  if (isRealSwitch({ prev, next: id, prevOpen: !!api?.getPanel(prev), pointerRecent: performance.now() - pointerAt < 800 })) panelState.switched++;
+  panelState.active = id;
+}
+
+/**
+ * The grid every new person starts with, and the one the tutorial lays out (Nathan, 2026-12-23): the Map on the left at
+ * full height and 60% of the width; on the right, the Profile above (Cross Section and Symbols as tabs behind it) and
+ * the Notebook below (Scans and Stations behind it). Three panes only; a panel opened later joins a cell as a tab.
+ * `extras` adds the tabs behind the Profile and the Notebook that the tutorial leaves out (Cross Section, Stations).
+ */
+function gridLayout(a: DockviewApi, extras: boolean) {
+  a.clear();
+  const add = (id: string, position?: { referencePanel: string; direction: 'right' | 'below' | 'within' }) => {
+    if (keeps(id) && id in PANELS) a.addPanel({ id, component: id, title: PANELS[id].title, ...(position ? { position } : {}) });
+  };
+  add('map');
+  add('profile', { referencePanel: 'map', direction: 'right' });
+  if (extras) add('section', { referencePanel: 'profile', direction: 'within' });
+  add('symbols', { referencePanel: 'profile', direction: 'within' });
+  add('notebook', { referencePanel: 'profile', direction: 'below' });
+  add('scans', { referencePanel: 'notebook', direction: 'within' });
+  if (extras) add('stations', { referencePanel: 'notebook', direction: 'within' });
+  a.getPanel('profile')?.api.setActive();
+  a.getPanel('notebook')?.api.setActive();
+  a.getPanel('map')?.api.setActive();
+  // initial sizes are only a hint to dockview; set them outright (when the workspace has a size yet)
+  const w = el0Width();
+  const h = el0Height();
+  if (w > 0) a.getPanel('map')?.group.api.setSize({ width: Math.round(w * 0.6) });
+  if (h > 0) a.getPanel('profile')?.group.api.setSize({ height: Math.round(h * 0.5) });
 }
 
 function defaultLayout(a: DockviewApi) {
-  a.clear();
-  a.addPanel({ id: 'map', component: 'map', title: PANELS.map.title });
-  a.addPanel({ id: 'profile', component: 'profile', title: PANELS.profile.title, position: { referencePanel: 'map', direction: 'right' }, initialWidth: PANELS.profile.width });
-  a.addPanel({ id: 'section', component: 'section', title: PANELS.section.title, position: { referencePanel: 'profile', direction: 'within' } });
-  a.panels.find((p) => p.id === 'profile')?.api.setActive();
-  a.addPanel({ id: 'console', component: 'console', title: PANELS.console.title, position: { referencePanel: 'map', direction: 'below' }, initialHeight: PANELS.console.height });
-  // The palette is a wide strip: tiles flow across the bottom, beside the console.
-  a.addPanel({ id: 'symbols', component: 'symbols', title: PANELS.symbols.title, position: { referencePanel: 'console', direction: 'within' } });
-  a.addPanel({ id: 'stations', component: 'stations', title: PANELS.stations.title, position: { referencePanel: 'console', direction: 'within' } });
-  a.addPanel({ id: 'notebook', component: 'notebook', title: PANELS.notebook.title, position: { referencePanel: 'console', direction: 'within' } });
-  // Below the Profile, not tabbed with it: aligning a scan needs the scan and the view side by side.
-  a.addPanel({ id: 'scans', component: 'scans', title: PANELS.scans.title, position: { referencePanel: 'profile', direction: 'below' }, initialHeight: 320 });
-  a.panels.find((p) => p.id === 'profile')?.api.setActive();
+  gridLayout(a, true);
 }
 
 /** Whether the person may have this panel (member panels are for members only). */
@@ -253,6 +293,20 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
   if (!restore(a)) defaultLayout(a);
   refreshOpen();
   const offSnap = snapEdges(el, a);
+  // a press on a tab's close button or the group's own buttons (close, maximize) is not a switch: dockview makes the
+  // next panel active before it lets go of the closed one
+  // A press inside a panel's content makes it the active panel here, in the capture phase: a view that stops the press
+  // (the Map's canvas does, for its own picking and orbiting) would otherwise keep dockview from seeing it.
+  const down = (e: PointerEvent) => {
+    const target = e.target as Element | null;
+    if (target?.closest?.('.dv-default-tab-action, .dv-right-actions-container')) return;
+    pointerAt = performance.now();
+    if (!target?.closest?.('.dv-content-container')) return;
+    const group = a.groups.find((g) => g.element.contains(target));
+    const panel = group?.activePanel;
+    if (panel && a.activePanel !== panel) panel.api.setActive();
+  };
+  el.addEventListener('pointerdown', down, true);
   // Saved layouts read the arrangement from this dock and put one back into it.
   setLayoutHost({
     capture: () => a.toJSON(),
@@ -278,7 +332,7 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
   let quiet = false; // a member panel just taken out for a free user: not remembered as their own change
   const layoutSub = a.onDidLayoutChange(() => {
     refreshOpen();
-    if (quiet) return;
+    if (quiet || beforeTutorial) return; // the tutorial's grid is not the person's layout: never remembered
     clearTimeout(timer);
     timer = setTimeout(() => {
       try {
@@ -312,6 +366,7 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
     offPhase();
     clearTimeout(timer);
     offSnap();
+    el.removeEventListener('pointerdown', down, true);
     layoutSub.dispose();
     offTheme();
     activeSub.dispose();
@@ -358,6 +413,12 @@ export function togglePanel(id: string) {
   refreshOpen();
 }
 
+/** Sets a panel's dockview tab title (the Map's names the open cave); nothing when the panel or the dock is not up. */
+export function setPanelTitle(id: string, title: string) {
+  const panel = api?.getPanel(id);
+  if (panel && panel.title !== title) panel.api.setTitle(title);
+}
+
 /** The panel in use now (the one last pressed in or brought to the front), or '' before the dock is up. */
 export function activePanelId(): string {
   return api?.activePanel?.id ?? '';
@@ -374,6 +435,7 @@ export function showPanel(id: string) {
   if (existing) existing.api.setActive();
   else togglePanel(id);
   api.getPanel(id)?.api.setActive();
+  panelState.shown++;
 }
 
 /**
@@ -440,6 +502,33 @@ export function workLayout() {
   a.panels.find((p) => p.id === 'map')?.api.setActive();
   // Narrower scans, wider notebook: its columns need the room.
   a.getPanel('scans')?.api.setSize({ width: Math.round(el0Width() * 0.38) });
+  refreshOpen();
+}
+
+/**
+ * The tutorial's arrangement: the Map on the left, full height, about 60% of the width (room for the drawing steps);
+ * on the right the Profile (Symbols stacked behind it) above the Notebook (Scans stacked behind it). Any other panel a
+ * step opens joins a cell as a tab. The person's own arrangement is kept and put back by `endTutorialLayout`.
+ */
+export function tutorialLayout() {
+  if (!api) return;
+  const a = api;
+  if (!beforeTutorial) beforeTutorial = a.toJSON();
+  gridLayout(a, false);
+  refreshOpen();
+}
+
+/** Puts back the arrangement the tutorial's grid replaced (the default one if it cannot be read back). */
+export function endTutorialLayout() {
+  const saved = beforeTutorial;
+  beforeTutorial = null;
+  if (!api || !saved) return;
+  try {
+    api.fromJSON(saved);
+    if (!api.panels.length) throw new Error('empty');
+  } catch {
+    defaultLayout(api);
+  }
   refreshOpen();
 }
 

@@ -14,9 +14,11 @@ pub enum ApplyError {
     TypeMismatch,
     /// A number, point or path coordinate was NaN or infinite, or a path was too short.
     NotFinite,
-    /// The id already belongs to an entity of a different kind.
+    /// A local edit names an id that already belongs to an entity of a different kind. (An op from elsewhere that
+    /// disagrees about an id's kind is kept, not refused: see [`Document::apply`].)
     KindMismatch(Id),
-    /// The op's stamp is beyond [`crate::MAX_COUNTER`]: no editor makes one, so the op is damaged or forged.
+    /// The op's stamp is beyond [`crate::MAX_COUNTER`], or is exactly [`Stamp::ZERO`] (kept for "never set"): no editor
+    /// makes one, so the op is damaged or forged. For a local edit: the clock has no room left for all its actions.
     ClockOutOfRange,
 }
 
@@ -33,6 +35,9 @@ pub struct Edit {
 #[derive(Clone, Debug)]
 pub struct Document {
     pub(crate) entities: BTreeMap<Id, Entity>,
+    /// Ops from elsewhere that named an id as another kind than the one it shows, kept per kind (sorted by kind) so
+    /// every copy holds the same ops whatever order they arrived in; which kind shows is decided by `pick`.
+    pub(crate) others: BTreeMap<Id, Vec<Entity>>,
     pub(crate) clock: Clock,
     /// Local ops not yet taken for sending (see `take_outbox`).
     outbox: Vec<Op>,
@@ -46,7 +51,7 @@ pub struct Document {
 impl PartialEq for Document {
     /// Two documents are equal when their contents are; clocks are bookkeeping.
     fn eq(&self, other: &Self) -> bool {
-        self.entities == other.entities
+        self.entities == other.entities && self.others == other.others
     }
 }
 
@@ -55,6 +60,7 @@ impl Document {
     pub fn new(actor: ActorId) -> Self {
         Document {
             entities: BTreeMap::new(),
+            others: BTreeMap::new(),
             clock: Clock::new(actor),
             outbox: Vec::new(),
             revision: 0,
@@ -109,7 +115,12 @@ impl Document {
     /// every stamp intact, so it merges cleanly with whatever the others do next.
     pub fn snapshot(&self) -> Vec<Op> {
         let mut ops = Vec::new();
-        for (id, e) in &self.entities {
+        let all = self.entities.iter().chain(
+            self.others
+                .iter()
+                .flat_map(|(id, v)| v.iter().map(move |e| (id, e))),
+        );
+        for (id, e) in all {
             if e.exists.stamp > Stamp::ZERO {
                 let action = if e.exists.value {
                     Action::Create {
@@ -169,25 +180,16 @@ impl Document {
                 if !mine_live {
                     create.push(Action::Create { id, kind });
                 }
-                let fields: std::collections::BTreeSet<Field> = mine
-                    .iter()
-                    .flat_map(|e| e.fields.keys())
-                    .chain(theirs.iter().flat_map(|e| e.fields.keys()))
-                    .copied()
-                    .collect();
-                for field in fields {
-                    let want = theirs.map_or_else(|| field.default_value(), |e| e.get(field));
-                    let have = mine.map_or_else(|| field.default_value(), |e| e.get(field));
-                    if want != have {
-                        set.push(Action::Set {
-                            id,
-                            field,
-                            value: want,
-                        });
-                    }
-                }
+                set_back(&mut set, id, mine, theirs);
             } else if mine_live {
                 remove.push(Action::Remove { id, kind });
+            } else if [mine, theirs]
+                .iter()
+                .all(|e| e.is_none_or(|e| e.exists.stamp == Stamp::ZERO))
+            {
+                // never created nor removed on either side: settings kept at an id made from a name, which are only
+                // ever set, are set back too (a removed entity's fields are left as they were)
+                set_back(&mut set, id, mine, theirs);
             }
         }
         create.extend(set);
@@ -198,6 +200,21 @@ impl Document {
     /// A live entity, or `None` if absent or removed.
     pub fn entity(&self, id: Id) -> Option<&Entity> {
         self.entities.get(&id).filter(|e| e.is_live())
+    }
+
+    /// The entity stored at `id`, live or not: fields set on an id that was never created (or was removed) are kept and
+    /// read here. For settings kept at an id made from a name, which are only ever set, never created or removed.
+    pub fn any_entity(&self, id: Id) -> Option<&Entity> {
+        self.entities.get(&id)
+    }
+
+    /// Ids of every entity of one kind held, live or not (see [`Document::any_entity`]), in id order.
+    pub fn stored_ids_of(&self, kind: Kind) -> Vec<Id> {
+        self.entities
+            .iter()
+            .filter(|(_, e)| e.kind == kind)
+            .map(|(id, _)| *id)
+            .collect()
     }
 
     /// Whether `id` was an entity once and is removed now (re-creating it brings back the fields it had then).
@@ -214,9 +231,10 @@ impl Document {
             .collect()
     }
 
-    fn check(&self, a: &Action) -> Result<(), ApplyError> {
-        let (id, kind) = match a {
-            Action::Create { id, kind } | Action::Remove { id, kind } => (*id, *kind),
+    /// The id and kind an action is about, once its value is checked.
+    fn target(a: &Action) -> Result<(Id, Kind), ApplyError> {
+        match a {
+            Action::Create { id, kind } | Action::Remove { id, kind } => Ok((*id, *kind)),
             Action::Set { id, field, value } => {
                 if value.value_type() != field.value_type() {
                     return Err(ApplyError::TypeMismatch);
@@ -224,42 +242,93 @@ impl Document {
                 if !value.is_valid() {
                     return Err(ApplyError::NotFinite);
                 }
-                (*id, field.kind())
+                Ok((*id, field.kind()))
             }
-        };
-        match self.entities.get(&id) {
-            Some(e) if e.kind != kind => Err(ApplyError::KindMismatch(id)),
-            _ => Ok(()),
         }
     }
 
-    /// Applies an op from anywhere (this editor or another). Safe to repeat and to reorder:
-    /// the later stamp wins per field.
+    /// Moves the clock past a stamp, unless it is another editor's beyond [`crate::FOLLOW_LIMIT`].
+    pub(crate) fn observe(&mut self, s: Stamp) {
+        if s.counter <= crate::clock::FOLLOW_LIMIT || s.actor == self.clock.actor() {
+            self.clock.observe(s);
+        }
+    }
+
+    /// Decides which kind an id shows when ops disagreed about it: a live one first, then the lower kind. It depends only
+    /// on what is held, so every copy agrees whatever order the ops came in, and editing a field never changes it.
+    fn pick(&mut self, id: Id) {
+        let Some(rest) = self.others.remove(&id) else {
+            return;
+        };
+        let mut all = rest;
+        if let Some(shown) = self.entities.remove(&id) {
+            all.push(shown);
+        }
+        let key = |e: &Entity| (!e.exists.value, e.kind);
+        let best = (0..all.len())
+            .min_by_key(|&i| key(&all[i]))
+            .expect("at least one entity");
+        let shown = all.swap_remove(best);
+        all.sort_by_key(|e| e.kind);
+        self.entities.insert(id, shown);
+        if !all.is_empty() {
+            self.others.insert(id, all);
+        }
+    }
+
+    /// The entity of `kind` for `id`, shown or kept aside, made blank if there is none yet.
+    fn entity_for(&mut self, id: Id, kind: Kind) -> &mut Entity {
+        match self.entities.get(&id) {
+            None => {
+                return self
+                    .entities
+                    .entry(id)
+                    .or_insert_with(|| Entity::blank(kind));
+            }
+            Some(e) if e.kind == kind => return self.entities.get_mut(&id).expect("present"),
+            Some(_) => {}
+        }
+        let v = self.others.entry(id).or_default();
+        let i = match v.iter().position(|e| e.kind == kind) {
+            Some(i) => i,
+            None => {
+                v.push(Entity::blank(kind));
+                v.sort_by_key(|e| e.kind);
+                v.iter().position(|e| e.kind == kind).expect("just added")
+            }
+        };
+        &mut v[i]
+    }
+
+    /// Applies an op from anywhere (this editor or another). Safe to repeat and to reorder: the later stamp wins per
+    /// field, and every copy that has the same ops holds the same document, whatever order they came in. Two different
+    /// ops with one stamp (damaged, forged, or two devices sharing an actor) are settled by their content; ops that
+    /// disagree about an id's kind are all kept, and the id shows a live one (then the lower kind).
     pub fn apply(&mut self, op: &Op) -> Result<(), ApplyError> {
-        self.check(&op.action)?;
-        if op.stamp.counter > crate::clock::MAX_COUNTER {
+        let (id, kind) = Self::target(&op.action)?;
+        if op.stamp.counter > crate::clock::MAX_COUNTER || op.stamp == Stamp::ZERO {
             return Err(ApplyError::ClockOutOfRange);
         }
-        self.clock.observe(op.stamp);
+        self.observe(op.stamp);
         let stamp = op.stamp;
-        match &op.action {
-            Action::Create { id, kind } | Action::Remove { id, kind } => {
+        let e = self.entity_for(id, kind);
+        let changed = match &op.action {
+            Action::Create { .. } | Action::Remove { .. } => {
                 let live = matches!(op.action, Action::Create { .. });
-                let e = self
-                    .entities
-                    .entry(*id)
-                    .or_insert_with(|| Entity::blank(*kind));
-                if stamp > e.exists.stamp {
+                // one stamp, both ways: Create wins, the same on every copy
+                let wins =
+                    stamp > e.exists.stamp || (stamp == e.exists.stamp && live && !e.exists.value);
+                if wins {
                     e.exists = Lww { value: live, stamp };
-                    self.revision += 1;
                 }
+                wins
             }
-            Action::Set { id, field, value } => {
-                let e = self
-                    .entities
-                    .entry(*id)
-                    .or_insert_with(|| Entity::blank(field.kind()));
-                if e.fields.get(field).is_none_or(|old| stamp > old.stamp) {
+            Action::Set { field, value, .. } => {
+                let wins = e.fields.get(field).is_none_or(|old| {
+                    stamp > old.stamp
+                        || (stamp == old.stamp && tie_rank(value) > tie_rank(&old.value))
+                });
+                if wins {
                     e.fields.insert(
                         *field,
                         Lww {
@@ -267,8 +336,14 @@ impl Document {
                             stamp,
                         },
                     );
-                    self.revision += 1;
                 }
+                wins
+            }
+        };
+        if changed {
+            self.revision += 1;
+            if self.others.contains_key(&id) {
+                self.pick(id);
             }
         }
         // kept even when an older value won: the log holds every op, so copies agree on what was done
@@ -281,8 +356,30 @@ impl Document {
     /// Makes a local edit out of one or more actions, all or nothing. Returns the ops (to log
     /// and send) and the inverse (to undo).
     pub fn edit(&mut self, actions: Vec<Action>) -> Result<Edit, ApplyError> {
+        // every action is checked before any is applied, with the kinds earlier actions of this edit give new ids
+        let mut made: BTreeMap<Id, Kind> = BTreeMap::new();
         for a in &actions {
-            self.check(a)?;
+            let (id, kind) = Self::target(a)?;
+            let shown = self
+                .entities
+                .get(&id)
+                .map(|e| e.kind)
+                .or(made.get(&id).copied());
+            let kept = self
+                .others
+                .get(&id)
+                .is_some_and(|v| v.iter().any(|e| e.kind == kind));
+            match shown {
+                Some(k) if k != kind && !kept => return Err(ApplyError::KindMismatch(id)),
+                Some(_) => {}
+                None => {
+                    made.insert(id, kind);
+                }
+            }
+        }
+        let room = crate::clock::MAX_COUNTER.saturating_sub(self.clock.counter());
+        if (actions.len() as u64) > room {
+            return Err(ApplyError::ClockOutOfRange);
         }
         let mut ops = Vec::with_capacity(actions.len());
         let mut inverse = Vec::with_capacity(actions.len());
@@ -292,7 +389,8 @@ impl Document {
                 stamp: self.clock.tick(),
                 action,
             };
-            self.apply(&op)?;
+            self.apply(&op)
+                .expect("an edit's actions were all checked before any was applied");
             self.outbox.push(op.clone());
             ops.push(op);
         }
@@ -329,6 +427,32 @@ impl Document {
             }
         }
     }
+}
+
+/// Pushes the actions that set each field `mine` and `theirs` differ in back to what `theirs` holds.
+fn set_back(set: &mut Vec<Action>, id: Id, mine: Option<&Entity>, theirs: Option<&Entity>) {
+    let fields: std::collections::BTreeSet<Field> = mine
+        .iter()
+        .flat_map(|e| e.fields.keys())
+        .chain(theirs.iter().flat_map(|e| e.fields.keys()))
+        .copied()
+        .collect();
+    for field in fields {
+        let want = theirs.map_or_else(|| field.default_value(), |e| e.get(field));
+        let have = mine.map_or_else(|| field.default_value(), |e| e.get(field));
+        if want != have {
+            set.push(Action::Set {
+                id,
+                field,
+                value: want,
+            });
+        }
+    }
+}
+
+/// Orders two values that arrived with one stamp, so every copy keeps the same one.
+fn tie_rank(v: &Value) -> String {
+    serde_json::to_string(v).unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -482,6 +606,40 @@ mod tests {
     }
 
     #[test]
+    fn an_op_naming_another_kind_never_blocks_undo() {
+        let mut d = doc(1);
+        let id = SeqIds::new(1).next_id();
+        d.edit(vec![Action::Create {
+            id,
+            kind: Kind::Station,
+        }])
+        .unwrap();
+        // from elsewhere: the same id as a removed shot, kept aside, the live station still shows
+        d.apply(&Op {
+            stamp: Stamp {
+                counter: 1,
+                actor: ActorId(2),
+            },
+            action: Action::Remove {
+                id,
+                kind: Kind::Shot,
+            },
+        })
+        .unwrap();
+        assert_eq!(d.entity(id).map(|e| e.kind()), Some(Kind::Station));
+        let removed = d
+            .edit(vec![Action::Remove {
+                id,
+                kind: Kind::Station,
+            }])
+            .unwrap();
+        assert!(d.entity(id).is_none());
+        d.edit(removed.inverse)
+            .expect("undo brings the station back");
+        assert_eq!(d.entity(id).map(|e| e.kind()), Some(Kind::Station));
+    }
+
+    #[test]
     fn remove_then_recreate() {
         let mut d = doc(1);
         let id = SeqIds::new(1).next_id();
@@ -590,6 +748,33 @@ mod tests {
         live.edit(restore.inverse).unwrap();
         assert_eq!(label(&live, a).as_deref(), Some("changed"));
         assert!(live.entity(c).is_some());
+    }
+
+    #[test]
+    fn any_entity_reads_fields_set_on_an_id_never_created() {
+        let id = SeqIds::new(1).next_id();
+        let mut d = doc(1);
+        let e = d
+            .edit(vec![set(id, Field::LayerHidden, Value::Flag(true))])
+            .unwrap();
+        assert!(d.entity(id).is_none(), "set alone does not make it live");
+        assert!(d.any_entity(id).unwrap().flag(Field::LayerHidden));
+        assert!(d.ids_of(Kind::Layer).is_empty());
+        assert_eq!(d.stored_ids_of(Kind::Layer), vec![id]);
+        d.edit(e.inverse).unwrap();
+        assert!(!d.any_entity(id).unwrap().flag(Field::LayerHidden));
+    }
+
+    #[test]
+    fn restoring_sets_back_fields_kept_on_an_entity_that_is_not_live() {
+        let id = SeqIds::new(1).next_id();
+        let mut live = doc(1);
+        let before = rebuilt(&live);
+        live.edit(vec![set(id, Field::LayerLocked, Value::Flag(true))])
+            .unwrap();
+        live.edit(live.actions_to_reach(&before)).unwrap();
+        assert!(!live.any_entity(id).unwrap().flag(Field::LayerLocked));
+        assert!(live.actions_to_reach(&before).is_empty());
     }
 
     #[test]

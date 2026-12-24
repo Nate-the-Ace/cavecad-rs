@@ -7,9 +7,13 @@ import type { Units } from './units';
 
 const KEY = 'cavecad.sheet';
 
-const DEFAULT: SheetSetup = { paper: 8, turned: 2, feetPerInch: 0, name: '', lines: [], title: true, bar: true, north: true };
+/** The quick sheet's settings: what goes to the engine, and whether to show the legend (its entry count goes to the
+ *  engine as `legend` when the plan is made). */
+export type SheetWants = SheetSetup & { showLegend: boolean };
 
-function saved(): SheetSetup {
+const DEFAULT: SheetWants = { paper: 8, turned: 2, feetPerInch: 0, name: '', lines: [], title: true, bar: true, north: true, key: false, showLegend: false };
+
+function saved(): SheetWants {
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null');
     if (raw && typeof raw === 'object') return { ...DEFAULT, ...raw };
@@ -59,10 +63,14 @@ export function choosePaper(index: number) {
 }
 
 /** The sheet's settings (the units' paper by default, the cave's name in the title block). */
-export const sheet = $state<SheetSetup>(saved());
+export const sheet = $state<SheetWants>(saved());
+
+/** The stored sheet shown in the Sheet panel ('' for the quick sheet): Print and PNG save it, the Page group adds
+ *  frames to it and the Show group's Legend follows it. */
+export const sheetShown = $state({ id: '' });
 
 /** Changes some of the settings and remembers them. */
-export function setSheet(patch: Partial<SheetSetup>) {
+export function setSheet(patch: Partial<SheetWants>) {
   Object.assign(sheet, patch);
   try {
     localStorage.setItem(KEY, JSON.stringify($state.snapshot(sheet)));

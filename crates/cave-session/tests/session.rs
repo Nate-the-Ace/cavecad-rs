@@ -1207,3 +1207,67 @@ fn a_start_station_set_after_the_trip_was_opened_is_where_an_empty_page_stands()
         ("A2", "B1")
     );
 }
+
+#[test]
+fn a_typed_leg_is_one_step_with_its_backsights_and_the_names_move_on() {
+    let mut book = Book::new();
+    let mut s = session(&book, true, false);
+    let (from, to) = (s.state().from.clone(), s.state().to.clone());
+    let m = cave_notebook::Measured {
+        distance: Some(5.5),
+        azimuth: Some(90.0),
+        inclination: Some(-3.0),
+        back_azimuth: Some(270.5),
+        back_inclination: Some(3.0),
+    };
+    assert!(s.typed_shot(&mut book, &from, &to, m));
+    assert_eq!(book.leg_names(), format!("{from}-{to}"));
+    let leg = &book.legs()[0].2;
+    assert!(
+        near(leg.distance, 5.5, 1e-9)
+            && near(leg.az_bs, 270.5, 1e-9)
+            && near(leg.inc_bs, 3.0, 1e-9)
+    );
+    // one step: a single undo takes the whole shot (and its backsights) away
+    book.history.undo(&mut book.doc).unwrap();
+    assert!(
+        !book.history.can_undo() && book.legs().is_empty(),
+        "one step"
+    );
+    book.history.redo(&mut book.doc).unwrap();
+    assert_eq!(s.state().from, to, "the names move on after a leg");
+    assert_ne!(s.state().to, to);
+}
+
+#[test]
+fn a_typed_shot_with_no_to_or_a_dash_is_a_splay_and_the_names_stay() {
+    let mut book = Book::new();
+    let mut s = session(&book, true, false);
+    let (from, to) = (s.state().from.clone(), s.state().to.clone());
+    let m = || cave_notebook::Measured {
+        distance: Some(2.0),
+        azimuth: Some(10.0),
+        inclination: Some(0.0),
+        ..Default::default()
+    };
+    assert!(s.typed_shot(&mut book, &from, "", m()));
+    assert!(s.typed_shot(&mut book, &from, "-", m()));
+    assert_eq!(book.splays().len(), 2);
+    assert!(book.legs().is_empty());
+    assert_eq!((s.state().from.clone(), s.state().to.clone()), (from, to));
+}
+
+#[test]
+fn a_typed_shot_missing_a_reading_is_refused() {
+    let mut book = Book::new();
+    let mut s = session(&book, true, false);
+    let from = s.state().from.clone();
+    let m = cave_notebook::Measured {
+        distance: Some(2.0),
+        azimuth: None,
+        inclination: Some(0.0),
+        ..Default::default()
+    };
+    assert!(!s.typed_shot(&mut book, &from, "X9", m));
+    assert_eq!(book.edits(), 0);
+}

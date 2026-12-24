@@ -12,7 +12,7 @@
   "symbols-place.mp4": {
     "page": "symbols",
     "title": "Placing symbols: a stalactite is dragged down from where it hangs, a stalagmite up from its base",
-    "script": "aa5ddda57e450ec7"
+    "script": "bef2a5ecbb4326ee"
   },
   "notebook-add-shot.mp4": {
     "page": "notebook",
@@ -22,7 +22,7 @@
   "profile-edit-line.mp4": {
     "page": "profile",
     "title": "Editing a line: click it, drag a fit point, double-click the curve to add one, and lower Curve detail for fewer",
-    "script": "5494cd4f7da70b01"
+    "script": "776f8665ed3f7782"
   },
   "map-draw-wall.mp4": {
     "page": "map",
@@ -32,7 +32,7 @@
   "section-sketch.mp4": {
     "page": "section",
     "title": "Sketching a cross section: draw the real shape through the LRUD points, then hang a stalactite from the roof and stand a stalagmite on the floor",
-    "script": "37d676cf813b06b8"
+    "script": "42eec04d1aea1355"
   },
   "repair-start.mp4": {
     "page": "repairing-a-damaged-cave",
@@ -43,15 +43,5 @@
     "page": "repairing-a-damaged-cave",
     "title": "Typing a lost value in again",
     "script": "1737e248531ea104"
-  },
-  "bring-cave-in.mp4": {
-    "page": "bring-cave-in",
-    "title": "Bringing a phone's own Pitfall Cave into yours: what comes in, tie A1 and A2, rename the other names with a prefix, Bring in",
-    "script": "774b0ccf4bb05c99"
-  },
-  "walls-from-clips.mp4": {
-    "page": "walls-from-clips",
-    "title": "Walls from clips at A4: right-click the clip's points, the guides in the Map, Profile and Cross Section, Make wall lines, Done",
-    "script": "6f220110f461861d"
   }
 }

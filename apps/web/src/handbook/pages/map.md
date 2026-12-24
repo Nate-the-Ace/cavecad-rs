@@ -14,26 +14,31 @@ The Map shows the whole cave from above or any other side, with its passage wall
 ## How to use it
 
 1. Turn the view by dragging, or use the cube in the top right corner. Pan and zoom to look closer.
-2. Click **Home view** to go back to the starting angle, or **Fit to cave** to frame everything.
-3. Click **Show** to open the list of things you can hide or show. Tick **Walls**, **Passage**, **Sections** and **Profile sketches** as you like.
-4. Tick **Adjusted** under **On the map** to see the survey with loop errors spread out, instead of as measured.
+2. Open the menu under the cube and click **Home view** to go back to the starting angle, or **Fit to cave** to frame everything.
+3. Click into the Map panel: its **Map** tab comes to the front of the ribbon. Tick **Walls**, **Passage** and the rest in its **Show** group, and **Plan sketches**, **Profile sketches**, **Sections** and **Scans** in its **Sketches** group, as you like.
+4. Tick **Adjusted** in the Map tab's **Show** group to see the survey with loop errors spread out, instead of as measured.
 5. Click a station to pick it. The [Cross Section](section) panel opens at that station.
 6. Click a leg or a splay to pick it and see its details.
 7. To draw, choose a drawing tool first. Then click the TOP face of the cube and draw on the map.
 
 ![Drawing on the Map: pick a line type on the Draw tab, then draw the wall through the ends of the LRUD dimensions](map-draw-wall.mp4)
 
+The Map tab also holds **Passage** (**Void**, or the plain **Survey tube**) and **3D colour** (**Surface**, **Source**, **Trip** or **Depth**) for the 3D view, the **Look** group (**Ink style**, **Depth shading**, **Rock halo**, **Halo settings**, **Thaw all**), **Clips** and, for a cave with surface data, **Surface**. Its **Edit** group holds the Map's own **Undo** and **Redo** (Ctrl/Cmd+Z in the Map does the same), and its **Tools** group **Locate entrance** and **Snap**. The **Look** group's **Layer looks** draws every line in its layer's look, as on sheets. The Map panel's tab is titled with the open cave's name. On the phone these are in the Map menu (the button with the cave's name).
+
 ### Hide a trip or a kind of drawing
 
-1. Click **Show**.
-2. Untick a name under **Types**, **Symbols** or **Trips**.
-3. Click **Show everything** when you want it all back.
+1. Open the [Layers](layers) panel (Home tab > Layers group > **Layers**).
+2. Click **Show** on a layer, a group or a trip to hide it. It is hidden in every view and on sheets, for everyone who opens the cave.
+3. Click **Thaw all** in the Map tab's **Look** group when you want it all back.
+
+On the phone, open the Map menu (the button with the cave's name), untick a name under **Survey**, **Types**, **Symbols** or **Trips**, and click **Show everything** to bring it all back.
 
 ### Keep the view from turning
 
-1. Click the padlock under the cube. Its tooltip says "Lock the view so it cannot be turned by accident while you sketch".
-2. The view can no longer be turned. Pan and zoom still work.
-3. Click the padlock again to unlock.
+1. Click into the Map panel. The **View** group of its Map tab has three: **Free**, **Pinned** and **Locked** (on a phone, at the top of the cube's menu).
+2. **Pinned** keeps the Map a flat plan seen from above: pan, zoom and turn it with two fingers, but it never tips into 3D. A pin shows on the cube's menu button.
+3. **Locked** only pans and zooms: nothing turns. A padlock shows on the cube's menu button.
+4. **Free** turns every way again. **Projection** and **Cube size** are in the same group.
 
 ### Several things under one click
 
@@ -41,11 +46,11 @@ When more than one thing sits under the pointer, a list offers them all. The top
 
 ### Colour by height
 
-Click the palette button, titled **Colour by elevation**, to colour the passage by its height.
+Click into the Map panel and press **Depth** in its Map tab's **3D colour** group to colour the passage from shallow to deep.
 
 ### Point-snapping
 
-Click **Snap** (or press F3) to snap your drawing to the ends, middles and crossings of what is already drawn.
+Click **Snap** in the Map tab's **Tools** group (or press F3) to snap your drawing to the ends, middles and crossings of what is already drawn.
 
 A line you finish back where you started closes into a loop by itself, with or without Snap. You don't need **Close curve** for that.
 
@@ -69,11 +74,12 @@ A line you finish back where you started closes into a loop by itself, with or w
 | A line jumps from one passage to another on a different level | It hangs on stations of both levels | Select it and press **Station swap** in the line tab: it goes back to the level it starts on |
 | "Other level" button | A line starts where two passages overlap | Click it to move the line to the other level |
 | "Drag a bigger circle: at least …" | The circle round the entrance was too small | Drag a larger circle round the entrance |
-| Nothing shows, or the Show list is crowded | Types or trips are hidden | Click **Show**, then **Show everything** |
+| Nothing shows, or something is missing | Layers or trips are hidden | Click **Thaw all** in the Map tab's Look group, or open the [Layers](layers) panel (on the phone, open the Map menu, then click **Show everything**) |
 
 ## Related
 
 - [Erasing](erasing)
+- [Layers](layers)
 - [Profile](profile)
 - [Cross Section](section)
 - [Stations](stations)

@@ -12,6 +12,7 @@ mod maplines;
 mod mesh;
 mod profile;
 mod section;
+mod sheet_passage;
 mod solved;
 mod stations;
 mod under;
@@ -25,17 +26,19 @@ pub use detail::{
 pub use filter::{TripInfo, ViewFilter};
 pub use hidden::hidden_drawings;
 pub use maplines::{
-    LineLevel, PlacedLine, hopped_lines, line_level, map_frames, map_lines_3d, placed_line,
+    LineLevel, PlacedLine, hopped_lines, line_level, map_frames, map_lines_3d,
+    map_lines_3d_filtered, placed_line,
 };
 pub use mesh::{ColorMode, LoftMode, Mesh, passage_legs, passage_mesh};
 pub use profile::{
     BandAxis, BandSection, ProfileScene, RunInfo, Sketch3d, profile_axes, profile_frames,
-    profile_scene, profile_sketches_3d, runs,
+    profile_scene, profile_scene_filtered, profile_sketches_3d, profile_sketches_3d_filtered, runs,
 };
 pub use section::{
     MapSection, SectionSketch, SectionStation, StationSection, map_sections, placements,
     section_at, section_frame, section_stations, section_trip, sketches_by_station,
 };
+pub use sheet_passage::{SheetPassage, WallPiece, sheet_passage};
 pub use stations::{
     KINDS as STATION_KINDS, LoopMark, Note, StationRow, compare_natural, says_closed, station_rows,
 };
@@ -124,9 +127,15 @@ pub struct Scene {
     /// Stations in survey order. Always all of them the trip filter leaves: labels, picking, snapping and the
     /// framing of the view need them even when their markers are hidden (see `station_marks`).
     pub stations: Vec<StationDot>,
-    /// Whether the station markers (the survey-point triangles) are drawn: the `station` type of the filter. Hiding
-    /// them hides only the markers, never the labels, lines or loop marks that sit at stations.
+    /// Whether the station markers (the survey-point triangles) are drawn: the Stations layer's Show. Hiding them
+    /// hides only the markers, never the labels, lines or loop marks that sit at stations.
     pub station_marks: bool,
+    /// Whether station labels are drawn: the Labels layer's Show.
+    pub labels: bool,
+    /// The stations and shots (ids as text) that are locked by their layer, their trip or their trip on that layer:
+    /// drawn, but never picked. Empty when nothing is locked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub locked: Vec<String>,
     /// Survey legs.
     pub legs: Vec<SceneLeg>,
     /// Splay rays as `[x1, y1, z1, x2, y2, z2]`.
@@ -198,23 +207,125 @@ impl AlongPassage {
     }
 }
 
-/// The type a splay is drawn as: a sweep shot, a splay the surveyor classed on the instrument, or a plain splay.
-fn splay_type(s: &cave_survey::Splay) -> &'static str {
-    if s.sweep.is_some() {
-        return "sweep";
-    }
-    match s.class {
-        Some(ShotClass::Feature) => "splay-feature",
-        Some(ShotClass::Ridge) => "splay-ridge",
-        Some(ShotClass::Generic) => "splay-generic",
-        _ => "splay",
-    }
+/// The type a splay is drawn as, and the layer it is on: a sweep shot, a splay the surveyor classed on the
+/// instrument, or a plain splay (`cave_layers::splay_kind`, the one rule for both).
+pub(crate) fn splay_type(s: &cave_survey::Splay) -> &'static str {
+    cave_layers::splay_kind(
+        s.class.map_or("", ShotClass::name),
+        if s.sweep.is_some() { "sweep" } else { "" },
+    )
 }
 
 fn has_class(splays: &[cave_survey::Splay], class: ShotClass) -> bool {
     splays
         .iter()
         .any(|s| !s.exclude_from_plot && s.sweep.is_none() && s.class == Some(class))
+}
+
+/// True if shot `shot`, drawn as palette type `key` (`centerline`, `closure`, `tie`, `splay`, `sweep`, ...), shows:
+/// one thing, one layer ([`ViewFilter::shot_shown`]).
+fn shot_drawn(doc: &Document, filter: &ViewFilter, shot: Id, key: &str) -> bool {
+    filter.shot_shown(doc, shot, key)
+}
+
+/// True if shot `shot`, drawn as palette type `key`, is locked ([`ViewFilter::shot_locked`]).
+fn shot_locked(doc: &Document, filter: &ViewFilter, shot: Id, key: &str) -> bool {
+    filter.shot_locked(doc, shot, key)
+}
+
+/// The layer drawn thing `id` is on, as text, unless it is its kind's plan default layer (a layer of your own, or the
+/// profile or section default layer of a thing drawn there: `cave_layers::view_layer`); empty on the plan default.
+pub(crate) fn own_layer_text(doc: &Document, id: Id) -> String {
+    cave_layers::view_layer(doc, id).map_or_else(String::new, |l| l.to_string())
+}
+
+/// The palette types the survey itself draws (walls, LRUD, centerline, splays, stations, labels, closures, ties):
+/// the keys [`types_of`] may list besides the kinds of drawn things, in the order it lists them.
+pub const SURVEY_TYPES: [&str; 13] = [
+    "passage-wall",
+    "lrud",
+    "centerline",
+    "splay",
+    "sweep",
+    "splay-feature",
+    "splay-ridge",
+    "splay-generic",
+    "station",
+    "label",
+    "closure",
+    "tie",
+    "closure-note",
+];
+
+/// The palette types the cave has something of, ignoring any view filter: what [`Scene::types`] holds, worked out
+/// from the survey and the drawn things alone (no walls, tubes, shading or adjustment, which never change it).
+pub fn types_of(doc: &Document) -> Vec<String> {
+    let ex = extract(doc);
+    let r = resolve(&ex.legs, &ex.fixed);
+    let legs: Vec<LegResult> = r
+        .legs
+        .iter()
+        .copied()
+        .filter(|l| !ex.ties.contains(&l.shot))
+        .collect();
+    types_from(doc, &ex, &legs, &r)
+}
+
+/// [`types_of`] from an extracted survey, its resolve, and its legs less station ties.
+fn types_from(
+    doc: &Document,
+    ex: &cave_survey::Extracted,
+    legs: &[LegResult],
+    r: &cave_survey::Resolved,
+) -> Vec<String> {
+    let has_leg = |k: LegKind| legs.iter().any(|l| l.kind == k);
+    let present = |key: &str| match key {
+        "passage-wall" => {
+            !ex.lruds.is_empty() || !ex.start_lruds.is_empty() || !ex.splays.is_empty()
+        }
+        "lrud" => ex.lruds.values().chain(ex.start_lruds.values()).any(|l| {
+            [l.left, l.right, l.up, l.down]
+                .iter()
+                .any(|d| d.is_some_and(|d| d != 0.0))
+        }),
+        "centerline" => has_leg(LegKind::New),
+        "splay" => ex
+            .splays
+            .iter()
+            .any(|s| !s.exclude_from_plot && s.sweep.is_none()),
+        "sweep" => ex
+            .splays
+            .iter()
+            .any(|s| !s.exclude_from_plot && s.sweep.is_some()),
+        "splay-feature" => has_class(&ex.splays, ShotClass::Feature),
+        "splay-ridge" => has_class(&ex.splays, ShotClass::Ridge),
+        "splay-generic" => has_class(&ex.splays, ShotClass::Generic),
+        "station" | "label" => !r.stations.is_empty(),
+        "closure" => has_leg(LegKind::Closure),
+        "tie" => has_leg(LegKind::Tie),
+        "closure-note" => !r.closures.is_empty(),
+        _ => false,
+    };
+    let mut types: Vec<String> = SURVEY_TYPES
+        .into_iter()
+        .filter(|k| present(k))
+        .map(str::to_string)
+        .collect();
+    // what people drew, in any view: lines, text, symbols and fills (each listed once)
+    let mut drawn: Vec<String> = doc
+        .ids_of(Kind::Feature)
+        .into_iter()
+        .filter_map(|id| doc.entity(id).map(|e| e.text(Field::FeatureType)))
+        .filter(|k| !k.is_empty())
+        .collect();
+    drawn.sort();
+    drawn.dedup();
+    for k in drawn {
+        if !types.contains(&k) {
+            types.push(k);
+        }
+    }
+    types
 }
 
 /// Builds the scene, adjusting loops when `use_adjustment` is set and the solver converges.
@@ -308,60 +419,10 @@ pub fn build_seen_from(
         adjusted: adj.is_some(),
         skipped: ex.skipped.len(),
         station_marks: filter.type_shown("station"),
+        labels: filter.type_shown("label"),
         ..Scene::default()
     };
-    let has_leg = |k: LegKind| r.legs.iter().any(|l| l.kind == k);
-    let has_walls = !ex.lruds.is_empty() || !ex.start_lruds.is_empty() || !ex.splays.is_empty();
-    scene.types = [
-        ("passage-wall", has_walls),
-        (
-            "lrud",
-            ex.lruds.values().chain(ex.start_lruds.values()).any(|l| {
-                [l.left, l.right, l.up, l.down]
-                    .iter()
-                    .any(|d| d.is_some_and(|d| d != 0.0))
-            }),
-        ),
-        ("centerline", has_leg(LegKind::New)),
-        (
-            "splay",
-            ex.splays
-                .iter()
-                .any(|s| !s.exclude_from_plot && s.sweep.is_none()),
-        ),
-        (
-            "sweep",
-            ex.splays
-                .iter()
-                .any(|s| !s.exclude_from_plot && s.sweep.is_some()),
-        ),
-        ("splay-feature", has_class(&ex.splays, ShotClass::Feature)),
-        ("splay-ridge", has_class(&ex.splays, ShotClass::Ridge)),
-        ("splay-generic", has_class(&ex.splays, ShotClass::Generic)),
-        ("station", !r.stations.is_empty()),
-        ("label", !r.stations.is_empty()),
-        ("closure", has_leg(LegKind::Closure)),
-        ("tie", has_leg(LegKind::Tie)),
-        ("closure-note", !r.closures.is_empty()),
-    ]
-    .into_iter()
-    .filter(|(_, present)| *present)
-    .map(|(k, _)| k.to_string())
-    .collect();
-    // what people drew, in any view: lines, text, symbols and fills (each listed once)
-    let mut drawn: Vec<String> = doc
-        .ids_of(Kind::Feature)
-        .into_iter()
-        .filter_map(|id| doc.entity(id).map(|e| e.text(Field::FeatureType)))
-        .filter(|k| !k.is_empty())
-        .collect();
-    drawn.sort();
-    drawn.dedup();
-    for k in drawn {
-        if !scene.types.contains(&k) {
-            scene.types.push(k);
-        }
-    }
+    scene.types = types_from(doc, &ex, &r.legs, &r);
     let mut trips: Vec<(f64, Id, String)> = doc
         .ids_of(Kind::Trip)
         .into_iter()
@@ -387,6 +448,9 @@ pub fn build_seen_from(
         .filter(|(id, _)| touched_vis.contains(*id) || !touched_any.contains(*id))
     {
         if let Some(p) = pos(**id) {
+            if filter.thing_locked(doc, **id) {
+                scene.locked.push(id.to_string());
+            }
             scene.stations.push(StationDot {
                 id: id.to_string(),
                 label: labels[*id].clone(),
@@ -410,8 +474,11 @@ pub fn build_seen_from(
                 LegStyle::Closure => "closure",
                 LegStyle::Tie => "tie",
             };
-            if !filter.type_shown(key) {
+            if !shot_drawn(doc, filter, l.shot, key) {
                 continue;
+            }
+            if shot_locked(doc, filter, l.shot, key) {
+                scene.locked.push(l.shot.to_string());
             }
             scene.legs.push(SceneLeg {
                 shot: l.shot.to_string(),
@@ -424,11 +491,14 @@ pub fn build_seen_from(
     let along = AlongPassage::new(&r.legs, &pos);
     let shown: Vec<_> = vis_splays
         .iter()
-        .filter(|s| filter.type_shown(splay_type(s)))
+        .filter(|s| shot_drawn(doc, filter, s.shot, splay_type(s)))
         .filter(|s| !s.exclude_from_plot && !along.hides(s.from, s.offset))
         .collect();
     for s in shown.iter().copied() {
         if let Some(a) = pos(s.from) {
+            if shot_locked(doc, filter, s.shot, splay_type(s)) {
+                scene.locked.push(s.shot.to_string());
+            }
             scene.splay_shots.push(s.shot.to_string());
             scene.splay_sweep.push(s.sweep.is_some());
             scene.splay_type.push(splay_type(s).to_string());
@@ -503,7 +573,7 @@ pub fn build_seen_from(
     }
     for l in legs
         .iter()
-        .filter(|l| l.kind == LegKind::New && filter.type_shown("centerline"))
+        .filter(|l| l.kind == LegKind::New && shot_drawn(doc, filter, l.shot, "centerline"))
     {
         if let (Some(a), Some(b)) = (pos(l.from), pos(l.to)) {
             let own = std::collections::HashSet::from([l.from, l.to]);
@@ -529,6 +599,9 @@ pub fn build_seen_from(
             });
         }
     }
+    // each locked id once, in first-seen order (a shot may be reached by more than one drawing)
+    let mut seen = std::collections::HashSet::new();
+    scene.locked.retain(|id| seen.insert(id.clone()));
     let mut pts: Vec<Pt> = scene.stations.iter().map(|s| s.at).collect();
     pts.extend(scene.splays.iter().map(|s| [s[3], s[4], s[5]]));
     pts.extend(scene.walls.iter().flatten().copied());
@@ -664,6 +737,7 @@ mod tests {
         ViewFilter {
             hidden_types: types.iter().map(|s| s.to_string()).collect(),
             hidden_trips: trips.iter().map(|s| s.to_string()).collect(),
+            ..ViewFilter::default()
         }
     }
 

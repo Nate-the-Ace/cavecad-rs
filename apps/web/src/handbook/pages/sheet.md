@@ -12,16 +12,16 @@ The Sheet panel shows your cave map on a piece of paper at a chosen scale, with 
 
 ## How to use it
 
-The Sheet panel only shows the page. You change it from the **Sheets** tab at the top of the window.
+Paper, scale and saving are in the bar at the top of the Sheet panel. Its other settings are in the Sheet panel's tab on the ribbon: click into the Sheet panel and the tab comes to the front.
 
-1. Open the **Sheet** panel to see the page. Opening the **Sheets** tab opens it for you.
-2. In **Paper and scale**, pick the **Paper** size.
+1. Open the **Sheet** panel to see the page (View tab, **Panels**).
+2. In the panel's bar, pick the **Paper** size.
 3. Pick the **Way up**: **Best way up**, **Landscape** or **Portrait**.
-4. Pick a **Scale**. **Scale: best fit** chooses the largest scale that fits the cave on the paper.
-5. In **Title block**, type the cave's name in **Cave name**, and in **Title block notes** type lines such as location, surveyors and date, separated by semicolons.
+4. Pick a **Scale**. **Best fit** chooses the largest scale that fits the cave on the paper.
+5. In the Sheet panel's tab, in **Title block**, type the cave's name in **Cave name**, and in **Title block notes** type lines such as location, surveyors and date, separated by semicolons.
 6. In **Show**, tick or untick **Title block**, **Scale bar** and **North**.
 7. Read the note at the lower left of the panel. It says "Plotted at" followed by the scale.
-8. In **Save**, choose **Black** (everything in one ink, best for photocopies and black-and-white printers) or **Colour** (each kind of thing in its map colour: survey legs red, walls slate blue, water blue, formations gold, and so on). Then click **PNG** to save a picture, or **Print** to open the print dialog. Choose "Save as PDF" there for a PDF.
+8. In the panel's bar, click the picture button (**PNG**) to save a picture, or the printer button (**Print**) to open the print dialog. Choose "Save as PDF" there for a PDF.
 
 ### Notes on paper and units
 
@@ -31,8 +31,8 @@ The Sheet panel only shows the page. You change it from the **Sheets** tab at th
 ### Sheets of your own, viewframes and section grids
 
 1. Click the sheet name at the top left of the **Sheet** panel to open the list: the **Quick sheet**, your own sheets, then each section grid with its sheets under it. Click one to show it. Its settings open in a tab on the ribbon (on a phone, in the settings strip).
-2. A sheet of your own shows **Name**, **Paper** (**Paper**, **Portrait**, **Band for the title**) and **Title block**. Two sheets cannot share a name. Frames that filled the page fill the new paper; others keep their size and stay on it.
-3. Click a viewframe on the sheet to change its **Scale** (or type one in **1:N**, such as `1:250` or `1" = 20 ft`), **Twist**, **Lock** and **Label**. **Shows** has a button for walls, the centreline, each Draw tab family, symbols and everything else: press one to hide or show that family through this frame. Shift-click more frames to change them together. A locked frame keeps its scale and twist.
+2. A sheet of your own shows **Name**, **Paper** (**Paper**, **Portrait**) and **Title block**. Two sheets cannot share a name. Frames that filled the page fill the new paper; others keep their size and stay on it.
+3. Click a viewframe on the sheet to change its **Scale** (or type one in **1:N**, such as `1:250` or `1" = 20 ft`), **Twist**, **Lock** and **Label**. **Shows** has a button for walls, the centreline, each Draw tab family, symbols and everything else: press one to hide or show that family through this frame (it switches **VP Show** on those layers; the [Layers](layers) panel does the same layer by layer, and changes a layer's colour or weight in this frame only). Shift-click more frames to change them together. A locked frame keeps its scale and twist.
 4. A section grid's sheet shows the grid's settings: **Which** sections (**All sketched**, **By trip**, **Picked**), **Trip**, **Paper**, **Scale**, **Portrait**, what each cell shows, and its title block. Every change lays the grid out again; sheets you changed by hand are kept.
 5. In **Title block**, a blue word is what the notebook fills in. Type over it to make it yours; clear it to follow the notebook again. **All fields…** has the rest.
 6. Each sheet, frame and grid change is one step of the Sheet panel's **Undo**.
@@ -41,7 +41,7 @@ The Sheet panel only shows the page. You change it from the **Sheets** tab at th
 
 | Message or symptom | What it means | Do this |
 | --- | --- | --- |
-| "The cave does not fit this paper at this scale: pick a bigger sheet or a smaller scale." | The map runs off the page at the chosen scale. | Choose a bigger paper, or a smaller scale such as **Scale: best fit**. |
+| "The cave does not fit this paper at this scale: pick a bigger sheet or a smaller scale." | The map runs off the page at the chosen scale. | Choose a bigger paper, or a smaller scale such as **Best fit**. |
 | "No scale fits this cave on this paper." | Even the smallest scale is too large for this paper. | Choose a bigger paper. |
 | "Could not open the print dialog." | The browser blocked the print window. | Allow pop-ups for CaveCAD, or use **PNG** instead. |
 | The page is blank | No cave is open, or the engine is still loading. | Open a cave and wait a moment. |

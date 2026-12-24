@@ -1,6 +1,8 @@
 import { DEFAULTS, remember, recall, parseHistory, candidates, nameShortcuts, isNameShortcut, normalizeTyped, aliasProblem, browserKeeps, comboLabel, comboOf, comboProblem, describe, effective, emptyStored, firstValue, holder, keyName, matchAlias, matchKeys, newId, normalizeAlias, parseStored, put, remove, removedDefaults, restore, type FunctionDef, type Shortcut } from '../src/lib/aliases.ts';
 import { buildCatalog, GROUP_ORDER } from '../src/lib/function-catalog.ts';
 import { optionsFor } from '../src/lib/commands.ts';
+import { matchLayer } from '../src/lib/layer-props.ts';
+import { readFileSync } from 'node:fs';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => {
@@ -98,7 +100,19 @@ ok(cat.every((f) => GROUP_ORDER.includes(f.group) && f.label && f.hint), 'every 
 const line = cat.find((f) => f.id === 'draw.line')!;
 const type = line.options.find((o) => o.id === 'type')!;
 ok(type.kind === 'choice' && type.choices.map((c) => c.value).join() === 'wall,ledge', 'Line has a Type of every line type; text and notes are functions of their own');
-ok(line.options.map((o) => o.id).join() === 'type,detail,close', 'Line offers its options, less the ones that belong to the device');
+ok(line.options.map((o) => o.id).join() === 'type,layer,detail,close', 'Line offers its Type, Layer and options, less the ones that belong to the device');
+// a drawing function's Layer (spec 2026-12-23-layers-design): "Line with Type = Wall, Layer = Upper walls"
+const layerOpt = line.options.find((o) => o.id === 'layer')!;
+ok(layerOpt.kind === 'text' && layerOpt.label === 'Layer', 'the Layer is typed as a name (a shortcut follows the account into every cave)');
+ok(['draw.line', 'draw.text', 'draw.callout', 'draw.fill', 'draw.symbol'].every((id) => cat.find((f) => f.id === id)!.options.some((o) => o.id === 'layer')), 'every drawing function that draws one thing can preset its Layer');
+ok(!cat.find((f) => f.id === 'edit.eraser')!.options.some((o) => o.id === 'layer') && !cat.find((f) => f.id === 'draw.brush')!.options.some((o) => o.id === 'layer'), 'the eraser and the brush have none');
+const upperWall: Shortcut = { id: 'u.2', fn: 'draw.line', alias: 'UW', keys: '', options: { type: 'wall', layer: 'Upper walls' } };
+ok(describe(upperWall, cat) === 'Line · Type: Wall · Layer: Upper walls', `a shortcut with a Layer in words (${describe(upperWall, cat)})`);
+const keptLayer = parseStored(JSON.stringify(put(emptyStored(), upperWall)));
+ok(keptLayer.mine[0].options.layer === 'Upper walls' && matchAlias(effective(keptLayer), 'uw')?.options.layer === 'Upper walls', 'the Layer is kept and runs with the shortcut');
+ok(matchLayer('upper walls', [{ id: 'own1', name: 'Upper walls' }, { id: 'kind', name: 'Walls' }]) === 'own1' && matchLayer('Lower walls', [{ id: 'own1', name: 'Upper walls' }]) === null, 'its name finds the layer in the open cave; one it does not have finds none (drawn on the usual layer)');
+const rf = readFileSync(new URL('../src/lib/run-function.ts', import.meta.url), 'utf8');
+ok(rf.includes("id !== 'layer'") && rf.includes('drawPreset.layer = layer'), 'a Layer is not a command option: it is held for the tool the shortcut armed');
 ok(cat.some((f) => f.id === 'draw.text') && cat.some((f) => f.id === 'draw.callout') && cat.some((f) => f.id === 'panel.profile'), 'text, notes and each panel are functions');
 ok(cat.find((f) => f.id === 'draw.fill')!.options[0].kind === 'choice' && (cat.find((f) => f.id === 'draw.fill')!.options[0] as { choices: { value: string }[] }).choices.map((c) => c.value).join() === 'fill-sand,pat:My grit', 'a fill of the caver\'s own can be preset');
 ok(cat.every((f) => new Set(f.options.map((o) => o.id)).size === f.options.length), 'no option twice on a function');

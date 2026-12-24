@@ -21,7 +21,7 @@ The Photos panel shows the photos taken at stations: a squeeze, a formation, a l
 7. A heading you type corrects the compass reading; the reading itself is kept. On a clip the whole direction turns with it, over the picture and on the Map. A photo with no reading (one down a pitch) says **no bearing**: press **Type one…** to give it one.
 8. A picked clip shows its player in the **Clip** group: **Play** shows it in this panel (and opens the panel). Drag the yellow handles, or type **In** and **Out**, to trim it: only that part plays, and only its depth points show. The file is never cut, so widening the trim brings everything back. **Poster** is the frame its thumbnail shows (the middle of the trim when not set; ⤓ sets it from where the clip is), and **Mute** plays it silent (shared and synced copies keep their sound). On the phone, open the clip and press **Trim** to show the handles, then **Done**.
 
-On the Map, a small camera beside a station means it has photos, with a number when there is more than one. Click the camera to open them here. The photo you are looking at draws its direction as a dashed line from its station. Map menu > Survey > **Photos** hides the cameras.
+On the Map, a small camera beside a station means it has photos, with a number when there is more than one. Click the camera to open them here. The photo you are looking at draws its direction as a dashed line from its station. Hiding the **Photos** layer (and **Clips** for video) in the [Layers](layers) panel (on the phone, the Map menu) hides the cameras.
 
 A clip filmed on a phone with depth is the cave's LiDAR: its points show at its station in 3D and in the Profile and Cross Section, and [Walls from station clips](walls-from-clips) turns them into wall guides.
 

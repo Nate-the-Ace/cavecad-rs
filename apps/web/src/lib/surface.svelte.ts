@@ -34,9 +34,9 @@ export const surface = new SurfaceState();
 
 /**
  * "Pick entrance on surface": the Map's pointer mode (wired in Viewport3D), what the last pick said,
- * and whether that pick can still be undone from the message.
+ * whether that pick can still be undone from the message, and whether Locate entrance is waiting on the GPS.
  */
-export const entrancePick = $state({ on: false, message: '', canUndo: false });
+export const entrancePick = $state({ on: false, message: '', canUndo: false, locating: false });
 
 /** Leaves pick mode and clears its message (the cave it was for is gone, or the ground it needs is). */
 export function resetEntrancePick() {
@@ -399,8 +399,12 @@ export async function adoptSurfaceParts(parts: SurfaceParts): Promise<void> {
   surface.version++;
 }
 
-setSurfacePartsSource(currentSurfaceParts);
-setSurfaceAdopter(adoptSurfaceParts);
+// After every module has run: files.ts and this module import each other, and when this one is evaluated first
+// (the harness's import order) files.ts's hook slots do not exist yet.
+queueMicrotask(() => {
+  setSurfacePartsSource(currentSurfaceParts);
+  setSurfaceAdopter(adoptSurfaceParts);
+});
 
 /** The device's position from its GPS (one fix, as exact as it will give): coordinates stay on this screen. */
 function devicePosition(): Promise<{ lat: number; lon: number; accuracy: number }> {

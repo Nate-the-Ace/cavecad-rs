@@ -622,6 +622,32 @@ pub fn survey_next_station() -> String {
     with_session(|s, host, _| s.next_station(host))
 }
 
+/// A shot read on a manual instrument and typed in (`to` empty or `-`: a splay): metres and degrees; the backsights
+/// may be empty (not read). Written at once as one step; the names move on after a leg.
+#[wasm_bindgen]
+pub fn survey_typed_shot(
+    from: &str,
+    to: &str,
+    distance: f64,
+    azimuth: f64,
+    inclination: f64,
+    back_azimuth: &str,
+    back_inclination: &str,
+) -> String {
+    let (from, to) = (from.to_string(), to.to_string());
+    let num = |t: &str| t.trim().parse::<f64>().ok().filter(|v| v.is_finite());
+    let measured = cave_notebook::Measured {
+        distance: Some(distance),
+        azimuth: Some(azimuth),
+        inclination: Some(inclination),
+        back_azimuth: num(back_azimuth),
+        back_inclination: num(back_inclination),
+    };
+    with_session(move |s, host, _| {
+        s.typed_shot(host, &from, &to, measured);
+    })
+}
+
 /// The surveyor typed station names.
 #[wasm_bindgen]
 pub fn survey_set_names(from: &str, to: &str) -> String {

@@ -112,4 +112,15 @@ const last = (p: Pt[]) => p[p.length - 1];
   near(first(r3.edits[0].points)[0], 7, 'from the real crossing');
 }
 
+// A locked layer's line is never cut, but still bounds a Trim (as AutoCAD lets a locked object be an edge).
+{
+  const wall: EraseLine = { id: 'w', kind: 'wall', points: [[0, 0], [10, 0]] };
+  const edge: EraseLine = { id: 'e', kind: 'wall', points: [[6, -2], [6, 2]], locked: true };
+  const r = trimAt([wall, edge], [8, 0], 0.5);
+  ok(r.edits.length === 1 && r.edits[0].id === 'w', 'the unlocked wall is trimmed');
+  near(last(r.edits[0].points)[0], 6, 'back to the locked edge');
+  const r2 = trimAt([{ ...wall, locked: true }, { ...edge, locked: false }], [8, 0], 0.5);
+  ok(r2.edits.every((e) => e.id !== 'w') && r2.adds.every((a) => a.from !== 'w') && !r2.remove.includes('w'), 'a locked wall is never the one cut');
+}
+
 console.log('trim checks ok');

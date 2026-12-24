@@ -10,6 +10,7 @@ mod bridge;
 mod cavefolder;
 mod clips;
 mod files;
+mod peer;
 mod speech;
 // The app updating itself is desktop only: on the iPad, Xcode (or later the App Store) installs updates.
 #[cfg(desktop)]
@@ -208,6 +209,57 @@ fn make_cave_folder(parent: String, name: String) -> Result<String, String> {
     cavefolder::make(&PathBuf::from(parent), &name)
         .map(|(folder, _)| folder.to_string_lossy().into_owned())
         .map_err(|e| e.to_string())
+}
+
+/// Where the Caves folder is proposed the first time: `<Documents>/CaveCAD`.
+#[tauri::command]
+fn default_caves_folder(app: AppHandle) -> Option<String> {
+    app.path()
+        .document_dir()
+        .ok()
+        .map(|p| p.join("CaveCAD").to_string_lossy().into_owned())
+}
+
+/// Makes a folder (and any missing parents). Gives back its path.
+#[tauri::command]
+fn make_folder(path: String) -> Result<String, String> {
+    let p = PathBuf::from(&path);
+    if p.exists() && !p.is_dir() {
+        return Err("that is a file, not a folder".into());
+    }
+    std::fs::create_dir_all(&p).map_err(|e| e.to_string())?;
+    Ok(path)
+}
+
+/// Asks for a Caves folder, starting at `start` (or Documents).
+#[tauri::command]
+async fn pick_caves_folder(app: AppHandle, start: Option<String>) -> Option<String> {
+    let start = start
+        .map(PathBuf::from)
+        .filter(|p| p.is_dir())
+        .or_else(|| app.path().document_dir().ok());
+    let mut dialog = app.dialog().file().set_title("Choose the Caves folder");
+    if let Some(dir) = start {
+        dialog = dialog.set_directory(dir);
+    }
+    folder_from(dialog)
+}
+
+/// The cave folders directly inside the Caves folder.
+#[tauri::command]
+fn list_caves(root: String) -> Result<Vec<cavefolder::FoundCave>, String> {
+    cavefolder::list_caves(&PathBuf::from(root)).map_err(|e| e.to_string())
+}
+
+/// Moves every cave folder in `from` into `to`; a name already taken there stays where it is.
+#[tauri::command]
+async fn move_caves(from: String, to: String) -> Result<cavefolder::Moved, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        cavefolder::move_caves(&PathBuf::from(from), &PathBuf::from(to))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())
 }
 
 /// True when a cave's folder is still where it was.
@@ -536,6 +588,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clip_camera::init())
         .plugin(tauri_plugin_speech_local::init())
+        .plugin(tauri_plugin_peer_link::init())
         .manage(update::Pending::default())
         .manage(ble::Ble::default())
         .manage(bridge::Waiting::default())
@@ -556,6 +609,11 @@ pub fn run() {
             look_cave_place,
             make_cave_folder,
             folder_exists,
+            default_caves_folder,
+            make_folder,
+            pick_caves_folder,
+            list_caves,
+            move_caves,
             write_cave,
             read_cave,
             write_export,
@@ -582,7 +640,8 @@ pub fn run() {
             speech::speech_available,
             speech::speech_progress,
             speech::speech_transcribe,
-            speech::speech_languages
+            speech::speech_languages,
+            peer::peer
         ])
         .build(tauri::generate_context!())
         .expect("the CaveCAD desktop app could not start")

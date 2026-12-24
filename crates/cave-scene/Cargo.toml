@@ -17,6 +17,7 @@ cave-profile = { path = "../cave-profile" }
 cave-geom = { path = "../cave-geom" }
 cave-draw = { path = "../cave-draw" }
 cave-mesh = { path = "../cave-mesh" }
+cave-layers = { path = "../cave-layers" }
 serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]

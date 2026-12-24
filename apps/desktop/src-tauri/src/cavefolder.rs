@@ -226,9 +226,235 @@ pub fn unescape(text: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+/// A cave folder found directly inside the Caves folder.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct FoundCave {
+    /// The cave's folder.
+    pub folder: String,
+    /// The cave file in it.
+    pub file: String,
+    /// The folder's own name (the cave's name as it was made).
+    pub name: String,
+}
+
+/// The cave folders directly inside `root` (one level, hidden folders skipped), by name. A folder
+/// that cannot be read is left out; a missing `root` is an error.
+pub fn list_caves(root: &Path) -> io::Result<Vec<FoundCave>> {
+    if !root.is_dir() {
+        return Err(io::Error::other("the Caves folder is not there"));
+    }
+    let mut out = Vec::new();
+    for item in fs::read_dir(root)? {
+        let Ok(item) = item else { continue };
+        let name = item.file_name().to_string_lossy().into_owned();
+        let folder = item.path();
+        if name.starts_with('.') || !folder.is_dir() {
+            continue;
+        }
+        let Ok(names) = names_in(&folder) else {
+            continue;
+        };
+        if let Place::HasCave { file } =
+            cave_folder::place(names.as_ref().map(|n| refs(n)).as_deref())
+        {
+            out.push(FoundCave {
+                folder: folder.to_string_lossy().into_owned(),
+                file,
+                name,
+            });
+        }
+    }
+    out.sort_by_key(|a| a.name.to_lowercase());
+    Ok(out)
+}
+
+/// What moving the caves did.
+#[derive(Debug, Default, PartialEq, Eq, Serialize)]
+pub struct Moved {
+    /// Each cave folder moved: where it was, where it is now.
+    pub moved: Vec<(String, String)>,
+    /// Each cave folder left where it was, and why.
+    pub left: Vec<(String, String)>,
+}
+
+/// Moves every cave folder directly inside `from` into `to` (made when missing). A cave whose
+/// folder name is already taken in `to` stays where it is. Across disks a cave is copied, its cave
+/// file checked byte for byte, and only then is the old folder removed: nothing is lost on a
+/// failure part way.
+pub fn move_caves(from: &Path, to: &Path) -> io::Result<Moved> {
+    let caves = list_caves(from)?;
+    fs::create_dir_all(to)?;
+    let mut out = Moved::default();
+    for cave in caves {
+        let src = PathBuf::from(&cave.folder);
+        let dst = to.join(&cave.name);
+        let left = |why: &str| (cave.folder.clone(), why.to_string());
+        if same_place(&src, &dst) {
+            continue;
+        }
+        if to.starts_with(&src) {
+            out.left.push(left("the new Caves folder is inside it"));
+            continue;
+        }
+        if dst.exists() {
+            out.left
+                .push(left("a folder of that name is already there"));
+            continue;
+        }
+        match move_one(&src, &dst, &cave.file) {
+            Ok(()) => out
+                .moved
+                .push((cave.folder.clone(), dst.to_string_lossy().into_owned())),
+            Err(e) => out.left.push(left(&e.to_string())),
+        }
+    }
+    Ok(out)
+}
+
+fn same_place(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+fn move_one(src: &Path, dst: &Path, file: &str) -> io::Result<()> {
+    if fs::rename(src, dst).is_ok() {
+        return Ok(());
+    }
+    // another disk: copy beside the target, check, then put it in place and remove the old one
+    let parent = dst
+        .parent()
+        .ok_or_else(|| io::Error::other("no parent folder"))?;
+    let name = dst
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let temp = parent.join(format!(".{name}.moving"));
+    let _ = fs::remove_dir_all(&temp);
+    let copied = (|| {
+        copy_dir(src, &temp)?;
+        if fs::read(src.join(file))? != fs::read(temp.join(file))? {
+            return Err(io::Error::other("the copied cave file does not match"));
+        }
+        fs::rename(&temp, dst)
+    })();
+    if let Err(e) = copied {
+        let _ = fs::remove_dir_all(&temp);
+        return Err(e);
+    }
+    fs::remove_dir_all(src)
+}
+
+fn copy_dir(src: &Path, dst: &Path) -> io::Result<()> {
+    fs::create_dir(dst)?;
+    for item in fs::read_dir(src)? {
+        let item = item?;
+        let kind = item.file_type()?;
+        let to = dst.join(item.file_name());
+        if kind.is_dir() {
+            copy_dir(&item.path(), &to)?;
+        } else if kind.is_symlink() {
+            #[cfg(unix)]
+            std::os::unix::fs::symlink(fs::read_link(item.path())?, &to)?;
+            #[cfg(not(unix))]
+            {
+                let _ = fs::copy(item.path(), &to);
+            }
+        } else {
+            fs::copy(item.path(), &to)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lists_only_cave_folders() {
+        let root = temp("list");
+        make(&root, "Wombat Hole").unwrap();
+        fs::write(root.join("Wombat Hole/Wombat Hole.cavecad"), b"x").unwrap();
+        make(&root, "bat hall").unwrap();
+        fs::write(root.join("bat hall/bat hall.cavecad"), b"y").unwrap();
+        fs::create_dir(root.join("Not a cave")).unwrap();
+        fs::create_dir(root.join(".hidden")).unwrap();
+        fs::write(root.join(".hidden/h.cavecad"), b"z").unwrap();
+        fs::write(root.join("loose.cavecad"), b"w").unwrap();
+        let found = list_caves(&root).unwrap();
+        let names: Vec<_> = found.iter().map(|c| c.name.as_str()).collect();
+        assert_eq!(names, ["bat hall", "Wombat Hole"]);
+        assert_eq!(found[1].file, "Wombat Hole.cavecad");
+        assert_eq!(found[1].folder, root.join("Wombat Hole").to_string_lossy());
+        assert!(list_caves(&root.join("missing")).is_err());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn moving_keeps_every_byte_and_leaves_a_clash() {
+        let root = temp("move");
+        let (old, new) = (root.join("old"), root.join("new"));
+        fs::create_dir_all(&old).unwrap();
+        make(&old, "Pitfall").unwrap();
+        fs::write(old.join("Pitfall/Pitfall.cavecad"), b"cave bytes").unwrap();
+        fs::write(old.join("Pitfall/images/a.jpg"), b"photo").unwrap();
+        make(&old, "Taken").unwrap();
+        fs::write(old.join("Taken/Taken.cavecad"), b"t").unwrap();
+        fs::create_dir(old.join("Notes")).unwrap();
+        fs::create_dir_all(new.join("Taken")).unwrap();
+        let r = move_caves(&old, &new).unwrap();
+        assert_eq!(r.moved.len(), 1);
+        assert_eq!(r.moved[0].1, new.join("Pitfall").to_string_lossy());
+        assert_eq!(
+            fs::read(new.join("Pitfall/Pitfall.cavecad")).unwrap(),
+            b"cave bytes"
+        );
+        assert_eq!(
+            fs::read(new.join("Pitfall/images/a.jpg")).unwrap(),
+            b"photo"
+        );
+        assert!(!old.join("Pitfall").exists());
+        assert_eq!(r.left.len(), 1, "{r:?}");
+        assert!(
+            old.join("Taken/Taken.cavecad").is_file(),
+            "a clash stays put"
+        );
+        assert!(
+            old.join("Notes").is_dir(),
+            "a folder that is not a cave is not touched"
+        );
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn a_copy_moves_a_whole_folder() {
+        let root = temp("copy");
+        make(&root, "C").unwrap();
+        fs::write(root.join("C/C.cavecad"), b"c").unwrap();
+        fs::write(root.join("C/scans/p1.png"), b"p").unwrap();
+        move_one(&root.join("C"), &root.join("D"), "C.cavecad").unwrap();
+        assert_eq!(fs::read(root.join("D/scans/p1.png")).unwrap(), b"p");
+        assert!(!root.join("C").exists());
+        // the copying path itself (the one a second disk takes)
+        copy_dir(&root.join("D"), &root.join("E")).unwrap();
+        assert_eq!(fs::read(root.join("E/C.cavecad")).unwrap(), b"c");
+        assert!(root.join("E/backup").is_dir());
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn moving_into_a_cave_folder_itself_is_refused() {
+        let root = temp("inside");
+        make(&root, "A").unwrap();
+        fs::write(root.join("A/A.cavecad"), b"a").unwrap();
+        let r = move_caves(&root, &root.join("A/sub")).unwrap();
+        assert!(r.moved.is_empty());
+        assert_eq!(r.left.len(), 1);
+        assert!(root.join("A/A.cavecad").is_file());
+        let _ = fs::remove_dir_all(root);
+    }
 
     fn temp(tag: &str) -> PathBuf {
         let root =

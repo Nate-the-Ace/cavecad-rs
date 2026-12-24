@@ -14,21 +14,21 @@ The Scans panel holds your scanned notebook pages and sketches, and lets you lin
 
 1. Open the **Scans** panel. It sits below the [Profile](profile).
 2. The scans already on the cave are listed in the tree on the left.
-3. To add scans, click **Add scans…** and pick a folder of pictures or PDFs. You can also drop files or a folder onto the panel. A PDF is added as one picture per page. They are kept with the cave.
+3. Click into the Scans panel: its **Scans** tab comes to the front of the ribbon. To add scans, click **Add scans…** in its **Add** group and pick a folder of pictures or PDFs. You can also drop files or a folder onto the panel. A PDF is added as one picture per page. They are kept with the cave.
 4. Pick a page in the tree on the left. Use **Find a scan** to search by name. Scroll to zoom and drag to pan, and use the **Fit** and **Turn** buttons above the page.
 5. Each page shows the trips it goes with, or **not placed**. A page goes with the trips that surveyed the stations it is matched to (a tie-in station gives both trips). Nothing is linked by hand: move a shot to another trip and its pages follow.
-6. To keep only the sketch, click **Trim to outline**. Drag a loop round the part to keep, or click its corners, then click **Close outline**.
-7. Click **Align under map** to place the page. Click a spot on the scan, then click that spot's station on the Map, or choose it from the **Station…** list.
+6. To keep only the sketch, click **Trim to outline** in the Scans tab's **Tools** group. Drag a loop round the part to keep, or click its corners, then click **Close outline**.
+7. Click **Align under map** (also in **Tools**) to place the page. Click a spot on the scan, then click that spot's station on the Map, or choose it from the **Station…** list.
 8. Match at least two spots. Two matches place and scale the scan, and more fit it better. Click **Done** when you finish.
-9. Keep **Scans** ticked in the Map's display menu to see the scan under the [Map](map). Use **Strength** to make it fainter or stronger.
+9. Keep **Scans** ticked in the **Sketches** group of the Map tab (click into the Map panel) to see the scan under the [Map](map). Use **Strength** to make it fainter or stronger.
 
 ### Where your scans are kept
 
 Scans you add are kept in this browser with the cave. They go inside the cave's file when you save it (with **Scans** ticked under **Saved cave files include**), so they travel with the cave to another computer. In Chrome or Edge and in the desktop app, a cave with a project folder also gets them written into its `scans` folder. In the desktop app, a cave without one gets them written into the scans folder you picked for it. A file already there is never replaced: if a different page has the same name, the new one is written beside it as `name (2)`. If a page cannot be written there, it is still kept with the cave. Each page can be up to 25 MB, and a cave can keep up to 500 MB of scans in this browser.
 
-In the desktop app, the folder you pick for a cave is remembered for that cave and read again, fresh from your computer, each time the cave opens, so a changed page is the changed page. A cave that has no folder of its own offers the folder you used before under **Add scans**: choose **Reopen**.
+In the desktop app, the folder you pick for a cave is remembered for that cave and read again, fresh from your computer, each time the cave opens, so a changed page is the changed page. A cave that has no folder of its own offers the folder you used before: choose **Reopen folder** in the Scans tab's **Add** group.
 
-Pages read from a folder some other way show a note that they are only on this computer. Click **Keep them with the cave** to keep them with the cave too.
+Pages read from a folder some other way show a note that they are only on this computer. Click **Keep with cave** in the Scans tab's **List** group to keep them with the cave too.
 
 :::member
 A cave on the CaveCAD server keeps its scans there instead, so your other devices and anyone you share it with see them.
@@ -37,7 +37,7 @@ A cave on the CaveCAD server keeps its scans there instead, so your other device
 ### Place a scan in a profile or cross section
 
 1. Click **Align under map** (or **Trim to outline**).
-2. Open the **Place in** list and choose **Map**, **Profile** or **Cross Section**. Each has its own placement.
+2. In the Scans tab's **Place** group (greyed until Trim or Align is on), open the list and choose **Map**, **Profile** or **Cross Section**. Each has its own placement. For a page with more than one sketch, the next list says which sketch; for a Cross Section, **Station…** says at which station.
 3. Match spots as above. In a Cross Section you can tick **Set scale from a wall** to use a measured wall.
 
 ### Matching, step by step
@@ -64,7 +64,7 @@ With matches made, **Fit** chooses how the page is fitted: **Rigid** keeps the s
 ### Track what you have done
 
 - Right-click a page or folder and choose **Mark complete** or **Mark all complete**.
-- Tick **Hide complete** to see only the pages that still need attention.
+- Tick **Hide complete** in the Scans tab's **List** group to see only the pages that still need attention.
 
 ### Hide a page
 
@@ -95,7 +95,7 @@ With matches made, **Fit** chooses how the page is fitted: **Rigid** keeps the s
 | "… are over 25 MB and were not added" | A picture or PDF page is larger than 25 MB. | Scan or export it at a lower resolution, then add it again. |
 | "No scans (pictures or PDFs) were found there." | The folder you picked has no usable pictures or PDFs. | Pick a different folder. |
 | "That outline is too small or not a shape." | The trim outline has too few corners or is too small. | Trace a larger outline of at least three corners. |
-| "The survey moved under this page (up to …) since it was matched." | Its stations have moved against each other by up to that much since you lined the scan up, so the scan may no longer line up with what was drawn over it. | Click **Check the matches**, or **It still lines up** if it is fine. |
+| "The survey moved under this page (up to …) since it was matched." | Its stations have moved against each other by up to that much since you lined the scan up, so the scan may no longer line up with what was drawn over it. | Click **Check matches** in the Scans tab's **Matches** group, or **Keep matches** if it still lines up. |
 | A message that there is no measurement at this station | The wall you picked has no measured distance. | Enter it in the [Notebook](notebook), or pick another wall. |
 | "No scan matches." | Your search hides every page. | Clear **Find a scan**. |
 

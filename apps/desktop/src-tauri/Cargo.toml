@@ -29,6 +29,8 @@ cave-folder = { path = "../../../crates/cave-folder" }
 tauri-plugin-clip-camera = { path = "plugins/tauri-plugin-clip-camera" }
 # On-device speech to text for voice notes, iPhone/iPad and Android 13+ (src/speech.rs). Unavailable elsewhere.
 tauri-plugin-speech-local = { path = "plugins/tauri-plugin-speech-local" }
+# SPIKE (2026-12-23): phone to phone over Bluetooth LE, no network (src/peer.rs). iPhone, iPad and Android only.
+tauri-plugin-peer-link = { path = "plugins/tauri-plugin-peer-link" }
 # Bluetooth for surveying instruments (src/ble.rs): the app's web view has no Web Bluetooth.
 btleplug = "0.11"
 futures = "0.3"

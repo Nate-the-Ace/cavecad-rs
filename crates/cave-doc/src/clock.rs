@@ -29,6 +29,12 @@ impl Stamp {
 /// or hostile file) would otherwise win every field for ever and wrap the clock of whoever read it.
 pub const MAX_COUNTER: u64 = 1 << 62;
 
+/// The highest counter a clock follows when it sees another editor's op. Real editors never get near it; an op above it
+/// (damaged or forged) is still applied and wins its fields like any other, but no clock jumps to it, so it cannot use up
+/// the counters every editor still needs: local edits keep their room to [`MAX_COUNTER`]. An editor's own ops are
+/// always followed, so a reopened cave carries on past its own latest edit.
+pub const FOLLOW_LIMIT: u64 = MAX_COUNTER / 2;
+
 /// Hands out stamps for one editor and moves forward when it sees other editors' stamps.
 #[derive(Clone, Debug)]
 pub struct Clock {
@@ -59,6 +65,11 @@ impl Clock {
             counter: self.counter,
             actor: self.actor,
         }
+    }
+
+    /// The last counter handed out or seen.
+    pub fn counter(&self) -> u64 {
+        self.counter
     }
 
     /// Moves past a stamp seen from elsewhere, so later local edits sort after it.

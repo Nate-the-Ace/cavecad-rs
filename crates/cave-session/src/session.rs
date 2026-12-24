@@ -1138,6 +1138,100 @@ impl Session {
         })
     }
 
+    /// A shot read on a manual instrument and typed in on the phone: written at once as one step, with its backsights
+    /// when they were read. A `to` left empty or `-` makes it a splay (the naming scheme says so). It goes in the
+    /// session's log like an instrument's shot, and after a leg the names move on as they do after an instrument's leg.
+    /// False with the reason in `message` when it cannot be written.
+    pub fn typed_shot(
+        &mut self,
+        host: &mut dyn Host,
+        from: &str,
+        to: &str,
+        measured: Measured,
+    ) -> bool {
+        let Some(trip) = self.trip else {
+            return self.fail("No trip to write to: choose one in the Notebook.");
+        };
+        let (from, to) = (from.trim().to_string(), to.trim().to_string());
+        let splay = to.is_empty() || to == "-";
+        let (Some(distance), Some(azimuth), Some(inclination)) =
+            (measured.distance, measured.azimuth, measured.inclination)
+        else {
+            return self.fail("Type the tape, compass and clino.");
+        };
+        let reading = Reading {
+            distance,
+            azimuth,
+            inclination,
+            source: "typed".into(),
+            leg: Some(!splay),
+            ..Reading::default()
+        };
+        let base = SessionState {
+            from: from.clone(),
+            to: if splay {
+                self.state.to.clone()
+            } else {
+                to.clone()
+            },
+            ..self.state.clone()
+        };
+        let plan = if splay {
+            Plan::Splay {
+                from: from.clone(),
+                reading: reading.clone(),
+            }
+        } else {
+            Plan::Leg {
+                from: from.clone(),
+                to: to.clone(),
+                reading: reading.clone(),
+            }
+        };
+        let (doc, ids) = host.doc_and_ids();
+        let made = add_measured_shot(
+            doc,
+            ids,
+            trip,
+            &from,
+            if splay { "" } else { &to },
+            splay,
+            measured,
+        );
+        let (shot, actions) = match made {
+            Ok(m) => m,
+            Err(e) => return self.fail(&describe(e)),
+        };
+        if let Err(e) = self.commit_actions(host, actions) {
+            return self.fail(&e);
+        }
+        if !splay {
+            self.passage = Some((to.clone(), splay_vector(distance, azimuth, inclination)));
+        }
+        self.counter += 1;
+        self.log.push(Entry {
+            n: self.counter,
+            kind: plan.kind(),
+            label: if splay {
+                format!("splay at {from}")
+            } else {
+                format!("{from} to {to}")
+            },
+            reading: reading.clone(),
+            target: Target::Shot(shot),
+            warnings: Vec::new(),
+            before: self.state.clone(),
+            group: None,
+        });
+        if self.log.len() > LOG_LIMIT {
+            self.log.remove(0);
+        }
+        self.state = applied(&base, &plan, Some(shot), &Self::names(host));
+        self.last = Some(reading);
+        self.message.clear();
+        true
+    }
+
     /// Writes one dimension at the standing station.
     pub fn set_standing_wall(
         &mut self,

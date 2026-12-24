@@ -18,6 +18,8 @@ pub use station_survey::{
 };
 
 pub mod blobs;
+pub mod map_style;
+pub use map_style::*;
 pub mod patterns;
 
 use cave_doc::{
@@ -225,6 +227,53 @@ pub fn section_sketch(
     Ok(feature(ids, kind, VIEW_SECTION, fields))
 }
 
+/// The prefix of a station given by name only, for a section drawn ahead of the survey (`ahead:A14`).
+pub const AHEAD: &str = "ahead:";
+
+/// The station named `label` (ignoring case and surrounding spaces), if the cave has one.
+pub fn station_by_label(doc: &Document, label: &str) -> Option<Id> {
+    let want = label.trim().to_lowercase();
+    if want.is_empty() {
+        return None;
+    }
+    doc.ids_of(Kind::Station).into_iter().find(|id| {
+        doc.entity(*id)
+            .is_some_and(|e| e.text(Field::StationLabel).trim().to_lowercase() == want)
+    })
+}
+
+/// The station a section sketch is drawn at: the one it names, else (drawn ahead of the survey) the station of the
+/// name it keeps, once one exists. Derived on every read, so a sketch drawn ahead lands on its station by itself when
+/// the survey (or a sync) brings a station of that name.
+pub fn sketch_station(doc: &Document, e: &cave_doc::Entity) -> Option<Id> {
+    e.reference(Field::FeatureStation)
+        .or_else(|| station_by_label(doc, &e.text(Field::FeatureStationLabel)))
+}
+
+/// Actions that add a cross-section sketch at a station the survey has not reached yet, kept by its name `label` (see
+/// [`sketch_station`]). Points are `[across, up]` from where the station will be, as [`section_sketch`]'s.
+pub fn section_sketch_ahead(
+    ids: &mut impl IdSource,
+    kind: &str,
+    label: &str,
+    points: &[[f64; 2]],
+    widths: Option<Vec<f64>>,
+) -> Result<(Id, Vec<Action>), DrawError> {
+    let label = label.trim();
+    if !valid_kind(kind) || label.is_empty() {
+        return Err(DrawError::BadStroke);
+    }
+    let (pts, widths) = distinct(points, widths)?;
+    let fields = vec![
+        (Field::FeatureStationLabel, Value::Text(label.into())),
+        (
+            Field::FeaturePath,
+            Value::Path(Some(spline(&pts, widths, false)?)),
+        ),
+    ];
+    Ok(feature(ids, kind, VIEW_SECTION, fields))
+}
+
 /// A smooth curve through the fit points, with pen weights when there are some.
 fn spline(pts: &[[f64; 2]], widths: Option<Vec<f64>>, closed: bool) -> Result<Path, DrawError> {
     if closed && pts.len() < 3 {
@@ -242,7 +291,7 @@ fn spline(pts: &[[f64; 2]], widths: Option<Vec<f64>>, closed: bool) -> Result<Pa
 }
 
 /// What kind of drawing a feature is, if it is linework drawn in a view: `(view, kind)`.
-fn drawn_in(doc: &Document, id: Id) -> Option<(String, String)> {
+pub(crate) fn drawn_in(doc: &Document, id: Id) -> Option<(String, String)> {
     let e = doc.entity(id).filter(|e| e.kind() == Kind::Feature)?;
     let view = e.text(Field::FeatureView);
     [VIEW_PROFILE, VIEW_SECTION, VIEW_MAP]
@@ -661,7 +710,7 @@ fn halo_number(doc: &Document, key: &str) -> Option<f64> {
 }
 
 /// A number as short text (`6`, `0.25`).
-fn short_number(n: f64) -> String {
+pub(crate) fn short_number(n: f64) -> String {
     let r = (n * 1000.0).round() / 1000.0;
     format!("{r}")
 }
@@ -930,8 +979,10 @@ pub fn set_stroke_style(doc: &Document, id: Id, style: &str) -> Result<Vec<Actio
     }])
 }
 
-/// Actions that copy what a stroke carries besides its shape (style, flip, tags and trip) from `from` onto `to`.
-/// `to` may be a stroke that the same edit is still adding. Only what `from` actually has is copied.
+/// Actions that copy what a stroke carries besides its shape (style, own look, flip, tags, trip and layer) from `from`
+/// onto `to`, a piece of it in the same view (an eraser, Trim or Join cut): so a piece of a line on a layer of your own
+/// stays on that layer. `to` may be a stroke that the same edit is still adding. Only what `from` actually has is
+/// copied.
 pub fn copy_stroke_fields(doc: &Document, from: Id, to: Id) -> Result<Vec<Action>, DrawError> {
     drawn_in(doc, from).ok_or(DrawError::NoStations)?;
     let e = doc.entity(from).ok_or(DrawError::NoStations)?;
@@ -941,6 +992,14 @@ pub fn copy_stroke_fields(doc: &Document, from: Id, to: Id) -> Result<Vec<Action
         Field::FeatureFlip,
         Field::FeatureTags,
         Field::FeatureTrip,
+        Field::FeatureColor,
+        Field::FeatureWeight,
+        Field::FeatureOpacity,
+        Field::FeatureMask,
+        Field::FeatureMaskScale,
+        Field::FeatureFont,
+        Field::FeatureItalic,
+        Field::FeatureLayer,
     ] {
         let value = e.get(field);
         if value != field.default_value() {

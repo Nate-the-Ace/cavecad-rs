@@ -32,7 +32,7 @@ export function patternFor(id: string): { kind: PatternKind; name: string; own: 
   const fill = isFillKind(info.kind);
   const own = patternName(parseStyle(info.style ?? '').lt);
   if (own) return { kind: fill ? 'fill' : 'line', name: own, own: true };
-  if (info.kind === 'text' || info.kind === 'callout' || isStampKind(info.kind)) return null;
+  if (info.kind === 'text' || info.kind === 'callout' || info.kind === 'name' || isStampKind(info.kind)) return null;
   return { kind: fill ? 'fill' : 'line', name: STARTING_POINT[info.kind] ?? '', own: false };
 }
 

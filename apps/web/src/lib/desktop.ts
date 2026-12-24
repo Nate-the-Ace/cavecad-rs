@@ -50,6 +50,24 @@ export const lookCavePlaceNative = (parent: string, name: string): Promise<{ fol
 /** Makes (or completes) the cave's folder with its standard subfolders. Its path. */
 export const makeCaveFolderNative = (parent: string, name: string): Promise<string> => call('make_cave_folder', { parent, name });
 
+/** `<Documents>/CaveCAD`, the Caves folder proposed the first time, or `null`. */
+export const defaultCavesFolderNative = (): Promise<string | null> => call('default_caves_folder');
+
+/** Makes a folder (and its missing parents). Its path. */
+export const makeFolderNative = (path: string): Promise<string> => call('make_folder', { path });
+
+/** Asks for the Caves folder, starting at `start` (Documents when it is gone). The real path, or `null` if cancelled. */
+export const pickCavesFolderNative = (start: string | null): Promise<string | null> => call('pick_caves_folder', { start });
+
+/** A cave folder found directly inside the Caves folder. */
+export type FoundCave = { folder: string; file: string; name: string };
+
+/** The cave folders directly inside `root`. */
+export const listCavesNative = (root: string): Promise<FoundCave[]> => call('list_caves', { root });
+
+/** Moves every cave folder in `from` into `to`: each moved `[old, new]`, each left `[folder, why]`. */
+export const moveCavesNative = (from: string, to: string): Promise<{ moved: [string, string][]; left: [string, string][] }> => call('move_caves', { from, to });
+
 /** True when a folder is still where it was. */
 export const folderExistsNative = (folder: string): Promise<boolean> => call('folder_exists', { folder });
 
@@ -173,3 +191,9 @@ export const updatePrepareNative = (base: string, token: string, channel: 'stabl
 /** Installs the update `updatePrepareNative` kept, and restarts into it. */
 export const updateInstallNative = (): Promise<void> => call('update_install');
 
+
+/**
+ * SPIKE (2026-12-23): one action on the phone-to-phone Bluetooth link (`tauri-plugin-peer-link`, the app's `peer`
+ * command), for the peer link test screen only (`lib/peer-spike/`). Fails off the phones.
+ */
+export const peerLink = (action: 'startHub' | 'join' | 'stop' | 'send' | 'readRssi' | 'poll', args?: Record<string, unknown>): Promise<unknown> => call('peer', { action, args: args ?? null });

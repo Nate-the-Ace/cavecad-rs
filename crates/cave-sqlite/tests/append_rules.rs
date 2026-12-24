@@ -253,12 +253,9 @@ fn one_op_that_cannot_be_applied_is_left_out_and_the_cave_still_opens() {
             Action::Create { id, .. } => *id,
             _ => unreachable!(),
         };
-        // the station's id claimed by another kind of thing, and a stamp no editor makes
+        // two stamps no editor makes: the reserved zero stamp, and one beyond the ceiling
         append(&TxnBatch::singleton(&Op {
-            stamp: Stamp {
-                counter: 9,
-                actor: ActorId(8),
-            },
+            stamp: Stamp::ZERO,
             action: Action::Create {
                 id: station,
                 kind: Kind::Trip,

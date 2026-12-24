@@ -13,6 +13,7 @@ import { arrowAt, attachOf, resolveLeaders, withArrow, withoutArrow } from '../l
 import { acquireHover, chosen, clearPick, commit, overrideName, query, snap, snapping } from '../snap.svelte';
 import { drawAperture, drawSnap } from '../snap-draw';
 import { sceneThings } from '../snap-scene';
+import { drawingSection } from '../drawing-section';
 import { cameraOf, planFrame, type SnapScene, type SnapThing } from '../snap-types';
 import { guideThings } from '../clip-walls';
 import { withAttach } from '../line-style-text';
@@ -22,13 +23,14 @@ import { paintCopy } from '../copy-ghost';
 import type { ClipLine } from '../clip';
 import { drawMarks, drawsALoop, isFillKind, marksFor } from '../fills';
 import { inkCurve } from '../hand-ink';
+import { drawCurveWords, WORD_FAMILY } from '../curve-text';
 import { handInkOn } from '../hand-ink-option';
 import { drawing, fillLength, parseStyle, patternName, styleFor } from '../line-style.svelte';
 import { lineMarksPx, strokeMarksPx } from '../pattern-draw';
 import { dashMetres } from '../dash';
 import { affineWarp, warpGrid, type Warp } from '../scan-warp';
 import { drawHalo, type HaloLine } from '../halo';
-import { isKindHidden, ornamentFor, refreshFlipped } from '../section-glyph';
+import { LOCKED_ALPHA, ornamentFor, refreshFlipped } from '../section-glyph';
 import { drawCursor } from '../presence-draw';
 import { PHOTO_AIM_PX, PHOTO_MARK_DX, PHOTO_MARK_DY, drawCameraMark, drawViewDirection, onPhotoMark } from './photo-mark';
 import { drawGrips, gripAt, gripItems, gripsOf, sameGrip, startAction, type Grip } from '../grips';
@@ -37,7 +39,7 @@ import { setPlacement } from '../placing';
 import { defaultMapOffset, drawHandles, drawStrokes, glyphCurves, hits, leaderEnd } from '../section-glyph';
 import { FIT_SPACING, distanceToCurve, distanceToPolyline, fitStroke, insideCurve, nearestPoint, refit, smooth } from '../spline';
 import { PICKUP_REACH, endsOnItsStart, joinFit } from '../line-editor';
-import { looks } from '../ink';
+import { looks, screenStyle, viewKindLook } from '../ink';
 import { elevationColor, inkColor, readTheme, type ViewTheme } from './theme';
 import { metresPer, niceNumber, unitName, type Units } from '../units';
 import { thinTerrain, type Terrain } from '../terrain';
@@ -216,6 +218,12 @@ export class CaveView {
   private fingers = new Set<number>();
   /** Where each finger on the map is now (page pixels), so the orbit controls can be told about one they never saw. */
   private fingerAt = new Map<number, { x: number; y: number }>();
+  /** Cross sections drawn beside their stations can be dragged into place (off in phone cave mode, where a tap is for the station under it). */
+  dragSections = true;
+  /** Pixels at the bottom of the canvas covered by a bar over it (phone cave mode's drawing bar): the scale bar sits above them. */
+  bottomInset = 0;
+  /** The two-finger twist under way: the angle between the fingers last seen (radians, page pixels), null when none. */
+  private twistAngle: number | null = null;
   /** Fingers whose press reached the orbit controls (a stroke, an eraser drag or a handle drag keeps it from them). */
   private orbitFingers = new Set<number>();
   setDrawOptions(o: { tolerancePx: number; pressure: boolean; close: boolean; finger: boolean; symbolSize: number; label: string }) {
@@ -389,7 +397,10 @@ export class CaveView {
       },
       { capture: true },
     );
-    this.controls.addEventListener('start', () => (this.autoFit = false)); // the person moved the view: it is theirs now
+    this.controls.addEventListener('start', () => {
+      this.autoFit = false; // the person moved the view: it is theirs now
+      cancelAnimationFrame(this.anim); // and a glide under way stops where it is
+    });
     this.controls.addEventListener('change', () => {
       this.requestRender();
       // Which lines run under another passage depends on where the camera is: ask again once it settles.
@@ -425,6 +436,7 @@ export class CaveView {
         }
         this.fingers.add(e.pointerId);
         this.fingerAt.set(e.pointerId, { x: e.pageX, y: e.pageY });
+        this.twistAngle = null; // a finger more or less: the twist starts again from here
         if (this.fingers.size >= 2) {
           if (this.liveLine || this.lineEdit || this.eraser.active) {
             // A second finger: that was the start of a pinch or pan, not a line. The gesture goes to the orbit controls.
@@ -456,7 +468,10 @@ export class CaveView {
     canvas.addEventListener(
       'pointermove',
       (e) => {
-        if (e.pointerType === 'touch' && this.fingerAt.has(e.pointerId)) this.fingerAt.set(e.pointerId, { x: e.pageX, y: e.pageY });
+        if (e.pointerType === 'touch' && this.fingerAt.has(e.pointerId)) {
+          this.fingerAt.set(e.pointerId, { x: e.pageX, y: e.pageY });
+          this.twistMove();
+        }
       },
       true,
     );
@@ -465,6 +480,7 @@ export class CaveView {
         this.fingers.delete(e.pointerId);
         this.fingerAt.delete(e.pointerId);
         this.orbitFingers.delete(e.pointerId);
+        this.twistAngle = null;
         this.guard.touchUp(e);
       }
       if (e.pointerType === 'pen') this.guard.pen(e);
@@ -536,12 +552,12 @@ export class CaveView {
       if (e.button === 0 && e.ctrlKey) this.rightClick(e);
     });
 
-    // A double click on a symbol, a text or a leader edits its words in place.
+    // A double click on a symbol, a text, a leader or a passage name edits its words in place.
     canvas.addEventListener('dblclick', (e) => {
       if (this.drawTool || this.eraserArmed || this.copyOn || this.pasteOn || e.button !== 0) return;
       const rect = canvas.getBoundingClientRect();
       const k = this.lineAt(e.clientX - rect.left, e.clientY - rect.top);
-      if (k && isStampKind(k.kind)) this.editWordsOf(k);
+      if (k && (isStampKind(k.kind) || k.kind === 'name')) this.editWordsOf(k);
     });
     // A section can be dragged by hand: this runs before the orbit controls see the press.
     canvas.addEventListener(
@@ -596,7 +612,7 @@ export class CaveView {
           this.requestRender();
           return;
         }
-        const id = this.sectionAt(e.clientX, e.clientY);
+        const id = this.dragSections ? this.sectionAt(e.clientX, e.clientY) : null;
         if (!id) {
           this.pressLine(e);
           return;
@@ -791,7 +807,7 @@ export class CaveView {
           } else {
             // an area fill or a stone outline is always a loop, and so is a line drawn back onto its own start
             const onScreen = line.pts.map((q) => this.project([q[0], q[1], line.z])).filter((q): q is [number, number] => !!q);
-            const loop = this.drawOptions.close || drawsALoop(this.drawTool) || endsOnItsStart(onScreen);
+            const loop = this.drawTool !== 'name' && (this.drawOptions.close || drawsALoop(this.drawTool) || endsOnItsStart(onScreen)); // a passage name never closes
             const fit = fitStroke(line.pts, line.pressure ? line.widths : null, this.drawOptions.tolerancePx / px, loop, FIT_SPACING);
             if (isFillKind(this.drawTool) && fit.pts.length < 3) {
               this.onLineDrawn([], null, false); // too small to enclose anything
@@ -961,6 +977,11 @@ export class CaveView {
 
   // ---- views -------------------------------------------------------------------------------
 
+  /** A stretch of passage to draw a wall along (lib/drawing-section.ts), as a box for `frame`; null with no cave. */
+  drawingSection(): number[] | null {
+    return this.data ? drawingSection(this.data) : null;
+  }
+
   /** Frames the whole cave, keeping the current viewing direction. */
   fit() {
     const b = this.data?.bounds;
@@ -984,7 +1005,62 @@ export class CaveView {
     this.requestRender();
   }
 
+  /**
+   * Frames `box` ([x0, y0, z0, x1, y1, z1], scene metres) so it fills the view, looking from `from` when given (a flat
+   * face goes orthographic, as with the view cube) or the current way otherwise. `animate` glides there (about 0.7 s,
+   * eased in and out); grabbing the view, a view-cube pick or another frame stops the glide where it is.
+   */
+  frame(box: number[], opts: { animate?: boolean; from?: Dir } = {}) {
+    if (box.length < 6 || !box.every(Number.isFinite)) return;
+    const from = this.locked ? undefined : opts.from;
+    if (from && from.filter((c) => c !== 0).length === 1) this.setProjection('orthographic');
+    cancelAnimationFrame(this.anim);
+    const center = new THREE.Vector3((box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2);
+    const target0 = this.controls.target.clone();
+    const dir0 = this.camera.position.clone().sub(target0).normalize();
+    const dir1 = from ? viewDirection(from) : dir0.clone();
+    // how far the box reaches across the line of sight it will be seen along
+    let r = 0;
+    for (const x of [box[0], box[3]])
+      for (const y of [box[1], box[4]])
+        for (const z of [box[2], box[5]]) {
+          const d = new THREE.Vector3(x, y, z).sub(center);
+          r = Math.max(r, d.sub(dir1.clone().multiplyScalar(d.dot(dir1))).length());
+        }
+    r = Math.max(0.5, r);
+    const half0 = Math.max(1e-3, this.visibleHalfHeight());
+    const half1 = (r * 1.1) / Math.min(1, this.width / this.height);
+    const turn = new THREE.Quaternion().setFromUnitVectors(dir0, dir1);
+    this.persp.near = Math.min(this.persp.near, r / 500);
+    this.persp.far = Math.max(this.persp.far, r * 200);
+    this.persp.updateProjectionMatrix();
+    const put = (t: number) => {
+      const target = target0.clone().lerp(center, t);
+      const dir = dir0.clone().applyQuaternion(new THREE.Quaternion().slerp(turn, t));
+      const half = Math.exp(Math.log(half0) + (Math.log(half1) - Math.log(half0)) * t); // zoom at an even pace
+      this.controls.target.copy(target);
+      if (this.camera === this.persp) {
+        this.persp.position.copy(target).addScaledVector(dir, half / Math.tan((FOV * Math.PI) / 360));
+      } else {
+        this.setOrthoHeight(half);
+        this.ortho.position.copy(target).addScaledVector(dir, Math.max(half * 4, this.extent));
+      }
+      this.controls.update();
+      this.updateDashes();
+      this.requestRender();
+    };
+    if (!opts.animate) return put(1);
+    const began = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(1, (now - began) / 700);
+      put(t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+      if (t < 1) this.anim = requestAnimationFrame(step);
+    };
+    this.anim = requestAnimationFrame(step);
+  }
+
   private locked = false;
+  private pinned = false;
 
   /** True while the view is locked: it cannot be turned (pan and zoom still work). */
   get viewLocked(): boolean {
@@ -992,22 +1068,40 @@ export class CaveView {
   }
 
   /**
-   * Locks the view against turning, so a brush of the hand while sketching cannot rotate the map. Left drag and one
-   * finger pan instead of orbiting; two fingers and the wheel still pan and zoom; the view cube and Home do nothing.
-   * The way the view is looking stays exactly as it is.
+   * How freely the view moves (Nathan, 2026-12-23), three states:
+   * - `free`: it turns every way (orbit, view cube, Home).
+   * - `pin`: it stays a flat plan seen from straight above: pan, zoom and the two-finger twist, but it never tips into
+   *   3D (left drag and one finger pan; the view cube and Home only face it north up again). Pinning a 3D view swings it
+   *   to Top first.
+   * - `lock`: pan and zoom only; nothing turns, the twist included. The way the view is looking stays as it is.
    */
-  setViewLocked(on: boolean) {
-    this.locked = on;
+  setViewHold(mode: 'free' | 'pin' | 'lock') {
+    const was = this.locked || this.pinned;
+    this.locked = mode === 'lock';
+    this.pinned = mode === 'pin';
+    const hold = mode !== 'free';
     const c = this.controls;
-    c.enableRotate = !on;
-    c.mouseButtons.LEFT = on ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
-    c.touches.ONE = on ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
-    if (on) cancelAnimationFrame(this.anim); // a swing under way stops where it is
+    c.enableRotate = !hold;
+    c.mouseButtons.LEFT = hold ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    c.touches.ONE = hold ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+    if (this.locked) cancelAnimationFrame(this.anim); // a swing under way stops where it is
+    if (this.pinned) {
+      const off = this.cameraOffset;
+      if (off.length() && off.z / off.length() < 0.999) this.snapTo(HOME_DIR, true);
+    }
+    void was;
   }
 
-  /** Swings the camera to look from `dir` (a view-cube pick). A flat face view goes orthographic. Does nothing while the view is locked. */
-  snapTo(dir: Dir) {
+  /** The old two-state lock: `true` is `lock`, `false` is `free`. */
+  setViewLocked(on: boolean) {
+    this.setViewHold(on ? 'lock' : 'free');
+  }
+
+  /** Swings the camera to look from `dir` (a view-cube pick). A flat face view goes orthographic. Does nothing while the
+   * view is locked; while it is pinned only Top is taken (north up). `force`: the pin itself swinging to Top. */
+  snapTo(dir: Dir, force = false) {
     if (this.locked) return;
+    if (this.pinned && !force && !(dir[0] === 0 && dir[1] === 0 && dir[2] > 0)) return;
     const flat = dir.filter((c) => c !== 0).length === 1;
     if (flat) this.setProjection('orthographic');
     const to = viewDirection(dir);
@@ -1030,10 +1124,65 @@ export class CaveView {
     this.anim = requestAnimationFrame(step);
   }
 
+  /**
+   * Two fingers on a view from straight above (or below) twist it: the plan turns with the fingers about the point
+   * between them, while they pinch and pan as before (the orbit controls). Only a gesture the orbit controls hold (not a
+   * stroke) twists.
+   */
+  private twistMove() {
+    if (this.locked || this.fingerAt.size !== 2 || this.liveLine || this.lineEdit || this.eraser.active) return void (this.twistAngle = null);
+    const ids = [...this.fingerAt.keys()];
+    if (!ids.every((id) => this.orbitFingers.has(id))) return void (this.twistAngle = null);
+    const [a, b] = ids.map((id) => this.fingerAt.get(id)!);
+    const angle = Math.atan2(b.y - a.y, b.x - a.x);
+    const was = this.twistAngle;
+    this.twistAngle = angle;
+    if (was === null) return;
+    let d = angle - was;
+    if (d > Math.PI) d -= 2 * Math.PI;
+    if (d < -Math.PI) d += 2 * Math.PI;
+    if (Math.abs(d) < 1e-4) return;
+    this.twistBy(d, (a.x + b.x) / 2 - window.scrollX, (a.y + b.y) / 2 - window.scrollY);
+  }
+
+  /**
+   * Turns a view from straight above or below about the line of sight through a screen point (client pixels), by
+   * `angle` radians clockwise on screen: the drawing turns with it. Nothing for any other view, and nothing while the
+   * view is locked (Nathan, 2026-12-23: a locked view does not turn at all).
+   */
+  twistBy(angle: number, clientX: number, clientY: number) {
+    if (this.locked) return;
+    const target = this.controls.target;
+    const offset = this.cameraOffset;
+    const dist = offset.length();
+    if (!dist || Math.abs(offset.z / dist) < 0.999) return;
+    cancelAnimationFrame(this.anim);
+    const s = offset.z > 0 ? 1 : -1;
+    // the drawing turns clockwise on screen when the camera's own up turns the other way about the line of sight
+    const turn = s * angle;
+    const rect = this.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, this.camera);
+    const pivot = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), -target.z), new THREE.Vector3()) ?? target.clone();
+    const rot = new THREE.Matrix4().makeRotationZ(turn);
+    target.sub(pivot).applyMatrix4(rot).add(pivot);
+    // which way is up on the screen now (horizontal), turned; the camera sits a hair off the pole on the other side
+    // (from above; the same side from below), which is what makes the orbit controls keep that way up
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).setZ(0);
+    if (up.lengthSq() < 1e-12) up.set(0, 1, 0);
+    up.normalize().applyMatrix4(rot);
+    const tilt = Math.max(1e-3, Math.acos(Math.min(1, Math.abs(offset.z) / dist)));
+    offset.set(-s * up.x * Math.sin(tilt), -s * up.y * Math.sin(tilt), s * Math.cos(tilt)).multiplyScalar(dist);
+    this.camera.position.copy(target).add(offset);
+    this.controls.update();
+    this.requestRender();
+  }
+
   /** Turns the camera around the cave: `dAzimuth` about the vertical axis, `dPolar` toward or away
    *  from straight down. Radians. Used when the view cube is dragged. */
   orbitBy(dAzimuth: number, dPolar: number) {
-    if (this.locked) return;
+    if (this.locked || this.pinned) return;
     cancelAnimationFrame(this.anim);
     const offset = this.cameraOffset;
     const dist = offset.length();
@@ -1616,6 +1765,15 @@ export class CaveView {
     this.requestRender();
   }
 
+  /** The Layer looks switch: the survey's 3D lines take their layers' looks (colour 7 for the theme) instead of the
+   *  theme's look per kind. */
+  private layerLooks = false;
+  setLayerLooks(on: boolean) {
+    if (on === this.layerLooks) return;
+    this.layerLooks = on;
+    this.rebuild();
+  }
+
   /** Ink style is on: the survey's walls leave the 3D lines and are drawn by hand in the overlay. */
   private inkWalls = false;
   setHandInk(on: boolean) {
@@ -1665,7 +1823,7 @@ export class CaveView {
   /** What object snap can snap to in this view, as the engine is told it: the drawn lines, stamps and stations. */
   private snapScene(exclude: string): SnapScene {
     const m = new THREE.Matrix4().multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
-    const lines = this.displayMapLines().filter((k) => k.id !== exclude && !isKindHidden(k.kind));
+    const lines = this.displayMapLines().filter((k) => k.id !== exclude && k.kind !== 'name'); // a passage name's curve is words, not a line to snap to
     return {
       camera: cameraOf(m.elements, this.width, this.height),
       things: [...sceneThings(lines, this.data?.stations ?? [], { stamp: isStampKind }), ...this.guideSnap],
@@ -1747,7 +1905,7 @@ export class CaveView {
     let best: { line: ProfileSketch3d; atStart: boolean; at: [number, number] } | null = null;
     let bestD = PICKUP_REACH;
     for (const k of this.mapLines) {
-      if (k.closed || k.kind !== this.drawTool || k.points.length < 2 || isStampKind(k.kind)) continue;
+      if (k.closed || k.kind !== this.drawTool || k.points.length < 2 || isStampKind(k.kind) || k.kind === 'name') continue; // a passage name never carries on another
       for (const atStart of [false, true]) {
         const at = this.project(atStart ? k.points[0] : k.points[k.points.length - 1]);
         if (!at) continue;
@@ -1795,8 +1953,8 @@ export class CaveView {
     const rect = this.canvas.getBoundingClientRect();
     const k = this.lineAt(e.clientX - rect.left, e.clientY - rect.top);
     if (k) {
-      const similar = this.mapLines.filter((m) => m.kind === k.kind && !isKindHidden(m.kind)).map((m) => m.id);
-      this.onLineMenu(e.clientX, e.clientY, k.id, similar, isStampKind(k.kind) ? () => this.editWordsOf(k) : null);
+      const similar = this.mapLines.filter((m) => m.kind === k.kind && !m.locked).map((m) => m.id);
+      this.onLineMenu(e.clientX, e.clientY, k.id, similar, isStampKind(k.kind) || k.kind === 'name' ? () => this.editWordsOf(k) : null);
       return;
     }
     const st = this.pickStation(e.clientX, e.clientY);
@@ -1808,7 +1966,8 @@ export class CaveView {
 
   private editWordsOf(k: ProfileSketch3d) {
     const pts = this.screenPoints(k).filter((p): p is [number, number] => !!p);
-    const spot = stampEditSpot(k.kind, pts, leaderLook(k.style, ((this.pixelsPerMetreAt(k.points[0]) ?? 0) * drawing.scale) / 1000));
+    const paperPx = ((this.pixelsPerMetreAt(k.points[0]) ?? 0) * drawing.scale) / 1000;
+    const spot = k.kind === 'name' ? nameEditSpot(pts, 3 * paperPx * leaderLook(k.style).size) : stampEditSpot(k.kind, pts, leaderLook(k.style, paperPx));
     if (!spot) return;
     const r = this.canvas.getBoundingClientRect();
     this.onEditText(k.id, k.text ?? '', k.kind, r.left + spot.x, r.top + spot.y, spot.size, spot.angle);
@@ -1818,7 +1977,8 @@ export class CaveView {
   wordsSpotAtPlan(kind: string, plan: [number, number][]): { x: number; y: number; size: number; angle: number } | null {
     const z = this.controls.target.z;
     const pts = plan.map((p) => this.project([p[0], p[1], z])).filter((p): p is [number, number] => !!p);
-    const spot = stampEditSpot(kind, pts, leaderLook('', ((this.pixelsPerMetreAt([plan[0][0], plan[0][1], z]) ?? 0) * drawing.scale) / 1000));
+    const paperPx = ((this.pixelsPerMetreAt([plan[0][0], plan[0][1], z]) ?? 0) * drawing.scale) / 1000;
+    const spot = kind === 'name' ? nameEditSpot(pts, 3 * paperPx) : stampEditSpot(kind, pts, leaderLook('', paperPx));
     if (!spot) return null;
     const r = this.canvas.getBoundingClientRect();
     return { x: r.left + spot.x, y: r.top + spot.y, size: spot.size, angle: spot.angle };
@@ -1859,9 +2019,9 @@ export class CaveView {
     this.requestRender();
   }
 
-  /** The ids of every map line that is switched on (what Select All picks). */
+  /** The ids of every map line that may be picked (what Select All picks): never a locked layer's or trip's. */
   mapLineIds(): string[] {
-    return this.mapLines.filter((k) => k.id && !isKindHidden(k.kind)).map((k) => k.id as string);
+    return this.mapLines.filter((k) => k.id && !k.locked).map((k) => k.id as string); // a locked layer's lines are never picked
   }
 
   /** True when `id` is a line drawn on the map (the only kind edited here). */
@@ -1944,7 +2104,7 @@ export class CaveView {
    */
   private linesAt(x: number, y: number, firstOnly = false): ProfileSketch3d[] {
     const out: ProfileSketch3d[] = [];
-    const lines = [...resolveLeaders(this.mapLines)].reverse().filter((k) => !isKindHidden(k.kind));
+    const lines = [...resolveLeaders(this.mapLines)].reverse().filter((k) => !k.locked); // a locked layer is never picked
     const pts = (k: ProfileSketch3d) => this.screenPoints(k).filter((p): p is [number, number] => !!p);
     for (const k of lines) {
       const p = pts(k);
@@ -2001,11 +2161,10 @@ export class CaveView {
     return true;
   }
 
-  /** The map lines an eraser drag may cut: those the Show menu leaves on, in plan metres (east, north). */
+  /** The map lines an eraser drag sees, in plan metres (east, north): a locked layer's or trip's keeps `locked`, so it is
+   *  never cut but still bounds a Trim. */
   private erasableLines(): EraseLine[] {
-    return resolveLeaders(this.mapLines)
-      .filter((k) => !isKindHidden(k.kind))
-      .map((k) => ({ id: k.id, kind: k.kind, points: k.points.map((q) => [q[0], q[1]] as [number, number]), widths: k.widths, closed: k.closed }));
+    return resolveLeaders(this.mapLines).map((k) => ({ id: k.id, kind: k.kind, points: k.points.map((q) => [q[0], q[1]] as [number, number]), widths: k.widths, closed: k.closed, locked: !!k.locked }));
   }
 
   /** A press in the Top or Bottom view with no tool: pick up a fit point of the selected map line, or select the line there. */
@@ -2100,7 +2259,7 @@ export class CaveView {
     if (this.canDrawHere && !additive) {
       // a symbol's label note is picked up where it sits, selected or not
       for (const k of [...resolveLeaders(this.mapLines)].reverse()) {
-        if (!k.text || k.points.length < 3 || isKindHidden(k.kind)) continue;
+        if (!k.text || k.points.length < 3) continue;
         const p = this.screenPoints(k);
         if (p.length < 3 || !p[0] || !p[1] || !p[2]) continue;
         if (!hitsLabelNote(k.kind, k.text, p[0], p[1], p[2], x, y, 5, leaderLook(k.style, ((this.pixelsPerMetreAt(k.points[0]) ?? 0) * drawing.scale) / 1000))) continue;
@@ -2275,11 +2434,11 @@ export class CaveView {
     g.lineCap = 'round';
     g.lineJoin = 'round';
     for (const k of lines) {
-      if (isKindHidden(k.kind)) continue; // switched off in the Show menu
+      const kb = k.locked ? base * LOCKED_ALPHA : base; // a locked layer or trip: drawn at half strength
       const style = styleFor(k.id, k.style);
-      const l = look(k.kind, style, this.pixelsPerMetreAt(k.points[0]) ?? undefined);
+      const l = look(k.kind, style, this.pixelsPerMetreAt(k.points[0]) ?? undefined, k.look, k.layer);
       g.strokeStyle = l.color;
-      g.globalAlpha = base * l.alpha;
+      g.globalAlpha = kb * l.alpha;
       g.setLineDash(l.dash);
       const projected = this.screenPoints(k);
       if (isStampKind(k.kind)) {
@@ -2297,14 +2456,14 @@ export class CaveView {
           } else if (k.id && this.selectedSet.has(k.id)) {
             const pl = placement(a, b);
             g.strokeStyle = `#${this.theme.accent.getHexString()}`;
-            g.globalAlpha = base * 0.9;
+            g.globalAlpha = kb * 0.9;
             g.lineWidth = 3;
             g.beginPath();
             g.arc(pl.cx, pl.cy, pl.r + 6, 0, Math.PI * 2);
             g.stroke();
             g.strokeStyle = l.color;
             g.lineWidth = Math.max(1, l.weight * 0.7);
-            g.globalAlpha = base * l.alpha;
+            g.globalAlpha = kb * l.alpha;
           }
           drawStamp(g, k.kind, a, b, k.text, look, restPts);
         }
@@ -2313,6 +2472,23 @@ export class CaveView {
       // A curve through the fit points (straight where part of it is behind the camera).
       const whole = projected.every((p) => !!p);
       let curve: { pts: ([number, number] | null)[]; widths: number[] | null } = whole ? smooth(projected as [number, number][], k.widths, 10, k.closed, k.straight) : { pts: projected, widths: k.widths };
+      if (k.kind === 'name') {
+        // A passage name (spec W1): its words along the curve in the app's ordinary text look (the ink, sans, a leader's
+        // 3 paper mm); the curve itself is drawn, dashed, only while it is picked or being drawn.
+        const along = curve.pts.filter((q): q is [number, number] => !!q);
+        if (!k.id || this.selectedSet.has(k.id)) {
+          g.strokeStyle = k.id ? `#${this.theme.accent.getHexString()}` : l.color;
+          g.lineWidth = 1.5;
+          g.setLineDash([6, 4]);
+          g.beginPath();
+          along.forEach((q, i) => (i === 0 ? g.moveTo(q[0], q[1]) : g.lineTo(q[0], q[1])));
+          g.stroke();
+          g.setLineDash([]);
+        }
+        const nameMm = ((this.pixelsPerMetreAt(k.points[0]) ?? 0) * drawing.scale) / 1000;
+        drawCurveWords(g, along.map(([x, y]) => ({ x, y })), k.text ?? '', { family: WORD_FAMILY.sans, italic: false, sizePx: Math.max(6, 3 * nameMm) * leaderLook(style).size, color: l.color, case: 'as', spacing: 0 });
+        continue;
+      }
       if (whole && handInkOn() && !isFillKind(k.kind)) {
         // Ink style: the curve wobbles, swells and tapers as if inked by hand (the picture only)
         const pxPerMm = ((this.pixelsPerMetreAt(k.points[0]) ?? 0) * drawing.scale) / 1000;
@@ -2320,7 +2496,7 @@ export class CaveView {
       }
       const pts = curve.pts;
       const trace = (extra: number, alpha: number, dash: number[]) => {
-        g.globalAlpha = base * alpha;
+        g.globalAlpha = kb * alpha;
         g.setLineDash(dash);
         for (let i = 1; i < pts.length; i++) {
           const a = pts[i - 1];
@@ -2383,7 +2559,7 @@ export class CaveView {
       if (spine && l.custom && whole && pts.length >= 2) {
         // the caver's own linetype: dashes, dots and motifs laid along the curve in pixels
         g.setLineDash([]);
-        g.globalAlpha = base * l.alpha;
+        g.globalAlpha = kb * l.alpha;
         g.fillStyle = g.strokeStyle;
         g.lineWidth = Math.max(1, l.weight);
         strokeMarksPx(g, lineMarksPx(l.custom, pts as [number, number][], l.pxPerMm ?? 0));
@@ -2427,6 +2603,7 @@ export class CaveView {
       return Math.hypot(x - (p[0] + t * dx), y - (p[1] + t * dy)) + bias;
     };
     for (const l of s.legs) {
+      if (this.lockedIds.has(l.shot)) continue; // a locked layer or trip is never picked
       const d = near(l.from, l.to, 0);
       if (d <= bestD) {
         bestD = d;
@@ -2435,7 +2612,7 @@ export class CaveView {
     }
     s.splays.forEach((sp, i) => {
       const d = near([sp[0], sp[1], sp[2]], [sp[3], sp[4], sp[5]], 1.5);
-      if (d <= bestD && s.splay_shots[i]) {
+      if (d <= bestD && s.splay_shots[i] && !this.lockedIds.has(s.splay_shots[i])) {
         bestD = d;
         best = { kind: 'splay', id: s.splay_shots[i] };
       }
@@ -2465,6 +2642,7 @@ export class CaveView {
       return Math.hypot(x - (p[0] + t * dx), y - (p[1] + t * dy));
     };
     for (const l of s.legs) {
+      if (this.lockedIds.has(l.shot)) continue; // a locked layer or trip is never picked
       const d = near(l.from, l.to);
       if (d <= radius) out.push({ kind: 'leg', id: l.shot, from: l.from, to: l.to, d });
     }
@@ -2472,7 +2650,7 @@ export class CaveView {
       const from: [number, number, number] = [sp[0], sp[1], sp[2]];
       const to: [number, number, number] = [sp[3], sp[4], sp[5]];
       const d = near(from, to) + 1.5;
-      if (d <= radius && s.splay_shots[i]) out.push({ kind: 'splay', id: s.splay_shots[i], from, to, d });
+      if (d <= radius && s.splay_shots[i] && !this.lockedIds.has(s.splay_shots[i])) out.push({ kind: 'splay', id: s.splay_shots[i], from, to, d });
     });
     return out.sort((a, b) => a.d - b.d);
   }
@@ -2509,6 +2687,7 @@ export class CaveView {
     const y = clientY - rect.top;
     const out: { id: string; label: string; at: [number, number, number]; d: number }[] = [];
     for (const st of s.stations) {
+      if (this.lockedIds.has(st.id)) continue; // a locked layer or trip is never picked
       const p = this.project(st.at);
       if (!p) continue;
       const d = Math.hypot(p[0] - x, p[1] - y);
@@ -2540,6 +2719,7 @@ export class CaveView {
     let best: { id: string; label: string } | null = null;
     let bestD = radius;
     for (const st of s.stations) {
+      if (this.lockedIds.has(st.id)) continue; // a locked layer or trip is never picked
       const p = this.project(st.at);
       if (!p) continue;
       const d = Math.hypot(p[0] - x, p[1] - y);
@@ -2859,12 +3039,16 @@ export class CaveView {
     }
   }
 
+  /** Stations and shots (ids) on a locked layer or trip: drawn, never picked. */
+  private lockedIds = new Set<string>();
+
   setScene(scene: Scene | null, refit = true) {
     // A cave that starts with no survey keeps its survey framed while it is typed in, until the person moves
     // the view themself; otherwise a new cave grows off-screen.
     if (refit) this.autoFit = (scene?.stations.length ?? 0) < 2; // a cave opened: only an empty one is framed as it grows
     else if ((this.data?.stations.length ?? 0) < 2 && (scene?.stations.length ?? 0) < 2) this.autoFit = true;
     this.data = scene;
+    this.lockedIds = new Set(scene?.locked ?? []);
     this.rebuildGrid();
     this.shadedFrom.set(0, 0, 1); // a fresh scene is shaded for the view from above
     this.shadedPersp = false;
@@ -2903,17 +3087,20 @@ export class CaveView {
       if (segs.length === 0) return;
       const st = this.palette.get(type);
       if (!st) return;
-      const opacity = under ? st.under_opacity : st.opacity;
+      // the built-in weight, opacity and pattern: a cave's Map Style is for sheets only, unless the Layer looks switch is on
+      const lay = this.layerLooks ? viewKindLook(type) : undefined;
+      const scr = lay ? { weight: lay.weight, opacity: lay.opacity, pattern: lay.pattern } : screenStyle(st);
+      const opacity = under ? st.under_opacity : scr.opacity;
       const geo = new LineSegmentsGeometry();
       geo.setPositions(segs.flatMap((p) => p));
-      const mat = new LineMaterial({ color: this.elevationColors ? 0xffffff : inkColor(t, st.ink), linewidth: st.weight, dashed: under || st.pattern.length > 0, transparent: opacity < 1, opacity, vertexColors: this.elevationColors, dashSize: 1, gapSize: 0.6 });
+      const mat = new LineMaterial({ color: this.elevationColors ? 0xffffff : lay ? new THREE.Color(lay.color) : inkColor(t, st.ink), linewidth: scr.weight, dashed: under || scr.pattern.length > 0, transparent: opacity < 1, opacity, vertexColors: this.elevationColors, dashSize: 1, gapSize: 0.6 });
       mat.resolution.set(this.width, this.height);
       if (this.elevationColors) geo.setColors(segs.flatMap((p) => [...shade(p[2]).toArray(), ...shade(p[5]).toArray()]));
       const mesh = new LineSegments2(geo, mat);
       mesh.computeLineDistances();
       this.content.add(mesh);
       // the pattern on paper that this line follows: its type's, or the plain dashed one for a line running under another passage
-      mat.userData.pattern = st.pattern;
+      mat.userData.pattern = scr.pattern;
       mat.userData.under = under;
       this.materials.push(mat);
     };
@@ -3341,10 +3528,11 @@ export class CaveView {
       g.fillStyle = css.text;
       g.lineWidth = 2;
       g.beginPath();
-      g.moveTo(16, this.height - 18);
-      g.lineTo(16 + metres * pxPerM, this.height - 18);
+      const base = this.height - 18 - this.bottomInset;
+      g.moveTo(16, base);
+      g.lineTo(16 + metres * pxPerM, base);
       g.stroke();
-      g.fillText(`${length} ${unitName(this.units)}`, 16, this.height - 24);
+      g.fillText(`${length} ${unitName(this.units)}`, 16, base - 6);
     }
     // Object snap: what a pick here would land on, the guides, the markers and the aperture.
     if (this.cursorPx && this.wantsPoint() && snapping()) {
@@ -3370,4 +3558,13 @@ function insideOutline(poly: [number, number][], x: number, y: number): boolean 
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
   }
   return inside;
+}
+
+/** Where a passage name's words are typed (spec W1): from the curve's left end, level, at its words' size on screen. */
+function nameEditSpot(pts: [number, number][], size: number): { x: number; y: number; size: number; angle: number } | null {
+  if (pts.length < 2) return null;
+  const a = pts[0];
+  const b = pts[pts.length - 1];
+  const left = b[0] < a[0] ? b : a;
+  return { x: left[0], y: left[1], size, angle: 0 };
 }

@@ -16,7 +16,6 @@ When a sync file holds a cave with the same name as yours but is not your cave, 
 
 ## The procedure
 
-![Bringing a phone's own Pitfall Cave into yours: what comes in, tie A1 and A2, rename the other names with a prefix, Bring in](bring-cave-in.mp4)
 
 Both open one window with three steps. Nothing changes until the last button.
 

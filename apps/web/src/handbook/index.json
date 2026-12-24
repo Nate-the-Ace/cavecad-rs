@@ -101,6 +101,12 @@
     "panel": "cavers"
   },
   {
+    "id": "layers",
+    "group": "Panels",
+    "title": "Layers",
+    "panel": "layers"
+  },
+  {
     "id": "sheet",
     "group": "Panels",
     "title": "Sheet",

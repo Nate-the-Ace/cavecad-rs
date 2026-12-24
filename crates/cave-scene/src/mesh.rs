@@ -8,8 +8,9 @@ use cave_mesh::{MeshInput, build};
 
 /// Builds the passage mesh from the open cave (adjusted positions when asked and available).
 /// `fill_gaps` draws a paler inferred section through stations with no measurements. Shots of
-/// trips the `filter` hides leave no surface. `loft` is how rings are joined: `Smooth` uses the
-/// drawn section walls.
+/// trips the `filter` hides leave no surface; its layers never change the shape (hiding a layer
+/// hides drawings only, Nathan 2026-12-23). `loft` is how rings are joined: `Smooth` uses the
+/// drawn section walls of shown trips.
 pub fn passage_mesh(
     doc: &Document,
     use_adjustment: bool,

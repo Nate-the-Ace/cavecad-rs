@@ -16,7 +16,7 @@ mod page;
 
 pub use edit::{
     EditError, Reading, TripField, TripRemoval, add_shot, move_shot_to_trip, new_cave, new_trip,
-    remove_shot, remove_trip, rename_station, set_cave_name, set_notes, set_reading,
+    remove_shot, remove_trip, rename_station, revise_shot, set_cave_name, set_notes, set_reading,
     set_trip_declination, set_trip_field, set_walls, trip_removal,
 };
 pub use live::{

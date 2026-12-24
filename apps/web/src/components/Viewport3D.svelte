@@ -1,9 +1,12 @@
 <script lang="ts">
+  import { caveMode } from '../lib/cave-mode.svelte';
+  import { HOLDS, setViewHold, viewHold } from '../lib/view-hold';
   import { LOOK_FROM, mapCommands } from '../lib/map-commands';
+  import { offerCommands } from '../lib/panel-commands.svelte';
   import { moveToOtherLevel } from '../lib/line-level';
   import { looks } from '../lib/ink';
   import { onMount, untrack } from 'svelte';
-  import { LocateFixed, ChevronDown, Home, Maximize, Box, Square, Eye, Library, Lock, LockOpen, X } from '@lucide/svelte';
+  import { LocateFixed, ChevronDown, Home, Maximize, Box, Square, Eye, Library, Lock, Pin, X } from '@lucide/svelte';
   import PanelUndo from './PanelUndo.svelte';
   import { isSymbolKind, needsWords, symbolDef, withLabelSpot } from '../lib/symbols';
   import { drawing, liveStyle } from '../lib/line-style.svelte';
@@ -22,7 +25,7 @@
   import { lineCandidate, lineItems, stationItems, viewItems } from '../lib/context-items';
   import { closeCycle, offerStack, type Candidate } from '../lib/cycle.svelte';
   import { phone } from '../lib/phone.svelte';
-  import { isClipInfo, isStill, photoCounts } from '../lib/photo-files';
+  import { isClipInfo, isStill, mediaLayerKind, photoCounts } from '../lib/photo-files';
   import { photos } from '../lib/photos.svelte';
   import { lens, shownDirections } from '../lib/photo-directions.svelte';
   import { playingCloud, restingClouds } from '../lib/clip-clouds.svelte';
@@ -32,11 +35,13 @@
   import { snap, clearPick, cycle, escapePick, pickBuiltUp, toggleSnap } from '../lib/snap.svelte';
   import SnapButton from './SnapButton.svelte';
   import type { PickKind } from '../lib/cave.svelte';
-  import { gatherSelected, cave, changed, filter, haloFade, haloOn, haloReach, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, addPick, dropPick, setShowSections, setShown, wireFilter, toolStyle } from '../lib/cave.svelte';
+  import { gatherSelected, cave, changed, haloFade, haloOn, haloReach, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, addPick, dropPick, setShowSections, wireFilter, toolStyle } from '../lib/cave.svelte';
+  import { layersData, scanTripShown, switchLayers, switchTrips } from '../lib/layers.svelte';
+  import { thawAll } from '../lib/freeze-apply';
   import { tolerancePx } from '../lib/commands';
   import { CUBE_SIZES, ViewCube, cubePx } from '../lib/viewport/view-cube';
   import { onTheme } from '../lib/theme';
-  import { panelState, showPanel } from '../lib/workspace.svelte';
+  import { panelState, setPanelTitle, showPanel } from '../lib/workspace.svelte';
   import { noteCounts } from '../lib/voice-files';
   import { voice } from '../lib/voice.svelte';
   import { setActiveView } from '../lib/snapshot';
@@ -46,7 +51,7 @@
   import { locateEntrance, entrancePick, pickEntrance, pickUndoable, surface, undoEntrancePick } from '../lib/surface.svelte';
   import { passageLog } from '../lib/passage-log';
   import { terrainSampler } from '../lib/terrain';
-  import { formatLength, formatVolume, unitName } from '../lib/units';
+  import { formatLength, unitName } from '../lib/units';
   import { buildVoid, stopVoid, voidState } from '../lib/void.svelte';
 
   let wrap: HTMLDivElement;
@@ -80,31 +85,47 @@
     const px = cubePx(cubeSize);
     untrack(() => cube?.setSize(px));
   });
-  /** Palette entries the cave has something of, in palette order. */
-  const listed = $derived(palette.filter((p) => scene?.types.includes(p.key) && !isSymbolKind(p.key)));
   /** The survey's own marks (survey line, splays, sweeps, walls and LRUD from the survey, stations, labels, loop
    *  closures, ties): listed in their own group near the top, apart from drawings, so a cave with many drawn types
    *  never pushes them out of sight. The keys are the survey block of the type palette (crates/cave-style). */
   const SURVEY_KEYS = new Set(['centerline', 'centerline-behind', 'splay', 'sweep', 'splay-feature', 'splay-ridge', 'splay-generic', 'passage-wall', 'lrud', 'station', 'label', 'closure', 'tie', 'closure-note']);
-  const surveyListed = $derived(listed.filter((p) => SURVEY_KEYS.has(p.key)));
-  const drawnListed = $derived(listed.filter((p) => !SURVEY_KEYS.has(p.key)));
+  /** The cave's layers and trips (the phone's Map menu switches their Show in the cave: spec 2026-12-23-layers). */
+  const layerData = $derived.by(() => {
+    void showMenu;
+    return loaded ? layersData() : { rows: [], groups: [], states: [], trips: [] };
+  });
+  const MEDIA_KINDS = new Set(['scan', 'photo', 'clip', 'voice', 'clip-points', 'profile', 'profile-wall', 'underlying']);
+  const surveyListed = $derived(layerData.rows.filter((r) => !!r.kind && SURVEY_KEYS.has(r.kind)));
+  /** The Map menu is the Map's: of the drawn layers, the plan's only (Profile and Sections layers are the Layers panel's). */
+  const planRows = $derived(layerData.rows.filter((r) => !r.plane || r.plane === 'plan'));
+  const drawnListed = $derived(planRows.filter((r) => r.own || (!!r.kind && !SURVEY_KEYS.has(r.kind) && !MEDIA_KINDS.has(r.kind) && !r.kind.startsWith('symfam-'))));
+  const symbolTypes = $derived(planRows.filter((r) => !!r.kind?.startsWith('symfam-')));
+  /** The media layers' Show (Scans & media): photo, clip and voice-note marks on the Map follow them. */
+  const mediaShown = $derived.by(() => {
+    void cave.version;
+    const rows = loaded ? layersData().rows : [];
+    const on = (k: string) => rows.find((r) => r.kind === k)?.show ?? true;
+    return { photo: on('photo'), clip: on('clip'), voice: on('voice') };
+  });
+  /** A media layer's row for the phone's Map menu (absent when the cave has nothing on it). */
+  const mediaRow = (k: string) => layerData.rows.find((r) => r.kind === k);
+  const anyHidden = $derived(layerData.rows.some((r) => !r.show) || layerData.trips.some((t) => !t.show));
+  /** Switches a layer's Show in the cave (one step in Layers). */
+  const showLayer = (id: string, on: boolean) => (switchLayers([id], 'show', on), refresh());
   /** Each type's colour now, for the swatches that make the Show menu the map's key (read again when it opens). */
   const swatch = $derived.by(() => {
     void showMenu;
     return looks();
   });
-  /** The symbols the cave has, each listed under its own name. */
-  const symbolTypes = $derived((scene?.types ?? []).filter(isSymbolKind).map((key) => ({ key, label: symbolDef(key)?.name ?? key })).sort((a, b) => a.label.localeCompare(b.label)));
 
   /** Draws whichever cave the engine has open, framed from the home view. */
   function show() {
     if (!view) return;
     cave.run = '';
-    filter.hiddenTrips = []; // trip ids belong to one cave
     changed();
     scene = engine.scene(cave.adjusted, wireFilter());
     view.setScene(scene);
-    view.setShowLabels(!filter.hiddenTypes.includes('label'));
+    view.setShowLabels(scene?.labels !== false);
     loadPassage();
   }
 
@@ -113,18 +134,24 @@
     view?.setUnits(u);
   });
 
-  // The view lock (View tab, or the padlock beside the cube): the map cannot be turned by accident while sketching.
-  const locked = $derived(option('mapLock', false));
+  // The Map panel's tab names the open cave ("Map - Pitfall Cave"); the phone has no dock, so this does nothing there.
   $effect(() => {
-    const on = locked; // read first so the effect always tracks it
-    view?.setViewLocked(on);
+    setPanelTitle('map', cave.hasCave && cave.name ? `Map - ${cave.name}` : 'Map');
+  });
+
+  // The view lock (View tab, or the padlock beside the cube): the map cannot be turned by accident while sketching.
+  // How the view may move (Free, Pinned, Locked; lib/view-hold.ts), however it changed: the cube menu, the View tab, a key
+  const hold = $derived(viewHold());
+  const locked = $derived(hold === 'lock');
+  $effect(() => {
+    const h = hold; // read first so the effect always tracks it
+    view?.setViewHold(h);
   });
 
   // Cross-section sketches sit beside their stations and follow every edit, filter and toggle.
   $effect(() => {
     void cave.version;
     void cave.adjusted;
-    void filter.hiddenTrips.length;
     const on = cave.showSections.map;
     const profileOn = cave.showSections.profileSketches;
     // the Map's own plan sketches; always shown while a drawing tool is in use, so what is drawn can be seen
@@ -134,8 +161,8 @@
       view?.setShowSections(on);
       view?.setShowProfileSketches(profileOn);
       if (view && on) view.setSections(engine.mapSections(cave.adjusted, wireFilter()));
-      if (view && profileOn) view.setProfileSketches(engine.mapProfileSketches(cave.adjusted));
-      view?.setMapLines(planOn ? engine.mapLines(cave.adjusted) : []);
+      if (view && profileOn) view.setProfileSketches(engine.mapProfileSketches(cave.adjusted, wireFilter()));
+      view?.setMapLines(planOn ? engine.mapLines(cave.adjusted, wireFilter()) : []);
     });
   });
 
@@ -166,11 +193,11 @@
     });
   });
 
-  // Microphone marks (with counts) beside the stations that have voice notes; Map menu > Survey > Notes hides them,
+  // Microphone marks (with counts) beside the stations that have voice notes; the Voice notes layer's Show hides them,
   // never the stations.
   $effect(() => {
     const list = voice.list;
-    const on = option('showNotes', true);
+    const on = mediaShown.voice;
     const ready = loaded;
     untrack(() => {
       if (!view || !ready) return;
@@ -182,18 +209,17 @@
   $effect(() => {
     void cave.version;
     void cave.adjusted;
-    void filter.hiddenTrips.length;
     void scans.paths.length;
     void scans.fetched; // a page of the cave arrived from the server
-    const on = option('showScans', true);
+    // the Scans layer (and each trip on it) decides which scans show: scanTripShown below
     // each scan's look (clean paper, strength, opacity) is its own, kept in the cave; a cleaned scan is drawn in the
     // theme's text colour (follows a theme change); a picked scan is tinted
-    void cave.version;
     void cleaned.ready;
     void themeTick;
     const pickedScans = new Set(cave.picks.filter((p) => p.kind === 'scan').map((p) => p.id));
     const halo = haloOn();
     const ink = option('handInk', false); // Ink style: the lines are redrawn
+    const byLayer = option('layerLooks', false); // Layer looks: every line in its layer's look
     const shade = option('depthShade', false);
     const haloM = haloReach();
     const haloF = haloFade();
@@ -209,6 +235,7 @@
       if (!view || !engineLoaded) return;
       view.setHalo(halo, haloM, haloF);
       view.setHandInk(ink);
+      view.setLayerLooks(byLayer);
       view.setDepthShade(shade);
       // A scan lies in the plane of the stations it is matched to, so it touches them (and lies level when it has none, at the survey's average height).
       const all = scene?.stations ?? [];
@@ -223,10 +250,9 @@
         return pts.length >= 3 ? heightSurface(pts, surveyZ) : null;
       };
       const scanInk = getComputedStyle(document.documentElement).getPropertyValue('--text').trim();
-      const list: Parameters<CaveView['setScans']>[0] = on
-        ? engine
+      const list: Parameters<CaveView['setScans']>[0] = engine
             .scanPlacements('map', cave.adjusted)
-            .filter((p) => !filter.hiddenTrips.includes(p.trip) && have(p.path))
+            .filter((p) => scanTripShown(p.trip) && have(p.path))
             .map((p) => {
               const look = p.look ?? SCAN_LOOK_DEFAULT;
               const named = piecePath(p.path, p.piece);
@@ -235,8 +261,7 @@
               // a cleaned page gets its own key, so the view loads it as a new picture
               return url ? { key: `${p.trip}/${named}${look.clean ? `#clean${look.strength}${scanInk}` : ''}`, url, matrix: p.matrix, z: surveyZ, plane: planeFor(p.stations), height: heightFor(p.stations), opacity: look.opacity, trim: p.trim, warp: p.warp, ref, selected: pickedScans.has(ref) } : null;
             })
-            .filter((p): p is NonNullable<typeof p> => p !== null)
-        : [];
+            .filter((p): p is NonNullable<typeof p> => p !== null);
       if (photoOn && photoUrl && layers?.photo_matrix) {
         // The picture must cover the recorded window whatever size the service sent: scale the pixel columns by recorded / actual.
         const m = layers.photo_matrix.slice();
@@ -316,17 +341,16 @@
     entrancePick.message = await pickEntrance(cx, cy, r);
   }
   /** One button: GPS fix as the entrance (A1 is made in a cave with no stations), the ground there, the entrance to the lowest ground nearby. */
-  let locating = $state(false);
   async function locate() {
-    if (locating) return;
-    locating = true;
+    if (entrancePick.locating) return;
+    entrancePick.locating = true;
     showMenu = false;
     entrancePick.canUndo = false;
     entrancePick.message = 'Getting your location…';
     try {
       entrancePick.message = await locateEntrance((t) => (entrancePick.message = t));
     } finally {
-      locating = false;
+      entrancePick.locating = false;
     }
     void refresh();
   }
@@ -549,18 +573,18 @@
   });
 
   // Camera marks (with counts) beside stations that have photos; the selected station's photo and clip directions
-  // (following a playing clip). Map menu > Survey > Photos hides both, never the stations.
+  // (following a playing clip). The Photos and Clips layers' Show hide them, never the stations.
   const photoDirs = $derived.by(() => shownDirections());
   $effect(() => {
     const list = photos.list;
     const dirs = photoDirs;
-    const on = option('showPhotos', true);
+    const shown = mediaShown;
     const ready = loaded;
     untrack(() => {
       if (!view || !ready) return;
-      view.setPhotoMarks(on ? photoCounts(list) : {});
+      view.setPhotoMarks(photoCounts(list.filter((p) => shown[mediaLayerKind(p)])));
       const half = lens().h;
-      view.setPhotoDirections(on ? dirs.filter((d) => d.now.map !== null).map((d) => ({ station: d.station, bearing: d.now.map!, half, wedge: d.mapSweep })) : []);
+      view.setPhotoDirections(dirs.filter((d) => d.now.map !== null && shown[d.layer]).map((d) => ({ station: d.station, bearing: d.now.map!, half, wedge: d.mapSweep })));
     });
   });
 
@@ -568,6 +592,15 @@
   let down: { x: number; y: number } | null = null;
   /** What was selected when the press began (before it added anything): what the selection cycling list builds on. */
   let pressBase: { lines: string[]; picks: { kind: PickKind; id: string }[] } = { lines: [], picks: [] };
+  // phone cave mode: a tap on a station picks it; the cross sections beside stations are not dragged there
+  $effect(() => {
+    const on = caveMode.on;
+    if (view) {
+      view.dragSections = !on;
+      view.bottomInset = on ? 52 : 0;
+      view.requestRender();
+    }
+  });
   function onDown(e: PointerEvent) {
     showMenu = false; // a press on the map closes the Show menu
     cubeMenu = false;
@@ -717,6 +750,13 @@
 
   /** The passage surface follows the Passage (void or survey tube), Adjusted and colour settings. */
   function loadPassage() {
+    // the phone computes no 3D passage, survey tube or void (Nathan, 2026-12-23): too heavy for what is needed underground
+    if (phone.on) {
+      stopVoid();
+      view?.setGhost(null);
+      view?.setPassage(null);
+      return;
+    }
     const colour = option<string>('color3d', 'surface') as 'surface' | 'source' | 'trip' | 'depth';
     const tubeColour = colour === 'depth' || depthColor ? 'depth' : 'trip';
     // The plan overlays walk every triangle each frame: they get the light measured tube, not the dense surface.
@@ -747,6 +787,7 @@
 
   // The Passage, 3D colour, Fill gaps and Measured tube settings (Map menu, View tab, another device) redraw at once.
   $effect(() => {
+    void phone.on;
     void option<string>('passage3d', 'void');
     void option<string>('color3d', 'surface');
     void fillGaps;
@@ -764,18 +805,6 @@
     });
   });
 
-  /** The Map's status while the void builds, then its volume. */
-  const voidLine = $derived.by(() => {
-    if (option<string>('passage3d', 'void') !== 'void' || !cave.hasCave) return '';
-    if (voidState.building) return `Building cave void ${Math.round(voidState.progress * 100)}%`;
-    const w = voidState.whole;
-    if (!w || !w.finished) return '';
-    const parts = [`Void ${formatVolume(w.void_m3, cave.units)}`];
-    if (voidState.shown) parts.push(`shown ${formatVolume(voidState.shown.void_m3, cave.units)}`);
-    if (w.cut_back_m3 > 0.05) parts.push(`clips cut back ${formatVolume(w.cut_back_m3, cave.units)}`);
-    return parts.join(' · ');
-  });
-
   // Every edit (a notebook reading, a station, an undo) redraws the survey, without re-framing it.
   let rereadFrame = 0;
   $effect(() => {
@@ -787,7 +816,7 @@
         rereadFrame = 0;
         if (!view) return;
         scene = engine.scene(cave.adjusted, wireFilter());
-        view.setShowLabels(!filter.hiddenTypes.includes('label'));
+        view.setShowLabels(scene?.labels !== false);
         view.setScene(scene, false);
         loadPassage();
         hidden = engine.hiddenDrawings(cave.adjusted).length;
@@ -831,11 +860,16 @@
 
   /** The trips the survey timeline is playing through (in survey order), or null when it is closed. */
   let timelineTrips = $state<{ id: string; name: string }[] | null>(null);
+  // another cave closes the timeline (its trips are not this cave's; caves.ts clears the filter itself)
+  $effect(() => {
+    void cave.opened;
+    untrack(() => (timelineTrips = null));
+  });
 
   function refresh() {
     if (!view) return;
     scene = engine.scene(cave.adjusted, wireFilter());
-    view.setShowLabels(!filter.hiddenTypes.includes('label'));
+    view.setShowLabels(scene?.labels !== false);
     view.setScene(scene, false);
     loadPassage();
     changed();
@@ -844,7 +878,7 @@
   onMount(() => {
     const offSelectAll = registerSelectAll('map', () => selectIds(view?.mapLineIds() ?? []));
     const offClip = registerClipView('map', {
-      lines: () => (view?.ownedMapLines() ?? []).map((k) => ({ id: k.id, kind: k.kind, points: k.points, widths: k.widths, closed: k.closed, text: k.text, style: k.style, straight: k.straight })),
+      lines: () => (view?.ownedMapLines() ?? []).map((k) => ({ id: k.id, kind: k.kind, points: k.points, widths: k.widths, closed: k.closed, text: k.text, style: k.style, straight: k.straight, layer: k.layer })),
       target: () => '',
       cursor: () => view?.lastPlanPoint() ?? null,
       centre: () => view?.centreXY() ?? null,
@@ -884,7 +918,7 @@
       if (station) openContextMenu(x, y, [{ heading: `Clip at ${label}` }, ...wallsItems(station, label).slice(1)]);
     };
     v.onViewMenu = (x, y) => openContextMenu(x, y, viewItems('map', () => v.fit()));
-    v.onEditText = (id, text, kind, x, y, size, angle) => openTextEdit(id, text, x, y, size, kind === 'text' ? 'Type the text' : kind === 'callout' ? 'Type the note' : 'Label', angle);
+    v.onEditText = (id, text, kind, x, y, size, angle) => openTextEdit(id, text, x, y, size, kind === 'text' ? 'Type the text' : kind === 'callout' ? 'Type the note' : kind === 'name' ? 'Passage name' : 'Label', angle);
     v.copyLines = (cursor) => copyGhost('map', cursor)?.lines ?? null;
     v.onCopyPress = (p) => copyPress('map', p);
     v.onEndCopy = () => endCopy();
@@ -937,6 +971,18 @@
         engine.log('warn', 'draw', 'A fill needs a loop: draw all the way around the area.');
         return;
       }
+      if (cave.tool === 'name' && !text.trim()) {
+        // a passage name: the curve is drawn first, then its words are typed in place (none typed: nothing is made)
+        const spot = view?.wordsSpotAtPlan('name', points);
+        const style = toolStyle();
+        if (spot)
+          openNewText(spot.x, spot.y, spot.size, (words) => {
+            const made = engine.addMapLine('name', points, widths, false, cave.adjusted, words, style);
+            if (made !== 'ok') engine.log('warn', 'draw', made);
+            changed();
+          }, 'Type the passage name', 0);
+        return;
+      }
       if (needsWords(cave.tool) && !text.trim()) {
         // the words are typed in place, after the click and drag that set where, how big and which way
         const spot = view?.wordsSpotAtPlan(cave.tool, points);
@@ -965,7 +1011,7 @@
     };
     v.onProjection = (p) => (projection = p);
     v.setUnits(cave.units);
-    v.setViewLocked(option('mapLock', false));
+    v.setViewHold(viewHold());
     v.onSectionPlaced = (id, offset) => {
       const r = engine.placeSection(id, 'map', offset);
       if (r !== 'ok') engine.log('warn', 'section', r);
@@ -974,6 +1020,8 @@
     v.onCirclePicked = (cx, cy, r) => void circlePicked(cx, cy, r);
     v.shadingFor = (dir, persp) => engine.shading(cave.adjusted, dir, persp, wireFilter());
     view = v;
+    v.dragSections = !caveMode.on;
+    v.bottomInset = caveMode.on ? 52 : 0;
     viewReady = true;
     v.setShowPassage(passage);
     v.setShowWalls(walls);
@@ -981,6 +1029,12 @@
     setActiveView(v);
     mapCommands.fit = () => v.fit();
     mapCommands.look = (dir) => v.snapTo(dir);
+    mapCommands.frame = (box, opts) => v.frame(box, opts);
+    mapCommands.drawingSection = () => v.drawingSection();
+    mapCommands.locate = () => void locate();
+    mapCommands.refresh = refresh;
+    // the Map tab's View group (components/tabs/MapTab.svelte) switches the projection through the view
+    const offCommands = offerCommands('map', { projection: () => projection, setProjection: (p) => v.setProjection(p) }); // Fit is mapCommands.fit
 
     const ro = new ResizeObserver(() => v.resize(wrap.clientWidth, wrap.clientHeight));
     ro.observe(wrap);
@@ -996,6 +1050,7 @@
     });
 
     return () => {
+      offCommands();
       stopVoid();
       offSelectAll();
       offClip();
@@ -1017,19 +1072,25 @@
   {#if timelineTrips}
     <TripTimeline trips={timelineTrips} onChange={refresh} onClose={() => (timelineTrips = null)} />
   {/if}
+  {#if (phone.on && !caveMode.on) || hidden > 0 || levelChoice || drawHint || entrancePick.message || status}
   <div class="bar">
-    <!-- One dropdown named for the cave holds the rest of the map's controls (undo, snap on/off, what is shown). -->
+    <!-- The phone has no ribbon: one dropdown named for the cave holds the map's controls (undo, snap on/off, what is
+         shown). The desktop has them in the Map's contextual tab (components/tabs/map-tab.ts) and names the cave in the
+         panel's title; there the bar keeps only the map's status. -->
+    {#if phone.on && !caveMode.on}
+    <!-- not in cave mode (lib/cave-mode.svelte.ts): underground the map keeps only its view controls -->
     <div class="menu">
-      <button class="caves" class:on={showMenu || filter.hiddenTypes.length + filter.hiddenTrips.length > 0} title="The map's controls: undo, snap on/off, what is shown" aria-expanded={showMenu} aria-haspopup="true" onclick={openMenu}><Library size={15} /> {cave.hasCave ? cave.name || 'Cave' : 'Caves'} <ChevronDown size={14} /></button>
+      <button class="caves" class:on={showMenu || anyHidden} title="The map's controls: undo, snap on/off, what is shown" aria-expanded={showMenu} aria-haspopup="true" onclick={openMenu}><Library size={15} /> {cave.hasCave ? cave.name || 'Cave' : 'Caves'} <ChevronDown size={14} /></button>
       {#if showMenu}
         <!-- never taller than the Map panel: a long menu scrolls inside it -->
         <div class="pop mainpop" role="group" aria-label="Map menu" style="max-height: {Math.max(120, vpHeight - 64)}px">
           <div class="toprow">
             <PanelUndo scope="map" label="on the map" />
-            <button disabled={locating} title="Use this device's GPS as the cave's entrance (making station A1 in a new cave), download the ground there, and move the entrance to the lowest ground nearby" onclick={locate}><LocateFixed size={15} /> {locating ? 'Locating…' : 'Locate entrance'}</button>
+            <button disabled={entrancePick.locating} title="Use this device's GPS as the cave's entrance (making station A1 in a new cave), download the ground there, and move the entrance to the lowest ground nearby" onclick={locate}><LocateFixed size={15} /> {entrancePick.locating ? 'Locating…' : 'Locate entrance'}</button>
             <SnapButton toggleOnly />
           </div>
           <div class="showlist" role="group" aria-label="Show or hide">
+          {#if phone.on}
           <h4>On the map</h4>
           <label title="Show the survey with loop errors spread out (least-squares adjusted) instead of as measured"><input type="checkbox" bind:checked={cave.adjusted} onchange={refresh} /> Adjusted</label>
           <label><input type="checkbox" checked={walls} onchange={(e) => setOption('showWalls', e.currentTarget.checked)} /> Walls</label>
@@ -1037,29 +1098,24 @@
           <label title="Show what is drawn on the Map (walls, rocks, symbols, notes). Always shown while you draw."><input type="checkbox" checked={cave.showSections.planSketches} onchange={(e) => setShowSections('planSketches', e.currentTarget.checked)} /> Plan sketches</label>
           <label title="Show the Profile's sketches standing up along their runs in a 3D view. Seen straight from above they are edge-on, so they fade out there."><input type="checkbox" checked={cave.showSections.profileSketches} onchange={(e) => setShowSections('profileSketches', e.currentTarget.checked)} /> Profile sketches (3D)</label>
           <label title="Show the cross sections drawn at stations, next to their stations (drag one to place it)"><input type="checkbox" checked={cave.showSections.map} onchange={(e) => setShowSections('map', e.currentTarget.checked)} /> Sections</label>
-          <label title="Draw a paler section through stations with no measurements"><input type="checkbox" checked={fillGaps} onchange={(e) => setOption('fillGaps', e.currentTarget.checked)} /> Fill gaps</label>
-          <label title="Show the plain tube between measured wall points instead of the smooth passage shaped by the drawn cross sections"><input type="checkbox" checked={measuredTube} onchange={(e) => setOption('measuredTube', e.currentTarget.checked)} /> Measured tube</label>
-          <h4>Passage</h4>
-          {#each [['void', 'Void'], ['tube', 'Survey tube']] as [id, name] (id)}
-            <label><input type="radio" name="passage3d" checked={option<string>('passage3d', 'void') === id} onchange={() => setOption('passage3d', id)} /> {name}</label>
-          {/each}
-          <h4>Colour</h4>
-          {#each [['surface', 'Surface'], ['source', 'Source'], ['trip', 'Trip'], ['depth', 'Depth']] as [id, name] (id)}
-            <label><input type="radio" name="color3d" checked={option<string>('color3d', 'surface') === id} onchange={() => setOption('color3d', id)} /> {name}</label>
-          {/each}
-          <label title="Draw the aligned scanned pages under the Map (only here: the Profile and the Cross Section have their own Scans switch)"><input type="checkbox" checked={option('showScans', true)} onchange={(e) => setOption('showScans', e.currentTarget.checked)} /> Scans</label>
+          <!-- no Fill gaps, Measured tube, Passage or Colour here: the phone draws no 3D passage -->
+          {/if}
           {#if surveyListed.length > 0}
             <h4>Survey</h4>
             {#each surveyListed as t}
-              <label><input type="checkbox" checked={!filter.hiddenTypes.includes(t.key)} onchange={(e) => (setShown('types', t.key, e.currentTarget.checked), refresh())} /> <span class="sw" style:background={swatch(t.key).color}></span>{t.label}</label>
-              {#if t.key === 'station'}
-                <label title="The camera marks beside stations that have photos (the photos stay; only the marks hide)"><input type="checkbox" checked={option('showPhotos', true)} onchange={(e) => setOption('showPhotos', e.currentTarget.checked)} /> Photos</label>
-                <label title="The microphone marks beside stations that have voice notes (the notes stay; only the marks hide)"><input type="checkbox" checked={option('showNotes', true)} onchange={(e) => setOption('showNotes', e.currentTarget.checked)} /> Notes</label>
-                <label title="The depth points of station clips: in 3D, and as dots in the Profile and Cross Section (screen only). Clips placed by the compass alone are paler."><input type="checkbox" checked={option('showClipPoints', true)} onchange={(e) => setOption('showClipPoints', e.currentTarget.checked)} /> Clip depth points</label>
+              <label><input type="checkbox" checked={t.show} onchange={(e) => showLayer(t.id, e.currentTarget.checked)} /> <span class="sw" style:background={swatch(t.kind ?? '').color}></span>{t.name}</label>
+              {#if t.kind === 'station'}
+                {#each ['scan', 'photo', 'clip', 'voice'] as k (k)}
+                  {@const m = mediaRow(k)}
+                  {#if m}<label><input type="checkbox" checked={m.show} onchange={(e) => showLayer(m.id, e.currentTarget.checked)} /> {m.name}</label>{/if}
+                {/each}
+                {#if phone.on}
+                  <label title="The depth points of station clips: in 3D, and as dots in the Profile and Cross Section (screen only). Clips placed by the compass alone are paler."><input type="checkbox" checked={option('showClipPoints', true)} onchange={(e) => setOption('showClipPoints', e.currentTarget.checked)} /> Clip depth points</label>
+                {/if}
               {/if}
             {/each}
           {/if}
-          {#if surfaceShown}
+          {#if surfaceShown && phone.on}
             <h4>Surface</h4>
             <label title="The aerial photo under the cave, at half strength"><input type="checkbox" checked={option('surfacePhoto', true)} onchange={(e) => setOption('surfacePhoto', e.currentTarget.checked)} /> Photo</label>
             <label title="Contour lines of the ground; the thicker ones are labelled with their height"><input type="checkbox" checked={option('surfaceContours', true)} onchange={(e) => setOption('surfaceContours', e.currentTarget.checked)} /> Contours</label>
@@ -1067,27 +1123,28 @@
           {/if}
           {#if drawnListed.length > 0}<h4>Types</h4>{/if}
           {#each drawnListed as t}
-            <label><input type="checkbox" checked={!filter.hiddenTypes.includes(t.key)} onchange={(e) => (setShown('types', t.key, e.currentTarget.checked), refresh())} /> <span class="sw" style:background={swatch(t.key).color}></span>{t.label}</label>
+            <label><input type="checkbox" checked={t.show} onchange={(e) => showLayer(t.id, e.currentTarget.checked)} /> <span class="sw" style:background={t.look?.color ?? swatch(t.kind ?? '').color}></span>{t.name}</label>
           {/each}
           {#if symbolTypes.length > 0}
             <h4>Symbols</h4>
             {#each symbolTypes as t}
-              <label><input type="checkbox" checked={!filter.hiddenTypes.includes(t.key)} onchange={(e) => (setShown('types', t.key, e.currentTarget.checked), refresh())} /> <span class="sw" style:background={swatch(t.key).color}></span>{t.label}</label>
+              <label><input type="checkbox" checked={t.show} onchange={(e) => showLayer(t.id, e.currentTarget.checked)} /> <span class="sw" style:background={t.look?.color ?? swatch(t.kind ?? '').color}></span>{t.name}</label>
             {/each}
           {/if}
-          {#if scene && scene.trips.length > 0}
+          {#if layerData.trips.length > 0}
             <h4>Trips</h4>
-            {#each scene.trips as trip}
-              <label><input type="checkbox" checked={!filter.hiddenTrips.includes(trip.id)} onchange={(e) => (setShown('trips', trip.id, e.currentTarget.checked), refresh())} /> {trip.name || 'Unnamed trip'}</label>
+            {#each layerData.trips as trip (trip.id)}
+              <label><input type="checkbox" checked={trip.show} onchange={(e) => (switchTrips([trip.id], 'show', e.currentTarget.checked), refresh())} /> {trip.name}</label>
             {/each}
           {/if}
-          {#if filter.hiddenTypes.length + filter.hiddenTrips.length > 0}
-            <button onclick={() => ((filter.hiddenTypes = []), (filter.hiddenTrips = []), refresh())}>Show everything</button>
+          {#if anyHidden}
+            <button onclick={() => (thawAll(), refresh())}>Show everything</button>
           {/if}
           </div>
         </div>
       {/if}
     </div>
+    {/if}
     <!-- The elevation-colour (palette) button is out for now; `depthColor` and `setElevationColors` are kept. -->
     {#if hidden > 0}
       <button class="warn" title="Drawings that hang on survey shots that were deleted, so nothing can show them. Putting the shot back brings them back; or delete them." onclick={deleteHidden}>{hidden} hidden drawing{hidden === 1 ? '' : 's'}</button>
@@ -1095,21 +1152,27 @@
     {#if levelChoice}
       <button class="on" title="This line starts where two passages overlap. Move it to the other level." onclick={flipLevel}>Other level</button>
     {/if}
-    {#if drawHint}<button class="warn" title="Drawing on the map works in the Top view" onclick={() => mapCommands.look?.(LOOK_FROM.top)}><Square size={14} /> {drawHint}</button>{:else if entrancePick.message}<span class="status pick">{entrancePick.message}{#if entrancePick.canUndo}<button title="Put the entrance and its surface back as they were before this pick" onclick={undoPick}>Undo</button>{/if}<button title="Dismiss" aria-label="Dismiss" onclick={() => ((entrancePick.message = ''), (entrancePick.canUndo = false))}><X size={13} /></button></span>{:else if voidLine || status}<span class="status">{voidLine || status}</span>{/if}
+    {#if drawHint}<button class="warn" title="Drawing on the map works in the Top view" onclick={() => mapCommands.look?.(LOOK_FROM.top)}><Square size={14} /> {drawHint}</button>{:else if entrancePick.message}<span class="status pick">{entrancePick.message}{#if entrancePick.canUndo}<button title="Put the entrance and its surface back as they were before this pick" onclick={undoPick}>Undo</button>{/if}<button title="Dismiss" aria-label="Dismiss" onclick={() => ((entrancePick.message = ''), (entrancePick.canUndo = false))}><X size={13} /></button></span>{:else if status}<span class="status">{status}</span>{/if}
   </div>
-  <div class="cube" class:locked>
+  {/if}
+  <div class="cube" class:locked={hold !== 'free'}>
     <div bind:this={cubeHost} class="cubehost" class:gone={cubeSize === 'hidden'}></div>
     <div class="cubemenu">
-      <button class:on={locked || cubeMenu} aria-expanded={cubeMenu} aria-haspopup="menu" title="View controls: lock, home, fit, projection and the size of this cube" onclick={() => (cubeMenu = !cubeMenu)}>
-        {#if locked}<Lock size={14} />{/if}<ChevronDown size={14} />
+      <button class:on={locked || cubeMenu} aria-expanded={cubeMenu} aria-haspopup="menu" title={phone.on ? 'View controls: lock, home, fit, projection and the size of this cube' : 'Home view and fit (lock, projection and cube size are in the Map tab)'} onclick={() => (cubeMenu = !cubeMenu)}>
+        {#if hold === 'lock'}<Lock size={14} />{:else if hold === 'pin'}<Pin size={14} />{/if}<ChevronDown size={14} />
       </button>
       {#if cubeMenu}
         <div class="pop cubepop" role="menu">
-          <button role="menuitemcheckbox" aria-checked={locked} class:on={locked} title="Lock the view so it cannot be turned by accident while you sketch" onclick={() => setOption('mapLock', !locked)}>
-            {#if locked}<Lock size={14} />{:else}<LockOpen size={14} />{/if} {locked ? 'Unlock view' : 'Lock view'}
-          </button>
-          <button role="menuitem" disabled={locked} onclick={() => (view?.home(), (cubeMenu = false))}><Home size={14} /> Home view</button>
+          {#if phone.on}
+          <div class="holds" role="radiogroup" aria-label="View">
+            {#each HOLDS as h (h.id)}
+              <button role="radio" aria-checked={hold === h.id} class:on={hold === h.id} title={h.title} onclick={() => setViewHold(h.id)}><h.icon size={14} /> {h.name}</button>
+            {/each}
+          </div>
+          {/if}
+          <button role="menuitem" disabled={hold === 'lock'} onclick={() => (view?.home(), (cubeMenu = false))}><Home size={14} /> Home view</button>
           <button role="menuitem" onclick={() => (view?.fit(), (cubeMenu = false))}><Maximize size={14} /> Fit to cave</button>
+          {#if phone.on}
           <button role="menuitem" onclick={() => view?.setProjection(projection === 'perspective' ? 'orthographic' : 'perspective')}>
             {#if projection === 'perspective'}<Box size={14} /> Orthographic{:else}<Square size={14} /> Perspective{/if}
           </button>
@@ -1117,6 +1180,7 @@
           {#each [...CUBE_SIZES, { key: 'hidden', label: 'Hidden' }] as c}
             <button role="menuitemradio" aria-checked={cubeSize === c.key} class:on={cubeSize === c.key} onclick={() => setOption('cubeSize', c.key)}>{c.label}</button>
           {/each}
+          {/if}
         </div>
       {/if}
     </div>
@@ -1136,6 +1200,8 @@
   .cubemenu > button { padding: 2px 6px; grid-auto-flow: column; gap: 2px; }
   .pop.cubepop { left: auto; right: 0; top: calc(100% + 4px); min-width: 150px; }
   .pop.cubepop button { justify-content: start; grid-auto-flow: column; gap: 6px; text-align: left; }
+  .holds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+  .pop.cubepop .holds button { justify-content: center; grid-auto-flow: row; gap: 2px; padding: 4px 2px; font-size: 12px; text-align: center; }
   .cube.locked > .cubehost { opacity: 0.45; } /* the cube shows which way the view faces but no longer turns it */
   button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
   button.caves { display: inline-flex; gap: 5px; align-items: center; font-weight: 600; max-width: 100%; }

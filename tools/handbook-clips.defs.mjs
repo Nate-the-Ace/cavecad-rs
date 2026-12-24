@@ -14,6 +14,32 @@ async function mapCloseUp(s) {
   await s.wheel(await s.at('map', 0.42, 0.42), -240, 40);
 }
 
+/**
+ * Brings the Profile's own ribbon tab to the front (its Show switches, such as Sections, live there): a click in an
+ * empty corner of the Profile switches to it when another panel was active, then its tab is pressed, which also covers
+ * a Profile that was already the active panel (clicking into that does not bring its tab forward).
+ */
+async function profileTab(s) {
+  await s.click(await s.at('profile', 0.97, 0.97));
+  await s.click('css:[data-tour="tab-panel-profile"]');
+}
+
+/**
+ * Waits a while for the "kept only in this browser" reminder and puts it off ("Not now"), so it does not push the
+ * panels down mid-clip. It shows only once the open cave is on the shelf, that is, a moment after the cave's first save.
+ */
+async function notNowBanner(s, ms = 6000) {
+  const put = await s.eval(`new Promise((done) => {
+    const t0 = Date.now();
+    const look = () => {
+      const b = [...document.querySelectorAll('.banner button')].find((x) => x.textContent.trim() === 'Not now');
+      if (b) { b.click(); done(true); } else if (Date.now() - t0 > ${ms}) done(false); else setTimeout(look, 100);
+    };
+    look();
+  })`);
+  if (put) await s.hold(400); // the panels settle back
+}
+
 /** Picks a drawing tool on the Draw tab, opening its group's menu first when it has one. */
 async function pickTool(s, tool, menu) {
   await s.click('Draw');
@@ -214,6 +240,7 @@ export default [
     title: 'Placing symbols: a stalactite is dragged down from where it hangs, a stalagmite up from its base',
     layout: { panels: ['profile', 'symbols'], side: ['left'], size: [340] },
     async setup(s) {
+      await profileTab(s);
       await s.click('Sections'); // the sketches beside stations would crowd the close-up
       await s.wheel(await s.at('profile', 0.566, 0.609), -240, 7); // close on A8 to A11, ceiling and floor in view
     },
@@ -276,6 +303,20 @@ export default [
     page: 'section',
     title: 'Sketching a cross section: draw the real shape through the LRUD points, then hang a stalactite from the roof and stand a stalagmite on the floor',
     layout: { panels: ['section', 'symbols'], side: ['left'], size: [340] },
+    async setup(s) {
+      // A7: measured LRUD and no sketches yet. Most stations of the sample already have a sketched outline, and
+      // drawing the walls again over one doubles them.
+      const ok = await s.eval(`(async () => {
+        const sel = document.querySelector('select[aria-label="Station"]');
+        const o = [...sel.options].find((x) => x.textContent.trim() === 'A7');
+        if (!o) return false;
+        sel.value = o.value;
+        sel.dispatchEvent(new Event('change', { bubbles: true }));
+        await new Promise((d) => setTimeout(d, 300));
+        return __sectionWalls().length >= 4;
+      })()`);
+      if (!ok) throw new Error('section-sketch: A7 is not a station with no sketches and its LRUD in the sample any more');
+    },
     async steps(s) {
       await s.film('Draw', { zoom: 1.8 });
       await s.click('Draw', { hold: 250 });
@@ -306,7 +347,7 @@ export default [
         await s.drag([at(from), at(to)], 700);
         await s.hold(400);
       };
-      await place('Stalactite', [0.3, 0.93], [0.3, 0.6], true);
+      await place('Stalactite', [0, 0.83], [0, 0.5], true);
       await place('Stalagmite', [-0.45, 0.01], [-0.45, 0.34]);
       await s.key('Escape', 200);
       await s.move(at([0.75, 0.5]), 400); // out of the way, so the stalagmite shows
@@ -320,6 +361,7 @@ export default [
     layout: { panels: ['profile'] },
     async setup(s) {
       const p = (fx, fy) => s.at('profile', fx, fy);
+      await profileTab(s);
       await s.click('Sections'); // the sketches beside stations would crowd the close-up
       // a wavy wall in the open space above the passage: many fit points, so a lower Curve detail visibly smooths it
       await pickTool(s, 'Draw Wall', 'Linework');
@@ -327,6 +369,13 @@ export default [
       for (let i = 0; i <= 24; i++) wave.push(await p(0.25 + i * 0.0125, 0.25 + 0.035 * Math.sin(i * 0.9)));
       await s.drag(wave, 1500);
       await s.key('Escape');
+      // the wave is the cave's first edit: saving it puts the cave on the shelf, and the "kept only in this browser"
+      // banner then appears over the workspace and pushes the Profile down, so the click on the wave would miss it
+      await notNowBanner(s);
+      // the grip menu opens when the pointer rests on a grip (lib/grip-menu.svelte.ts). A person's quick press never
+      // waits that long, but frames are taken slower than real time, so here it opened on every grip and covered the
+      // line. The clip is about dragging and adding points, so the menu is kept out of it.
+      await s.eval("document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '.grip-menu { display: none !important; }' })) && true");
     },
     async steps(s) {
       const p = (fx, fy) => s.at('profile', fx, fy);
@@ -337,6 +386,7 @@ export default [
       await s.click(await p(0.25, 0.25), { hold: 700 });
       // drag one of them
       let h = await handles();
+      if (!h.length) throw new Error('the click selected no line: is something pushing the Profile about?');
       const k = Math.floor(h.length / 2);
       await s.drag([h[k], [h[k][0], h[k][1] - 22]], 900);
       await s.hold(500);
@@ -415,6 +465,7 @@ export default [
   },
   {
     id: 'bring-cave-in',
+    skip: 'left out of the Handbook for now (Nathan, 2026-12-23): to be redone once the feature is in use and the steps show where people get confused',
     page: 'bring-cave-in',
     title: "Bringing a phone's own Pitfall Cave into yours: what comes in, tie A1 and A2, rename the other names with a prefix, Bring in",
     size: [720, 450],
@@ -452,6 +503,7 @@ export default [
   // synthetic clip with depth at a station, exists in dev builds only, lib/clip-walls-dev.ts).
   {
     id: 'walls-from-clips',
+    skip: 'left out of the Handbook for now (Nathan, 2026-12-23): a hard idea to show; to be redone when the feature is more fleshed out',
     page: 'walls-from-clips',
     title: 'Walls from clips at A4: right-click the clip\'s points, the guides in the Map, Profile and Cross Section, Make wall lines, Done',
     size: [720, 450],

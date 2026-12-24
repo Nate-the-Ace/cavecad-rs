@@ -9,7 +9,8 @@ import { isFillKind } from './fills.ts';
 import { isStampKind } from './symbols.ts';
 
 export type Pt = [number, number];
-export type EraseLine = { id: string; kind: string; points: Pt[]; widths?: number[] | null; closed?: boolean };
+/** A line the eraser or Trim sees; `locked` (its layer or trip is locked) is never cut, but still bounds a Trim. */
+export type EraseLine = { id: string; kind: string; points: Pt[]; widths?: number[] | null; closed?: boolean; locked?: boolean };
 export type EraseResult = {
   remove: string[];
   edits: { id: string; points: Pt[]; widths: number[] | null }[];
@@ -150,7 +151,7 @@ export function eraseLines(lines: EraseLine[], path: Pt[], radius: number): Eras
 
   for (const line of lines) {
     const pts = line.points;
-    if (pts.length === 0) continue;
+    if (pts.length === 0 || line.locked) continue; // a locked layer's line is never erased
 
     if (isFillKind(line.kind)) {
       if (fillHit(pts, path, radius)) out.remove.push(line.id);

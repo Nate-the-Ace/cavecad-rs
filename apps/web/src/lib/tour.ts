@@ -8,7 +8,7 @@
 export type Place = 'below' | 'above' | 'side' | 'inside' | 'center' | 'corner' | 'shelf';
 
 /** Things the tour does to the app so a step's target is on screen (when going back, or if the person wandered off). */
-export type SetupName = 'openShelf' | 'drawTab' | 'homeTab' | 'openLinework' | 'endCommand' | 'clearSelection' | 'showNotebook' | 'showScans';
+export type SetupName = 'openShelf' | 'drawTab' | 'homeTab' | 'openLinework' | 'endCommand' | 'clearSelection' | 'showMap' | 'showNotebook' | 'showScans' | 'showProfile';
 
 /** Conditions that end a step by themselves, watched while it shows. */
 /** 'mapStroke' = a drag on the Map that changes the drawing (the Wall tool); 'symbolDragged' = the same, at least 24 px long (place and scale a symbol). Both put the tool down on release. */
@@ -46,6 +46,11 @@ export interface TourStep {
   /** Shown to invited members only. */
   member?: boolean;
   setup?: SetupName;
+  /** The step is about the Map: fit the Map to the cave when the step shows. */
+  fit?: boolean;
+  /** The step is about drawing on the Map: glide the Map (in the Top view) in to a stretch of passage when the step shows
+   *  (the same stretch every time, so a later step brings back the view a person panned away from). */
+  zoom?: 'drawing';
   /** Left out when this holds: 'wallVisible' = the Linework tools are already out on a wide ribbon; 'noSelection' = nothing is selected, so there is no Selection tab to point at. */
   skipWhen?: 'wallVisible' | 'noSelection';
 }
@@ -92,44 +97,44 @@ export const STEPS: TourStep[] = [
   },
   // ---- around the screen ----
   {
-    id: 'welcome', title: 'Welcome to Pitfall Cave', target: 'panel:Map', next: true, place: 'center',
-    text: 'A real sample cave, 71 stations. This is the Map: the cave seen from above. In a few clicks you will see where surveying and drawing happen.',
+    id: 'welcome', fit: true, title: 'Welcome to Pitfall Cave', target: 'panel:Map', next: true, place: 'center', setup: 'showMap', also: 'tab-panel-map',
+    text: 'A real sample cave, 71 stations. This is the Map: the cave seen from above. Its settings are in the Map tab on the ribbon; each panel has its own, shown while you work in that panel. In a few clicks you will see where surveying and drawing happen.',
   },
   {
-    id: 'notebook', title: 'Survey shots live in the Notebook', target: 'panel:Notebook', next: true, place: 'above',
+    id: 'notebook', title: 'Survey shots live in the Notebook', target: 'panel:Notebook', next: true, place: 'above', setup: 'showNotebook',
     text: 'Each shot is a measured line: from station, to station, distance, compass, tilt. Type a new one at the bottom and a new leg appears on the Map.',
   },
   // ---- scans ----
   {
-    id: 'scans-button', title: 'Your scanned pages', target: 'notebook-scans', click: true, hint: 'Click Scans', place: 'above', setup: 'showNotebook',
-    text: 'Field-book pages and sketches from the cave go in the Scans panel, next to the notes they belong to. Open it.',
+    id: 'scans-button', title: 'Your scanned pages', target: 'notebook-scans', click: true, hint: 'Click Scans', place: 'below', setup: 'showNotebook',
+    text: 'Field-book pages and sketches from the cave go in the Scans panel, next to the notes they belong to. Open it from the Notebook\'s tab on the ribbon.',
   },
   {
-    id: 'scans-add', title: 'Add scans', target: 'scans-add', next: true, pulse: true, place: 'below', setup: 'showScans',
+    id: 'scans-add', title: 'Add scans', target: 'scans-add', next: true, place: 'below', setup: 'showScans',
     text: {
       free: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave in this browser and go inside its file when you save it. Once a page is matched to stations, it goes with the trips that surveyed them.',
       member: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave on the CaveCAD server, so your other devices and anyone you share the cave with see them too. Once a page is matched to stations, it goes with the trips that surveyed them.',
     },
   },
   {
-    id: 'scans-align', title: 'Put the page on the Map', target: 'scans-align', next: true, pulse: true, place: 'below', setup: 'showScans',
+    id: 'scans-align', title: 'Put the page on the Map', target: 'scans-align', next: true, place: 'below', setup: 'showScans',
     text: 'Align under map matches spots on the page to stations. Click a station mark on the scan, then click the same station on the Map (or choose it from the list). Two matches place the page under the Map, and the page now goes with the trips of the stations you matched (Pitfall Cave has no scans, so this button wakes up once you add one); with three or more you can choose how it fits: Rigid, Stretch or Rubber sheet. Click Done (or press Esc) when it lines up, and trace over it with the Draw tools.',
   },
   // ---- drawing ----
   {
-    id: 'drawtab', title: 'Now, drawing', target: 'tab-Draw', click: true, hint: 'Click Draw', place: 'below',
+    id: 'drawtab', fit: true, title: 'Now, drawing', target: 'tab-Draw', click: true, hint: 'Click Draw', place: 'below',
     text: 'Survey lines are the skeleton. Walls and features are drawn on top. Open the Draw tab.',
   },
   {
-    id: 'linework', title: 'Open the Linework tools', target: 'group-Linework', click: true, hint: 'Click Linework', place: 'side', setup: 'drawTab', skipWhen: 'wallVisible',
+    id: 'linework', fit: true, title: 'Open the Linework tools', target: 'group-Linework', click: true, hint: 'Click Linework', place: 'side', setup: 'drawTab', skipWhen: 'wallVisible',
     text: 'Walls, ledges, pits and more are grouped here.',
   },
   {
-    id: 'wall', title: 'Pick Wall', target: 'tool-Wall', click: true, hint: 'Click Wall', place: 'side', setup: 'openLinework',
+    id: 'wall', fit: true, title: 'Pick Wall', target: 'tool-Wall', click: true, hint: 'Click Wall', place: 'side', setup: 'openLinework',
     text: 'Wall draws the edge of the passage.',
   },
   {
-    id: 'draw', title: 'Draw along the passage', target: 'panel:Map', completeWhen: 'mapStroke', next: true, escAdvances: true, hint: 'Press, drag along the passage, let go', place: 'corner',
+    id: 'draw', zoom: 'drawing', title: 'Draw along the passage', target: 'panel:Map', completeWhen: 'mapStroke', next: true, escAdvances: true, hint: 'Press, drag along the passage, let go', place: 'corner',
     text: 'Press on the Map at the edge of the passage, drag along it and let go. The Wall tool puts itself down when you let go. Your first change makes your own copy of this sample.',
   },
   // ---- symbols ----
@@ -142,17 +147,17 @@ export const STEPS: TourStep[] = [
     text: 'Type a name in Search symbols, or choose US (NSS) or International (UIS) with the two buttons under it and scroll the groups. Click a symbol: it stays highlighted while it is armed.',
   },
   {
-    id: 'symbols-place', title: 'Place and scale it', target: 'panel:Map', completeWhen: 'symbolDragged', next: true, escAdvances: true, hint: 'Press, drag, then let go on the Map', place: 'corner',
+    id: 'symbols-place', zoom: 'drawing', title: 'Place and scale it', target: 'panel:Map', completeWhen: 'symbolDragged', next: true, escAdvances: true, hint: 'Press, drag, then let go on the Map', place: 'corner',
     text: 'Press on the Map where the symbol goes, drag away from that point and let go. The distance you drag sets its size and the direction sets which way is up. (A plain click places it at the default size, pointing north.) Press Esc when you are done placing symbols.',
   },
   // ---- another view ----
   {
-    id: 'profile', title: 'The same cave, from the side', target: 'panel:Profile', next: true, place: 'inside',
+    id: 'profile', title: 'The same cave, from the side', target: 'panel:Profile', next: true, place: 'inside', setup: 'showProfile',
     text: 'The Profile shows depth along the passage. Anything you draw lives in the view you drew it in.',
   },
   // ---- multi-select ----
   {
-    id: 'select', title: 'Select several things', target: 'panel:Map', completeWhen: 'multiSelected', next: true, hint: 'Click two or more stations on the Map', place: 'corner', setup: 'clearSelection', also: 'tab-context',
+    id: 'select', zoom: 'drawing', title: 'Select several things', target: 'panel:Map', completeWhen: 'multiSelected', next: true, hint: 'Click two or more stations on the Map', place: 'corner', setup: 'clearSelection', also: 'tab-context',
     text: 'Click a survey station on the Map to select it, then click more to add them to the selection. Shift-click a selected one to take it out. Esc clears the selection. Ctrl/Cmd+A selects everything in the view you used last.',
   },
   {

@@ -35,8 +35,9 @@
   import { syncFromFile, syncToFile } from '../lib/handoff-flow';
   import { folder } from '../lib/cavefolder.svelte';
   import ProjectFiles from './ProjectFiles.svelte';
+  import LayersTab from './tabs/LayersTab.svelte';
   import { shelf } from '../lib/shelf.svelte';
-  import { cave, changed, clearPick, haloOn, selectedIds, selectIds, setPick, setUnits, option, setOption, setTool } from '../lib/cave.svelte';
+  import { cave, clearPick, selectedIds, selectIds, setUnits, option, setOption, setTool } from '../lib/cave.svelte';
   import DrawTools from './DrawTools.svelte';
   import ContextOptions from './ContextOptions.svelte';
   import CopyIcon from './CopyIcon.svelte';
@@ -47,7 +48,6 @@
   import { showInstruments } from '../lib/features';
   import FillTools from './FillTools.svelte';
   import EraseTools from './EraseTools.svelte';
-  import SheetGroup from './SheetGroup.svelte';
   import { inspectorFor } from '../lib/inspectors';
   import RegistryGroup from './RegistryGroup.svelte';
   import PickWhat from './PickWhat.svelte';
@@ -66,14 +66,15 @@
   import { symbolDef } from '../lib/symbols';
   import { fillLabel } from '../lib/fills';
   import { onMount, untrack } from 'svelte';
-  import { panelState, resetLayout, showPanel, surveyLayout, workLayout } from '../lib/workspace.svelte';
-  import { Check, Trash2, Library, FilePlus, FolderOpen, FolderTree, Save, Ruler, Footprints, Scissors, Map as MapIcon, LayoutDashboard, Activity, Shapes, ScanLine, ChevronDown, Mountain, SlidersHorizontal, Crosshair, Tent, Cloud, MessageSquare, PenTool, Brush, SprayCan, Layers, Keyboard, EyeOff, Eye, Send, FolderInput } from '@lucide/svelte';
+  import { PANELS, panelState, resetLayout, showPanel, surveyLayout, workLayout } from '../lib/workspace.svelte';
+  import { CONTEXT_ID, NO_CTX, PANEL_PREFIX, contextTabs, onActiveChange, onContextEnd, onContextStart, type Ctx } from '../lib/panel-tabs';
+  import { Check, Trash2, Library, FilePlus, FolderOpen, FolderTree, Save, Ruler, Footprints, Scissors, Map as MapIcon, LayoutDashboard, Activity, Shapes, ScanLine, ChevronDown, Mountain, Crosshair, Tent, Cloud, MessageSquare, Brush, SprayCan, Keyboard, EyeOff, Send, FolderInput } from '@lucide/svelte';
   import { entrancePick, surface } from '../lib/surface.svelte';
   import { aliases } from '../lib/aliases.svelte';
-  import { anyFrozen, applyFreeze, thawAll } from '../lib/freeze-apply';
+  import { applyFreeze } from '../lib/freeze-apply';
   import ClipWallsTab from './ClipWallsTab.svelte';
   import { clipWalls, closeClipWalls, makeWallLines } from '../lib/clip-walls.svelte';
-  import { BrickWall, Ellipsis, Magnet, Box, Cylinder, Route, ArrowDownWideNarrow } from '@lucide/svelte';
+  import { BrickWall, Ellipsis, Magnet } from '@lucide/svelte';
 
   /**
    * The app shows the ribbon as it is. A host that is only a part of the app (the survey harness) can give its own
@@ -97,6 +98,7 @@
     Home: [
       { name: 'File', items: [{ label: 'Caves', icon: Library, run: () => (shelf.open = true) }, { label: 'New', icon: FilePlus, run: () => (cave.newDialog = true) }, { label: 'Open', icon: FolderOpen, run: open }, { label: 'Save a copy', icon: Save, title: 'Your cave is kept as you work. This saves a copy of it as a CaveCAD file wherever you choose.', run: saveAs }, { label: 'Sync to phone…', icon: Send, title: 'The whole cave (its file, scans, photos, clips and voice notes) as one sync file, to open on a phone with Sync from another device', run: () => run(syncToFile()), disabled: () => !cave.hasCave }, { label: 'Sync from phone…', icon: FolderInput, title: 'A sync file made on a phone (Sync to another device): its changes and files go into the same cave here, or it is added as a new cave', run: () => run(syncFromFile()) }, { label: 'Folder', icon: FolderTree, title: "Give the cave a folder on this computer (or show the one it has)", run: () => run(caveFolder()), pressed: () => folder.label !== '' }] },
       { name: 'Import and export', items: [], custom: ProjectFiles },
+      { name: 'Layers', key: 'home:layers', items: [], custom: LayersTab, props: { part: 'home' } },
       {
         name: 'Surface',
         items: [
@@ -130,43 +132,10 @@
     ],
     // connecting an instrument is future work: its tab shows only where showInstruments says so
     ...(showInstruments ? { Survey: surveyGroups({ inCave: surveyLayout }) } : {}),
-    Sheets: [
-      { name: 'Paper and scale', items: [], custom: SheetGroup, props: { part: 'paper' } },
-      { name: 'Title block', items: [], custom: SheetGroup, props: { part: 'title' } },
-      { name: 'Show', items: [], custom: SheetGroup, props: { part: 'pieces' } },
-      { name: 'Section grid', items: [], custom: SheetGroup, props: { part: 'sections' } },
-      { name: 'Save', items: [], custom: SheetGroup, props: { part: 'save' } },
-    ],
     View: [
       { name: 'Units', items: [{ label: 'Metric', icon: Ruler, run: () => setUnits('metric'), pressed: () => cave.units === 'metric' }, { label: 'Imperial', icon: Footprints, run: () => setUnits('imperial'), pressed: () => cave.units === 'imperial' }] },
       { name: 'Panels', items: [], custom: PanelsGroup },
       { name: 'Drawing scale', items: [], custom: DrawingScale },
-      {
-        name: 'Map display',
-        items: [
-          { label: 'Ink style', icon: PenTool, title: 'Ink style: every line drawn as if inked by hand (wobble, thick and thin, tapered ends). Changes only the picture, on screen and on printed sheets', run: () => setOption('handInk', !option('handInk', false)), pressed: () => option('handInk', false) },
-          { label: 'Depth shading', icon: Layers, title: 'Depth shading: the passage floor is washed darker the deeper it lies, from the survey itself, with a key in the corner. Seen on the Map from the top', run: () => setOption('depthShade', !option('depthShade', false)), pressed: () => option('depthShade', false) },
-          { label: 'Rock halo', icon: Mountain, title: 'Rock halo: kept in the cave, so everyone sees the same (one undo step in Settings)', run: () => (engine.setHalo('show', haloOn() ? 0 : 1), changed()), pressed: () => haloOn() },
-          { label: 'Halo settings', icon: SlidersHorizontal, run: () => setPick('halo', 'halo'), pressed: () => cave.pick.kind === 'halo' },
-          { label: 'Thaw all', icon: Eye, title: 'Thaw all: show every type that Freeze (or the Map menu) has hidden', run: thawAll, disabled: () => !anyFrozen() },
-        ],
-      },
-      {
-        name: 'Passage',
-        items: [
-          { label: 'Void', icon: Box, title: 'The cave void: the survey passage joined with what clips measured', run: () => setOption('passage3d', 'void'), pressed: () => option<string>('passage3d', 'void') === 'void' },
-          { label: 'Survey tube', icon: Cylinder, title: 'The passage from the survey only', run: () => setOption('passage3d', 'tube'), pressed: () => option<string>('passage3d', 'void') === 'tube' },
-        ],
-      },
-      {
-        name: '3D colour',
-        items: [
-          { label: 'Surface', icon: Layers, title: 'Floor, wall and ceiling', run: () => setOption('color3d', 'surface'), pressed: () => option<string>('color3d', 'surface') === 'surface' },
-          { label: 'Source', icon: ScanLine, title: 'What shaped each part: clips, drawn sections, LRUD, filled in', run: () => setOption('color3d', 'source'), pressed: () => option<string>('color3d', 'surface') === 'source' },
-          { label: 'Trip', icon: Route, title: 'One colour per trip', run: () => setOption('color3d', 'trip'), pressed: () => option<string>('color3d', 'surface') === 'trip' },
-          { label: 'Depth', icon: ArrowDownWideNarrow, title: 'Shallow to deep', run: () => setOption('color3d', 'depth'), pressed: () => option<string>('color3d', 'surface') === 'depth' },
-        ],
-      },
       { name: 'Layout', items: [{ label: 'Reset', icon: LayoutDashboard, run: resetLayout }, ...(showInstruments ? [{ label: 'In-Cave Survey', icon: Tent, run: surveyLayout }] : []), { label: 'Scans', icon: ScanLine, run: workLayout }, { label: 'Aliases', icon: Keyboard, title: 'Aliases and shortcuts: give any function letters to type or keys to press', run: () => (aliases.open = true), pressed: () => aliases.open }] },
       { name: 'Saved layouts', items: [], custom: LayoutGroup },
     ],
@@ -177,7 +146,7 @@
   let active = $state(firstTab);
 
   // A running command gets its own tab, in front, with its settings and a way to finish it.
-  const CONTEXT = '\u0000command';
+  const CONTEXT = CONTEXT_ID;
   let toolLabels = $state<Record<string, string>>({});
   onMount(() => {
     loadEngine().then(() => (toolLabels = { ...Object.fromEntries(engine.drawTools().map((t) => [t.key, t.label])), eraser: 'Eraser', trim: 'Trim', 'brush-blocks': 'Boulder brush', 'brush-debris': 'Rubble brush' })); // the Eraser draws nothing, so the engine's list does not name it
@@ -207,14 +176,14 @@
   // trips, members, scan pages and placed scans come from the registry (spec 2026-12-14-trips-scans-registry).
   const lineIds = $derived(cave.selected && !cave.tool ? selectedIds() : []);
   const pickCount = $derived(cave.picks.length + lineIds.length);
-  const BY_REGISTRY = new Set(['station', 'leg', 'splay', 'photo', 'voice', 'trip', 'member', 'scanpage', 'scan', 'halo', 'viewframe', 'sectiongrid', 'sheet']);
+  const BY_REGISTRY = new Set(['station', 'leg', 'splay', 'photo', 'voice', 'trip', 'member', 'scanpage', 'scan', 'halo', 'viewframe', 'sectiongrid', 'sheet', 'layer']);
   const ownInspector = $derived(!lineIds.length && cave.picks.length === 1 && !BY_REGISTRY.has(cave.picks[0].kind));
   const bySubjects = $derived(!cave.tool && pickCount > 0 && !ownInspector);
   const pickSubjects = $derived.by(() => {
     void cave.version; // read again after a change
     if (!bySubjects) return [];
     const of = (...k: string[]) => cave.picks.filter((p) => k.includes(p.kind)).map((p) => p.id);
-    return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: lineIds, scans: of('scan'), photos: of('photo'), voiceNotes: of('voice'), measures: of('measure'), trips: of('trip'), members: of('member'), scanPages: of('scanpage'), frames: of('viewframe'), grids: of('sectiongrid'), sheets: of('sheet'), halo: cave.picks.some((p) => p.kind === 'halo') });
+    return loadSubjects({ stations: of('station'), shots: of('leg', 'splay'), drawn: lineIds, scans: of('scan'), photos: of('photo'), voiceNotes: of('voice'), measures: of('measure'), trips: of('trip'), members: of('member'), scanPages: of('scanpage'), frames: of('viewframe'), grids: of('sectiongrid'), sheets: of('sheet'), layers: of('layer'), halo: cave.picks.some((p) => p.kind === 'halo') });
   });
   const kindName = (k: string): string => toolLabels[k] ?? symbolDef(k)?.name ?? fillLabel(k) ?? k;
   const facts = $derived(factsOf(pickSubjects, kindName));
@@ -247,7 +216,7 @@
         },
       },
       { label: 'Copy', icon: CopyIcon, run: () => (copyOp.on ? endCopy() : startCopy()), pressed: () => copyOp.on },
-      { label: 'Freeze', icon: EyeOff, title: 'Freeze: hide everything of the selected type in every view (the same switch as its tick box in the Map menu). Thaw all, or the Map menu, brings it back', run: () => { endCopy(); applyFreeze(); } },
+      { label: 'Freeze', icon: EyeOff, title: 'Freeze: hide the layers of what is selected, in every view (one step in Layers). Thaw all, or the Layers panel, brings them back', run: () => { endCopy(); applyFreeze(); } },
       { label: 'Done', icon: Check, run: () => { endCopy(); cave.selected = ''; clearPick(); } },
     ],
   };
@@ -282,28 +251,74 @@
         })(),
   );
   let before = firstTab;
-  // Walls from clips' tab comes to the front when it opens (or comes back after a tool), but other tabs can be opened
-  // while it stays open: the Draw tab's Wall tool draws along its guides.
-  let wallsFront = false;
-  $effect(() => {
-    if (mode === 'walls') {
-      if (!wallsFront)
-        untrack(() => {
-          if (active !== CONTEXT) before = active;
-          active = CONTEXT;
-        });
-      wallsFront = true;
-      return;
-    }
-    wallsFront = false;
-    if (mode) {
-      if (active !== CONTEXT) before = active;
-      active = CONTEXT;
-    } else if (active === CONTEXT) {
-      active = before;
-    }
+  // The active panel's own tab (spec 2026-12-23-panel-tabs-design), listed after the command or pick tab.
+  const panelTab = $derived.by(() => {
+    const id = panelState.active;
+    const def = id ? PANELS[id] : undefined;
+    return def?.tab ? { id, title: def.title, groups: def.tab() } : null;
   });
-  const shownGroups = $derived(active === CONTEXT ? (mode === 'pick' ? pickGroups : mode === 'walls' ? wallsGroups : commandGroups) : (tabs[active] ?? []));
+  const commandOn = $derived(mode === 'command' || mode === 'walls');
+  const listed = $derived(contextTabs({ command: commandOn ? contextName : '', pick: mode === 'pick' ? contextName : '', panel: panelTab ? { id: panelTab.id, title: panelTab.title } : null }));
+  // Switching into a panel (or showPanel / Go to) brings its tab to the front; a layout loading, a panel closing or one
+  // opened from the View tab moves the front only when the panel that was active had its tab in front. While the command
+  // or pick tab is in front it stays; the panel switched into comes forward when that ends (`onContextEnd`).
+  let lastPanel = '';
+  let lastAsk = untrack(() => panelState.shown + panelState.switched);
+  let ctx: Ctx = NO_CTX;
+  $effect(() => {
+    const id = panelState.active;
+    const ask = panelState.shown + panelState.switched;
+    untrack(() => {
+      const real = ask !== lastAsk;
+      lastAsk = ask;
+      if (id === lastPanel && !real) return;
+      const [s, c] = onActiveChange({ active, before }, ctx, { from: lastPanel, to: id, real, busy: !!mode, hasTab: !!PANELS[id]?.tab });
+      lastPanel = id;
+      active = s.active;
+      before = s.before;
+      ctx = c;
+    });
+  });
+  // The command or pick tab (and Walls from clips') comes to the front only when the mode changes (one starting, or one
+  // giving way to another), so other tabs can be clicked while it is on: a picked viewframe's Sheet settings, the Draw
+  // tab's Wall tool along Walls from clips' guides. When it ends: back to the tab in front when it took over.
+  let lastMode = '';
+  $effect(() => {
+    const m = mode;
+    untrack(() => {
+      if (m === lastMode) return;
+      const was = lastMode;
+      lastMode = m;
+      if (m) {
+        const [s, c] = onContextStart({ active, before }, ctx, !!was);
+        active = s.active;
+        before = s.before;
+        ctx = c;
+      } else {
+        const s = onContextEnd({ active, before }, ctx, panelTab ? panelTab.id : '');
+        active = s.active;
+        before = s.before;
+        ctx = NO_CTX;
+      }
+    });
+  });
+  // a panel tab no longer listed (its panel left without the front moving): the fixed tab
+  $effect(() => {
+    if (active.startsWith(PANEL_PREFIX) && !listed.some((t) => t.id === active)) untrack(() => (active = before));
+  });
+  const shownGroups = $derived(
+    active === CONTEXT
+      ? mode === 'pick'
+        ? pickGroups
+        : mode === 'walls'
+          ? wallsGroups
+          : commandGroups
+      : active.startsWith(PANEL_PREFIX)
+        ? panelTab && active === PANEL_PREFIX + panelTab.id
+          ? panelTab.groups
+          : (tabs[before] ?? [])
+        : (tabs[active] ?? []),
+  );
 
   // Groups that do not fit the width fold into one button each (the rightmost first); the button opens
   // a popup under it with the group's buttons, two to a row.
@@ -455,11 +470,11 @@
 <header>
   <nav class="tabs">
     {#each Object.keys(tabs) as t}
-      <button class:on={t === active} data-tour={`tab-${t}`} onclick={() => (active = t)}>{t}</button>
+      <button class:on={t === active} data-tour={`tab-${t}`} onclick={() => (active = before = t)}>{t}</button>
     {/each}
-    {#if mode}
-      <button class="ctx" data-tour="tab-context" class:on={active === CONTEXT} onclick={() => (active = CONTEXT)}>{contextName}</button>
-    {/if}
+    {#each listed as t, i (t.id)}
+      <button class="ctx" class:first={i === 0} data-tour={t.id === CONTEXT ? 'tab-context' : `tab-panel-${t.id.slice(PANEL_PREFIX.length)}`} class:on={active === t.id} onclick={() => (active = t.id)}>{t.label}</button>
+    {/each}
     <div class="account">
       {#if can('server')}<PresenceBar /><RoomStatus />{/if}
       <UserMenu />
@@ -532,7 +547,8 @@
   .tabs { display: flex; gap: 2px; padding: 6px 10px 0; align-items: flex-end; }
   .account { margin-left: auto; align-self: center; display: flex; align-items: center; min-width: 0; }
   .tabs button { background: none; border: 0; padding: 6px 14px; color: var(--muted); border-radius: var(--radius) var(--radius) 0 0; cursor: pointer; }
-  .tabs button.ctx { color: var(--accent); margin-left: 10px; box-shadow: inset 0 2px 0 var(--accent); }
+  .tabs button.ctx { color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); }
+  .tabs button.ctx.first { margin-left: 10px; }
   .tabs button.on { color: var(--text); background: var(--accent-bg); font-weight: 500; }
   .bar { position: relative; display: flex; box-sizing: border-box; height: var(--ribbon-h); overflow: hidden; padding: 6px 10px; border-top: 1px solid var(--line); }
   section { display: flex; flex-direction: column; align-items: center; height: 100%; padding: 0 12px; border-right: 1px solid var(--line); }

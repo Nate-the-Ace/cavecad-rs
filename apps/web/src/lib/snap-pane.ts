@@ -22,7 +22,6 @@ export interface PaneSnapHooks {
   /** True for a kind whose first point is an insertion point. */
   stamp: (kind: string) => boolean;
   /** True for a kind switched off in the Show menu. */
-  hidden?: (kind: string) => boolean;
   /** Opens the one-pick menu at a client position. */
   openMenu: (x: number, y: number) => void;
 }
@@ -40,7 +39,7 @@ export class PaneSnap {
   /** What the engine is told about this pane. */
   scene(exclude: string): SnapScene {
     const { w, h } = this.h.size();
-    const lines = this.h.lines().filter((l) => l.id !== exclude && !this.h.hidden?.(l.kind));
+    const lines = this.h.lines().filter((l) => l.id !== exclude);
     return {
       camera: flatCamera(this.h.tf(), w, h),
       things: [...sceneThings(lines, [], { stamp: this.h.stamp, frameOf: () => planFrame(0) }), ...(this.h.extra?.() ?? [])],

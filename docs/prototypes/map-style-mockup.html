@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en" data-theme="dark" style="--bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --text-strong: #ffffff; --muted: #a9b8c6; --dim: #788ca1; --accent: #188cff; --accent-bg: #2e455c; --hover: #2e455c; --field: #121a21; --danger: #ff7b6b; --warn: #f0b24a; color-scheme: dark;">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map Style in Sheets</title>
+<!-- Map Style lives in the Sheets tab and the Sheet panel only (Nathan, 2026-12-23): two ribbon groups on the Sheets tab,
+     the sheet itself is the preview, and one line or symbol is set apart by picking it on the sheet. The Map, Profile,
+     Cross Section and sketchpad are untouched. Everything below is live. -->
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  .page { padding: 0 24px 80px; max-width: 1480px; }
+  h1 { font-size: 21px; margin: 26px 0 4px; color: var(--text-strong); }
+  .sub { color: var(--muted); max-width: 1000px; margin: 0 0 14px; }
+  .sub b, .lead b, li b { color: var(--text); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 40px 0 6px; border-top: 1px solid var(--line); padding-top: 20px; }
+  h2 b { color: var(--text-strong); letter-spacing: 0; text-transform: none; font-size: 17px; margin-left: 6px; }
+  .lead { color: var(--muted); max-width: 1000px; margin: 0 0 12px; }
+  svg.i { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  .app { border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--bg); max-width: 1440px; }
+  .tabs { display: flex; gap: 2px; padding: 4px 8px 0; border-bottom: 1px solid var(--line); }
+  .tabs span { padding: 5px 12px; color: var(--muted); border-radius: 6px 6px 0 0; font-size: 12px; }
+  .tabs span.on { background: var(--panel); color: var(--text-strong); border: 1px solid var(--line); border-bottom-color: var(--panel); margin-bottom: -1px; }
+  .tabs span.ctx { color: var(--accent); }
+  .tabs span.ctx.on { color: var(--text-strong); }
+  .ribbon { height: 80px; display: flex; background: var(--panel); border-bottom: 1px solid var(--line); overflow: hidden; }
+  .grp { display: flex; flex-direction: column; padding: 4px 9px 0; border-right: 1px solid var(--line); flex: none; }
+  .grp .body { height: 58px; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+  .grp .row { display: flex; gap: 5px; align-items: center; height: 26px; }
+  .grp .name { font-size: 10px; color: var(--dim); text-align: center; height: 16px; line-height: 16px; }
+  .grp.new { background: linear-gradient(var(--panel), #1f2f40); }
+  .grp.new .name::after { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--warn); margin-left: 5px; vertical-align: middle; }
+  .grp.ghost .body { color: var(--dim); font-size: 11px; justify-content: center; align-items: center; min-width: 90px; }
+  .lbl { color: var(--muted); font-size: 11px; }
+  select, input[type=number] { background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; font: inherit; font-size: 12px; height: 24px; }
+  input[type=number] { width: 58px; }
+  input[type=range] { accent-color: var(--accent); width: 84px; }
+  .sw { width: 24px; height: 24px; border-radius: 4px; border: 1px solid var(--line); padding: 0; cursor: pointer; background: none; }
+  input[type=color].sw { -webkit-appearance: none; appearance: none; }
+  input[type=color].sw::-webkit-color-swatch-wrapper { padding: 0; }
+  input[type=color].sw::-webkit-color-swatch { border: none; border-radius: 3px; }
+  .ib { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel-2); color: var(--text); cursor: pointer; padding: 0; font-size: 11px; }
+  .ib:hover { background: var(--hover); }
+  .ib.on { background: var(--accent-bg); border-color: var(--accent); }
+  .ib[hidden] { display: none; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; height: 24px; }
+  .seg button { background: none; color: var(--muted); border: 0; padding: 0 8px; font: inherit; font-size: 12px; cursor: pointer; }
+  .seg button.on { background: var(--accent-bg); color: var(--text-strong); }
+
+  .panel { display: flex; flex-direction: column; height: 560px; }
+  .ptab { height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 12px; color: var(--text-strong); background: var(--panel); border-bottom: 1px solid var(--line); }
+  .ptab .sp { flex: 1; }
+  .desk { flex: 1; background: var(--panel-2); display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; }
+  .sheet { width: 620px; height: 470px; box-shadow: 0 2px 14px rgba(0,0,0,.45); position: relative; }
+  .sheet svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+  .note { color: var(--muted); max-width: 1000px; padding-left: 18px; }
+  .qs { max-width: 1000px; }
+  .qs li { margin: 0 0 12px; }
+</style>
+</head>
+<body>
+<div class="page">
+<h1>Map Style in the Sheets tab</h1>
+<p class="sub">Map Style changes only <b>sheets</b>: the Sheet panel, printing and PDF. The Map, Profile, Cross Section and sketchpad draw as they always have. The Sheets tab gets two groups (the dot marks what is new); the sheet in the Sheet panel is the preview and changes as you go. Everything here is live: try a preset, a kind's colour, or click a line on the sheet.</p>
+
+<h2>1 <b>Sheets tab: Style and Kind groups</b></h2>
+<p class="lead"><b>Style</b>: the preset (with "(changed)" once you edit it), Save as preset, the paper colour, and Colour or B&amp;W printing. <b>Kind</b>: pick a kind (grouped like the Draw tab, then Survey, Symbols by family, Words; a dot marks kinds you changed), then its colour, thickness in mm, transparency, pattern, and for symbols and words the mask (M) and mask size. The reset button appears when that kind differs from the preset. Alt-click a line on the sheet to pick its kind here.</p>
+
+<div class="app">
+  <div class="tabs"><span>Home</span><span>Draw</span><span>Survey</span><span class="on" id="tabSheets">Sheets</span><span>View</span><span class="ctx" id="tabPicked" hidden></span></div>
+  <div class="ribbon" id="ribbon"></div>
+  <div class="panel">
+    <div class="ptab">Sheet <span class="sp"></span></div>
+    <div class="desk"><div class="sheet" id="sheet"><svg id="sheetSvg" viewBox="0 0 620 470"></svg></div></div>
+  </div>
+</div>
+<ul class="note">
+  <li>The two new groups are about 520 px wide together; the existing groups (Paper and scale, Title block, Show, Section grid, Save) stay as they are.</li>
+  <li>Every change is one undo step in Settings; picking a preset replaces the whole style as one step.</li>
+  <li>B&amp;W printing ignores colours (black ink on white) but keeps thickness, transparency, patterns and masks.</li>
+</ul>
+
+<h2>2 <b>One line set apart: pick it on the sheet</b></h2>
+<p class="lead">Click a line, symbol or word on the sheet to pick it (Shift-click adds more). A contextual tab opens with a <b>Look</b> group: Colour, Thickness, Transparency, and for symbols and words Mask and Mask size, each <b>By Kind</b> until set; several picked with different values read VARIOUS. Escape, Done or a click on empty paper puts it down. The same properties show on the phone's settings sheet. Try it above: click the right-hand wall or the "The Long Crawl" label.</p>
+
+<h2>3 <b>Phone</b></h2>
+<p class="lead">The Sheets screen gets a Style button opening a sheet with the same two groups stacked (Style, then Kind); tapping a line on the sheet opens its settings with the Look properties. It follows the existing phone sheet layout.</p>
+
+<h2>Open questions</h2>
+<ol class="qs">
+  <li><b>Picking on the sheet:</b> plain click picks a line, symbol or word; Shift-click adds. Frames are Shift-clicked in the Sheet panel today. Should picking lines use plain click (and frames keep Shift-click), or another gesture so the two never clash?</li>
+  <li><b>Alt-click to pick a kind</b> into the Kind group: useful, or leave the Kind group to its dropdown?</li>
+  <li><b>Colour / B&amp;W</b> switch: move it into the Style group as shown, or leave it in Paper and scale where it is today?</li>
+  <li><b>Kind list order:</b> Draw-tab groups first (Linework, Annotation, Passage lines, Geology), then Survey, Symbols by family, Words. Right order?</li>
+  <li><b>Presets:</b> Classic ink, Field sketch, Blueprint, Print B&amp;W, then your own. Still right now that it is sheets only?</li>
+</ol>
+</div>
+
+<script>
+const KINDS = [
+  ['Linework', [['wall', 'Wall'], ['ledge', 'Ledge'], ['pit', 'Pit']]],
+  ['Passage lines', [['dripline', 'Dripline']]],
+  ['Survey', [['centerline', 'Survey leg'], ['station', 'Station'], ['splay', 'Splay']]],
+  ['Symbols', [['symfam-formations', 'Formations'], ['symfam-water', 'Water']]],
+  ['Words', [['label', 'Label'], ['text', 'Text']]],
+];
+const WORDY = (k) => k.startsWith('symfam-') || k === 'label' || k === 'text';
+const PATTERNS = { solid: [], dashed: [2, 1.2], sparse: [1.2, 3.4], dashdot: [2.8, 1.2, 0.2, 1.2] };
+const base = {
+  paper: '#ffffff',
+  wall: { c: '#111111', w: 0.4, a: 1, p: 'solid' }, ledge: { c: '#8a5a2b', w: 0.27, a: 1, p: 'dashed' },
+  pit: { c: '#8a5a2b', w: 0.33, a: 1, p: 'solid' }, dripline: { c: '#1f6fd1', w: 0.2, a: 1, p: 'sparse' },
+  centerline: { c: '#d1352b', w: 0.2, a: 0.9, p: 'solid' }, station: { c: '#111111', w: 0.25, a: 1, p: 'solid' },
+  splay: { c: '#e08a2e', w: 0.12, a: 0.6, p: 'solid' },
+  'symfam-formations': { c: '#b08a00', w: 0.23, a: 1, p: 'solid', m: false, s: 1.1 },
+  'symfam-water': { c: '#1f6fd1', w: 0.23, a: 1, p: 'solid', m: false, s: 1.1 },
+  label: { c: '#111111', w: 0.25, a: 1, p: 'solid', m: false, s: 1.1 }, text: { c: '#111111', w: 0.3, a: 1, p: 'solid', m: true, s: 1.1 },
+};
+const clone = (o) => JSON.parse(JSON.stringify(o));
+const remap = (paper, map, others, k = 1) => { const s = clone(base); s.paper = paper; for (const key in s) if (key !== 'paper') { const c = map[key] ?? others; if (c) s[key].c = c; s[key].w = +(s[key].w * k).toFixed(3); } return s; };
+const PRESETS = {
+  'Classic ink': clone(base),
+  'Field sketch': remap('#f3ecd9', { wall: '#3b2f22', station: '#3b2f22', label: '#3b2f22', text: '#3b2f22', centerline: '#b3261e' }, null, 1.15),
+  'Blueprint': remap('#123a63', { wall: '#e8f1ff', station: '#e8f1ff', label: '#e8f1ff', text: '#e8f1ff', centerline: '#ffd166', splay: '#8fb3e0' }, '#bcd4f5'),
+  'Print B&W': remap('#ffffff', { splay: '#555555' }, '#111111'),
+};
+let presetName = 'Classic ink';
+let style = clone(PRESETS[presetName]);
+let kind = 'wall';
+let colour = true;
+let picked = [];
+let pickedKind = 'wall';
+const own = {};
+const changed = () => JSON.stringify(style) !== JSON.stringify(PRESETS[presetName]);
+const kindChanged = (k) => JSON.stringify(style[k]) !== JSON.stringify(PRESETS[presetName][k]);
+
+const I = {
+  save: '<svg class="i" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7"/></svg>',
+  reset: '<svg class="i" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>',
+  check: '<svg class="i" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></svg>',
+};
+
+const MM = 1.6;
+const centre = [[90, 300], [180, 255], [270, 272], [360, 214], [450, 232], [540, 186]];
+const L = [[82, 262], [165, 220], [262, 234], [352, 176], [450, 192], [548, 150]];
+const R = [[100, 338], [196, 292], [280, 312], [372, 254], [458, 274], [536, 224]];
+const side = [[270, 312], [288, 380], [262, 430]];
+const sideL = [[252, 320], [256, 382], [236, 432]];
+const sideR = [[298, 306], [318, 384], [292, 434]];
+const ledge = [[336, 198], [376, 232], [424, 214]];
+const drip = [[74, 278], [96, 300], [84, 326]];
+const curve = (pts) => { let d = 'M' + pts[0]; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i]; d += ` Q${a} ${(a[0] + b[0]) / 2},${(a[1] + b[1]) / 2}`; } return d + ` L${pts[pts.length - 1]}`; };
+const line = (pts) => 'M' + pts.map((p) => p.join(',')).join(' L');
+
+function lookOf(k, id) {
+  const s = style[k]; const o = (id && own[id]) || {};
+  const c = colour ? (o.c ?? s.c) : '#111111';
+  return { c, w: Math.max(0.4, (o.w ?? s.w) * MM), a: o.a ?? s.a, p: s.p, m: o.m ?? s.m, s: o.s ?? s.s };
+}
+function stroke(id, k, d) {
+  const l = lookOf(k, id); const dash = PATTERNS[l.p].map((x) => x * MM).join(' ');
+  const sel = picked.includes(id) ? `<path d="${d}" fill="none" stroke="#188cff" stroke-width="${l.w + 7}" stroke-opacity=".28" stroke-linecap="round"/>` : '';
+  return `${sel}<path d="${d}" fill="none" stroke="${l.c}" stroke-width="${l.w}" stroke-opacity="${l.a}" stroke-dasharray="${dash}" stroke-linecap="round" stroke-linejoin="round"/><path class="hit" data-id="${id}" data-kind="${k}" d="${d}" fill="none" stroke="transparent" stroke-width="12"/>`;
+}
+function word(id, k, x, y, text, size, italic) {
+  const l = lookOf(k, id); const paper = colour ? style.paper : '#ffffff';
+  const w = text.length * size * 0.52, h = size * 1.1;
+  const sx = w * (l.s - 1) / 2, sy = h * (l.s - 1) / 2;
+  const mask = l.m ? `<rect x="${x - sx}" y="${y - h * 0.85 - sy}" width="${w + 2 * sx}" height="${h + 2 * sy}" fill="${paper}"/>` : '';
+  const sel = picked.includes(id) ? `<rect x="${x - 3}" y="${y - h}" width="${w + 6}" height="${h + 4}" fill="none" stroke="#188cff" stroke-width="1.5" rx="2"/>` : '';
+  return `${mask}<text x="${x}" y="${y}" font-size="${size}" fill="${l.c}" fill-opacity="${l.a}" font-family="${italic ? 'Georgia, serif' : 'system-ui'}" ${italic ? 'font-style="italic"' : ''}>${text}</text>${sel}<rect class="hit" data-id="${id}" data-kind="${k}" x="${x}" y="${y - h}" width="${w}" height="${h}" fill="transparent"/>`;
+}
+function symbol(id, k, x, y) {
+  const l = lookOf(k, id); const paper = colour ? style.paper : '#ffffff';
+  const r = 6, b = r * l.s;
+  const mask = l.m ? `<rect x="${x - b}" y="${y - b}" width="${2 * b}" height="${2 * b}" fill="${paper}"/>` : '';
+  const sel = picked.includes(id) ? `<circle cx="${x}" cy="${y}" r="${r + 5}" fill="none" stroke="#188cff" stroke-width="1.5"/>` : '';
+  return `${mask}<path d="M${x - r},${y + r * 0.8} L${x},${y - r} L${x + r},${y + r * 0.8} Z" fill="none" stroke="${l.c}" stroke-opacity="${l.a}" stroke-width="${l.w}" stroke-linejoin="round"/>${sel}<rect class="hit" data-id="${id}" data-kind="${k}" x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" fill="transparent"/>`;
+}
+function drawSheet() {
+  const paper = colour ? style.paper : '#ffffff';
+  const n = parseInt(paper.slice(1), 16); const lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  const ink = lum > 0.5 ? '#111111' : '#f0f0f0';
+  let g = `<rect width="620" height="470" fill="${paper}"/>`;
+  g += `<rect x="16" y="16" width="588" height="438" fill="none" stroke="${ink}" stroke-width="1"/>`;
+  centre.forEach((p, i) => { [L[i], R[i]].forEach((q, j) => { g += stroke(`sp${i}${j}`, 'splay', line([p, q])); }); });
+  g += stroke('wallL', 'wall', curve(L)) + stroke('wallR', 'wall', curve(R));
+  g += stroke('sideL', 'wall', curve(sideL)) + stroke('sideR', 'wall', curve(sideR));
+  g += stroke('ledge1', 'ledge', curve(ledge)) + stroke('drip1', 'dripline', curve(drip));
+  const pc = [470, 216];
+  let pit = `M${pc[0] + 13},${pc[1]} A13,13 0 1 0 ${pc[0] - 13},${pc[1]} A13,13 0 1 0 ${pc[0] + 13},${pc[1]}`;
+  for (let t = 0; t < 10; t++) { const a = (t / 10) * Math.PI * 2; pit += ` M${pc[0] + 13 * Math.cos(a)},${pc[1] + 13 * Math.sin(a)} L${pc[0] + 8 * Math.cos(a)},${pc[1] + 8 * Math.sin(a)}`; }
+  g += stroke('pit1', 'pit', pit);
+  g += stroke('leg1', 'centerline', line(centre)) + stroke('leg2', 'centerline', line(side));
+  const st = lookOf('station');
+  [...centre, ...side.slice(1)].forEach((p, i) => {
+    g += `<circle cx="${p[0]}" cy="${p[1]}" r="2.6" fill="${paper}" stroke="${st.c}" stroke-width="${st.w}" stroke-opacity="${st.a}"/>`;
+    g += word(`lab${i}`, 'label', p[0] + 6, p[1] - 6, `A${i + 1}`, 9, false);
+  });
+  g += symbol('sym1', 'symfam-formations', 214, 262) + symbol('sym2', 'symfam-formations', 400, 222) + symbol('sym3', 'symfam-water', 276, 404);
+  g += word('txt1', 'text', 300, 250, 'The Long Crawl', 15, true);
+  g += `<rect x="16" y="414" width="190" height="40" fill="none" stroke="${ink}"/><text x="24" y="440" font-size="15" fill="${ink}" font-family="system-ui">PITFALL CAVE</text>`;
+  g += `<rect x="420" y="430" width="100" height="5" fill="none" stroke="${ink}"/><rect x="420" y="430" width="25" height="5" fill="${ink}"/><rect x="470" y="430" width="25" height="5" fill="${ink}"/><text x="420" y="425" font-size="8" fill="${ink}" font-family="system-ui">SCALE 1:500</text>`;
+  g += `<path d="M574 440 L574 400 M568 410 L574 398 L580 410" stroke="${ink}" fill="none"/><text x="570" y="396" font-size="9" fill="${ink}" font-family="system-ui">N</text>`;
+  const svg = document.getElementById('sheetSvg'); svg.innerHTML = g;
+  svg.querySelectorAll('.hit').forEach((el) => {
+    el.style.cursor = 'pointer';
+    el.onclick = (e) => {
+      e.stopPropagation();
+      const id = el.dataset.id, k = el.dataset.kind;
+      if (e.altKey) { kind = k; picked = []; renderAll(); return; }
+      if (e.shiftKey) picked = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id];
+      else picked = [id];
+      pickedKind = k; renderAll();
+    };
+  });
+}
+document.getElementById('sheet').addEventListener('click', () => { if (picked.length) { picked = []; renderAll(); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picked.length) { picked = []; renderAll(); } });
+
+const kindName = (k) => KINDS.flatMap((g) => g[1]).find((x) => x[0] === k)?.[1] ?? k;
+function kindOptions() { return KINDS.map(([g, ks]) => `<optgroup label="${g}">${ks.map(([k, n]) => `<option value="${k}" ${k === kind ? 'selected' : ''}>${n}${kindChanged(k) ? ' •' : ''}</option>`).join('')}</optgroup>`).join(''); }
+function ribbonSheets() {
+  const s = style[kind]; const wordy = WORDY(kind);
+  return `
+  <div class="grp ghost"><div class="body">Paper and scale</div><div class="name">Paper and scale</div></div>
+  <div class="grp ghost"><div class="body">Title block</div><div class="name">Title block</div></div>
+  <div class="grp ghost"><div class="body">Show</div><div class="name">Show</div></div>
+  <div class="grp new"><div class="body">
+    <div class="row"><select id="preset" style="width:170px" title="Map style">${Object.keys(PRESETS).map((p) => `<option ${p === presetName ? 'selected' : ''} value="${p}">${p}${p === presetName && changed() ? ' (changed)' : ''}</option>`).join('')}<option disabled>──────</option><option disabled>Pitfall print</option></select><button class="ib" title="Save as preset">${I.save}</button></div>
+    <div class="row"><span class="lbl">Paper</span><input type="color" class="sw" id="paper" value="${style.paper}" title="Paper colour"><span class="seg" id="ink"><button class="${colour ? 'on' : ''}" data-v="1">Colour</button><button class="${colour ? '' : 'on'}" data-v="0">B&amp;W</button></span></div>
+  </div><div class="name">Style</div></div>
+  <div class="grp new"><div class="body">
+    <div class="row"><select id="kind" style="width:130px" title="Kind">${kindOptions()}</select><input type="color" class="sw" id="kc" value="${s.c}" title="Colour"><input type="number" id="kw" min="0.05" max="3" step="0.05" value="${s.w}" title="Thickness, mm"><span class="lbl">mm</span><button class="ib" id="kreset" title="Back to the preset" ${kindChanged(kind) ? '' : 'hidden'}>${I.reset}</button></div>
+    <div class="row"><input type="range" id="ka" min="0" max="90" step="5" value="${Math.round((1 - s.a) * 100)}" title="Transparency ${Math.round((1 - s.a) * 100)} %"><select id="kp" title="Pattern">${Object.keys(PATTERNS).map((p) => `<option ${p === s.p ? 'selected' : ''}>${p}</option>`).join('')}</select>${wordy ? `<button class="ib ${s.m ? 'on' : ''}" id="km" title="Mask">M</button><input type="number" id="ks" min="1" max="3" step="0.05" value="${s.s}" title="Mask size" ${s.m ? '' : 'disabled'}><span class="lbl">×</span>` : ''}</div>
+  </div><div class="name">Kind</div></div>
+  <div class="grp ghost"><div class="body">Section grid</div><div class="name">Section grid</div></div>
+  <div class="grp ghost"><div class="body">Save</div><div class="name">Save</div></div>`;
+}
+function ownSelect(width, label, part, options, current) {
+  return `<span class="lbl">${label}</span><select data-part="${part}" style="width:${width}px">${options.map(([v, t]) => `<option value="${v}" ${String(current) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+}
+function ribbonPicked() {
+  const k = pickedKind; const wordy = WORDY(k);
+  const v = (p) => { const vals = picked.map((id) => String((own[id] || {})[p] ?? '')); return vals.every((x) => x === vals[0]) ? vals[0] : 'VARIOUS'; };
+  const various = (p) => (v(p) === 'VARIOUS' ? [['VARIOUS', 'VARIOUS']] : []);
+  return `
+  <div class="grp"><div class="body"><div class="row"><span class="lbl">${picked.length === 1 ? kindName(k) : picked.length + ' picked'}</span></div><div class="row"><button class="ib" id="done" title="Done">${I.check}</button></div></div><div class="name">Picked on sheet</div></div>
+  <div class="grp new"><div class="body">
+    <div class="row"><span class="lbl">Colour</span><span class="seg" id="oc"><button class="${v('c') === '' ? 'on' : ''}" data-v="">By Kind</button><button class="${v('c') !== '' ? 'on' : ''}" data-v="own">Own</button></span>${v('c') !== '' && v('c') !== 'VARIOUS' ? `<input type="color" class="sw" id="ocv" value="${v('c')}">` : ''}
+      ${ownSelect(92, 'Thickness', 'w', [['', 'By Kind'], ['0.18', '0.18 mm'], ['0.25', '0.25 mm'], ['0.35', '0.35 mm'], ['0.5', '0.5 mm'], ['0.7', '0.7 mm'], ['1', '1.0 mm'], ...various('w')], v('w'))}</div>
+    <div class="row">${ownSelect(92, 'Transparency', 'a', [['', 'By Kind'], ['0.75', '25 %'], ['0.5', '50 %'], ['0.25', '75 %'], ...various('a')], v('a'))}
+      ${wordy ? ownSelect(80, 'Mask', 'm', [['', 'By Kind'], ['true', 'On'], ['false', 'Off'], ...various('m')], v('m')) + ownSelect(76, 'Size', 's', [['', 'By Kind'], ['1', '× 1.0'], ['1.1', '× 1.1'], ['1.25', '× 1.25'], ['1.5', '× 1.5'], ...various('s')], v('s')) : ''}</div>
+  </div><div class="name">Look</div></div>`;
+}
+function renderRibbon() {
+  const r = document.getElementById('ribbon'); const tp = document.getElementById('tabPicked'); const ts = document.getElementById('tabSheets');
+  if (picked.length) {
+    tp.hidden = false; tp.textContent = 'Picked on sheet'; tp.classList.add('on'); ts.classList.remove('on'); r.innerHTML = ribbonPicked();
+    document.getElementById('done').onclick = () => { picked = []; renderAll(); };
+    document.querySelectorAll('#oc button').forEach((b) => b.onclick = () => { for (const id of picked) { own[id] = own[id] || {}; if (b.dataset.v) own[id].c = own[id].c ?? '#b3261e'; else delete own[id].c; } renderAll(); });
+    const ocv = document.getElementById('ocv'); if (ocv) ocv.oninput = () => { for (const id of picked) { own[id] = own[id] || {}; own[id].c = ocv.value; } drawSheet(); };
+    r.querySelectorAll('select[data-part]').forEach((sel) => sel.onchange = () => { const p = sel.dataset.part; if (sel.value === 'VARIOUS') return; for (const id of picked) { own[id] = own[id] || {}; if (sel.value === '') delete own[id][p]; else own[id][p] = p === 'm' ? sel.value === 'true' : +sel.value; } renderAll(); });
+    return;
+  }
+  tp.hidden = true; tp.classList.remove('on'); ts.classList.add('on'); r.innerHTML = ribbonSheets();
+  const s = style[kind];
+  document.getElementById('preset').onchange = (e) => { presetName = e.target.value; style = clone(PRESETS[presetName]); renderAll(); };
+  document.getElementById('paper').oninput = (e) => { style.paper = e.target.value; drawSheet(); };
+  document.getElementById('paper').onchange = () => renderAll();
+  document.querySelectorAll('#ink button').forEach((b) => b.onclick = () => { colour = b.dataset.v === '1'; renderAll(); });
+  document.getElementById('kind').onchange = (e) => { kind = e.target.value; renderAll(); };
+  document.getElementById('kc').oninput = (e) => { s.c = e.target.value; drawSheet(); };
+  document.getElementById('kc').onchange = () => renderAll();
+  document.getElementById('kw').oninput = (e) => { s.w = Math.min(3, Math.max(0.05, +e.target.value || 0.05)); drawSheet(); };
+  document.getElementById('kw').onchange = () => renderAll();
+  document.getElementById('ka').oninput = (e) => { s.a = 1 - e.target.value / 100; drawSheet(); };
+  document.getElementById('ka').onchange = () => renderAll();
+  document.getElementById('kp').onchange = (e) => { s.p = e.target.value; renderAll(); };
+  document.getElementById('kreset').onclick = () => { style[kind] = clone(PRESETS[presetName][kind]); renderAll(); };
+  const km = document.getElementById('km'); if (km) km.onclick = () => { s.m = !s.m; renderAll(); };
+  const ks = document.getElementById('ks'); if (ks) ks.oninput = (e) => { s.s = Math.min(3, Math.max(1, +e.target.value || 1)); drawSheet(); };
+}
+function renderAll() { renderRibbon(); drawSheet(); }
+renderAll();
+</script>
+</body>
+</html>

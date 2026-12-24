@@ -1,0 +1,17 @@
+[package]
+name = "cave-layers"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+cave-doc = { path = "../cave-doc" }
+cave-id = { path = "../cave-id" }
+cave-photo = { path = "../cave-photo" }
+cave-style = { path = "../cave-style" }
+cave-symbols = { path = "../cave-symbols" }
+cave-draw = { path = "../cave-draw" }
+serde_json = "1"

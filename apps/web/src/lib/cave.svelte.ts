@@ -3,10 +3,10 @@
 
 import { untrack } from 'svelte';
 import { installHandInk } from './hand-ink-option';
+import { installLayerLooksSwitch } from './ink';
 import { HALO_DEFAULT, deviceHalo, type HaloData } from './halo-props';
 import type { Units } from './units';
 import { engine } from './engine';
-import { setHiddenTest } from './section-glyph';
 import { OWN_KINDS, toggledPicks } from './pick-run';
 
 const UNITS_KEY = 'cavecad.units';
@@ -44,7 +44,9 @@ function savedSections(): { map: boolean; profile: boolean; profileSketches: boo
 }
 
 /** What can be picked in a view to get a tab of its own in the ribbon (see `inspectors.ts`). */
-export type PickKind = '' | 'station' | 'leg' | 'splay' | 'halo' | 'viewframe' | 'scan' | 'sectiongrid' | 'photo' | 'voice' | 'measure' | 'trip' | 'member' | 'scanpage' | 'sheet';
+/** `sheetlines`: lines, symbols and words picked on a sheet in the Sheet panel (one pick whose id is the sheet; which lines
+ *  is `lib/sheet-pick.svelte.ts`). */
+export type PickKind = '' | 'station' | 'leg' | 'splay' | 'halo' | 'viewframe' | 'scan' | 'sectiongrid' | 'photo' | 'voice' | 'measure' | 'trip' | 'member' | 'scanpage' | 'sheet' | 'sheetlines' | 'layer';
 
 /** Picks a thing (a tool and a selected line are put down: one thing is picked at a time). */
 export function setPick(kind: PickKind, id: string) {
@@ -87,10 +89,15 @@ export function setPicks(list: { kind: PickKind; id: string }[]) {
   if (list.length) cave.selected = '';
 }
 
-/** Lets go of whatever is picked. */
+/** Drawn things held for a move while layer rows are picked (lib/layers.svelte.ts `pickLayers`): picking a layer lets go
+ *  of the selected lines, so they are kept here, with the panel they were picked in and the cave they belong to. */
+export const heldForMove = $state({ ids: [] as string[], scope: 'map', cave: '' });
+
+/** Lets go of whatever is picked (and of the drawn things held for a move). */
 export function clearPick() {
   cave.pick = { kind: '', id: '' };
   cave.picks = [];
+  heldForMove.ids = [];
 }
 
 const COMPACT_KEY = 'cavecad.ribbon.compact';
@@ -167,26 +174,23 @@ export const cave = $state({
   refit: { id: '', detail: 5, seq: 0 },
 });
 
-/** What the canvas hides, by type and by trip. A view setting only: nothing is stored on the drawing. */
-/** Option key that says type `t` is hidden in every view (kept true/false: saved options never hold words). */
-const HIDE = 'hide.';
-const hiddenFromOptions = (o: Record<string, unknown>): string[] =>
-  Object.entries(o)
-    .filter(([k, v]) => k.startsWith(HIDE) && v === true)
-    .map(([k]) => k.slice(HIDE.length))
-    .sort();
+/** The working views' transient, never-stored filter: the trips the survey timeline holds back for a moment. Show and
+ *  Lock themselves are the cave's layers and trips; this only ever adds hides on top, and is cleared when the timeline
+ *  closes and when another cave opens. */
+export const filter = $state({ hiddenTrips: [] as string[] });
 
-/** What the views hide: types (a setting that follows the account, as `hide.<type>`), and trips (this cave only). */
-export const filter = $state({ hiddenTypes: hiddenFromOptions(savedOptions()), hiddenTrips: [] as string[] });
+/** Holds back trips `ids` in the working views for now (nothing is written to the cave); `[]` shows them again. */
+export function setViewTrips(ids: string[]): void {
+  if (ids.length === filter.hiddenTrips.length && ids.every((t, i) => t === filter.hiddenTrips[i])) return;
+  filter.hiddenTrips = [...ids];
+  changed();
+}
 
-/** Keeps the Show menu's choices (hidden types, Adjusted) as settings whenever they change, from any control. */
+/** Keeps Adjusted as a setting whenever it changes, from any control. */
 $effect.root(() => {
   $effect(() => {
-    const hidden = new Set(filter.hiddenTypes);
     const adjusted = cave.adjusted;
     untrack(() => {
-      const known = new Set([...Object.keys(cave.options).filter((k) => k.startsWith(HIDE)).map((k) => k.slice(HIDE.length)), ...hidden]);
-      for (const t of known) if (option(HIDE + t, false) !== hidden.has(t)) setOption(HIDE + t, hidden.has(t));
       if (option('adjusted', true) !== adjusted) setOption('adjusted', adjusted);
     });
   });
@@ -194,27 +198,13 @@ $effect.root(() => {
 
 /** Puts the Show menu's settings back on screen after they changed elsewhere (another device, through the account). */
 export function reloadViewPrefs(): void {
-  filter.hiddenTypes = hiddenFromOptions(cave.options);
   cave.adjusted = cave.options.adjusted !== false;
 }
 
-/** The filter in the shape the engine reads. */
+/** The working views' filter in the shape the engine's doors read (merged there with the cave's own Show). */
 export function wireFilter(): string {
-  return JSON.stringify({ hidden_types: filter.hiddenTypes, hidden_trips: filter.hiddenTrips });
+  return filter.hiddenTrips.length ? JSON.stringify({ hidden_trips: filter.hiddenTrips }) : '{}';
 }
-
-/** Shows or hides one type (`on` = shown) or one trip. */
-export function setShown(kind: 'types' | 'trips', key: string, on: boolean) {
-  const list = kind === 'types' ? filter.hiddenTypes : filter.hiddenTrips;
-  const next = list.filter((k) => k !== key);
-  if (!on) next.push(key);
-  if (kind === 'types') filter.hiddenTypes = next;
-  else filter.hiddenTrips = next;
-  cave.version += 1; // the panels redraw without what is hidden
-}
-
-// strokes in the Profile, Cross Section and Map skip what the Show menu has hidden
-setHiddenTest((kind) => filter.hiddenTypes.includes(kind));
 
 /** Puts the kept sketch switches on screen (the account sent newer ones). */
 export function reloadShowSections() {
@@ -242,7 +232,7 @@ export function setUnits(u: Units) {
 }
 
 /** Options whose value is a choice from a fixed list, written as a word: kept (and synced) like the others. */
-const CHOICES = new Set(['passage3d', 'color3d']);
+const CHOICES = new Set(['passage3d', 'color3d', 'mapHold']);
 
 /** Changes one option of the running command and remembers it. */
 export function setOption(id: string, value: number | boolean | string) {
@@ -307,6 +297,7 @@ $effect.root(() => {
   });
 });
 
+
 /** Picks a drawing tool; picking the one already active puts it down. */
 /** The style a new stroke of the armed tool starts with: `pat:Name` for a fill of the caver's own, else none. */
 export function toolStyle(): string {
@@ -321,12 +312,19 @@ export function toolStyle(): string {
  * Flip side, Delete) are not tools and keep it.
  */
 export function armTool(key: string) {
+  // a shortcut's Layer holds only for the tool it armed (lib/run-function.ts sets it again after arming)
+  drawPreset.tool = '';
+  drawPreset.layer = '';
   if (key && key !== cave.tool) {
     selectIds([]);
     setPick('', '');
   }
   cave.tool = key;
 }
+
+/** A shortcut's Layer and the tool it armed (spec 2026-12-23-layers-design): what that tool draws goes on that layer
+ *  (`engine.ts` `onDrawLayer`). Arming any tool clears it. */
+export const drawPreset = { tool: '', layer: '' };
 
 /** The ribbon's tool buttons: pressing the armed one again puts it down. */
 export function setTool(key: string) {
@@ -412,3 +410,4 @@ export function toggleSelected(id: string) {
 
 // Ink style: the drawing code asks through `hand-ink-option` (it cannot import this module).
 installHandInk(() => option('handInk', false));
+installLayerLooksSwitch(() => option('layerLooks', false));

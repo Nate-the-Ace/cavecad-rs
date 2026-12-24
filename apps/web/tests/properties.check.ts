@@ -421,7 +421,7 @@ ok(JSON.stringify(deviceHalo({ halo: false, haloFade: 'x' })) === JSON.stringify
 import { frameProps, type FrameData } from '../src/lib/sheet-props.ts';
 const fCalls: string[] = [];
 const fio = { sheetSetFrame: (sheet: string, frame: string, e: object) => (fCalls.push(`${sheet}|${frame} ${JSON.stringify(e)}`), 'ok') };
-const fKinds: Record<string, string[]> = { walls: ['passage-wall'], centreline: ['centerline'], Linework: ['wall', 'ledge'], symbols: ['sym-a', 'sym-b'] };
+const fKinds: Record<string, string[]> = { walls: ['L-pw'], centreline: ['L-cl'], Linework: ['L-wall', 'L-ledge'], symbols: ['L-symfam-a', 'L-symfam-b'] };
 const fprops = frameProps<Subject>(fio, () => [[20, '1" = 20 ft'], [50, '1" = 50 ft']], (k) => fKinds[k] ?? []);
 const fp = (id: string) => fprops.find((p) => p.id === id)!;
 const frameS = (id: string, o: Partial<FrameData['frame']> = {}, group = ''): Subject => ({ type: 'viewframe', id: `s1|${id}`, data: { sheet: 's1', sheetName: 'Sheet 1', group, frame: { id, feet_per_inch: 50, twist: 0, locked: false, hidden: [], label: '', shows: '', ...o } } });
@@ -433,25 +433,53 @@ writeAll([fMain, fDetail], fp('frame.ratio'), '1:120');
 ok(fCalls.join('|') === 's1|main {"feet_per_inch":10}|s1|d {"feet_per_inch":10}', `one typed scale sets both (got ${fCalls.join('|')})`);
 ok(fp('frame.ratio').write(fMain, 'junk').startsWith('error'), 'a scale that is not one is refused');
 ok(!commonProps([fMain, fDetail], fprops).some((p) => p.id === 'frame.label') && commonProps([fMain], fprops).some((p) => p.id === 'frame.label'), 'Label only for one frame');
+fCalls.length = 0;
+const fOut = frameS('o', { label_at: 'bottom-right-out' });
+ok(fp('frame.labelSpot').read(fMain) === 'top-left' && fp('frame.labelOut').read(fMain) === 'in', 'an old frame reads Label at Top left, Inside');
+ok(fp('frame.labelSpot').read(fOut) === 'bottom-right' && fp('frame.labelOut').read(fOut) === 'out', 'a stored place reads back as spot and side');
+writeAll([fOut, fMain], fp('frame.labelSpot'), 'top-center');
+ok(fCalls.join('|') === 's1|o {"label_at":"top-center-out"}|s1|main {"label_at":"top-center"}', `Label at keeps each frame's side (got ${fCalls.join('|')})`);
+fCalls.length = 0;
+writeAll([fOut], fp('frame.labelOut'), 'in');
+ok(fCalls.join('|') === 's1|o {"label_at":"bottom-right"}', `Label side keeps the spot (got ${fCalls.join('|')})`);
 const fLocked = frameS('k', { locked: true });
 ok(!!disabledWhy([fLocked], fp('frame.scale'))?.startsWith('Locked') && disabledWhy([fLocked, fMain], fp('frame.scale')) === null, 'a locked frame greys Scale; with an unlocked one picked too it does not');
 fCalls.length = 0;
 writeAll([fLocked, fMain], fp('frame.twist'), 15);
 ok(fCalls.join('|') === 's1|main {"twist":15}', `a mixed pick skips the locked frame (got ${fCalls.join('|')})`);
 ok(fp('frame.scale').hint!([fLocked, fMain])?.text === '1 locked frame keeps its scale and twist.', 'and says so');
-const fPart = frameS('p', { hidden: ['wall'] });
+// the Shows buttons are VP Show of their families' layers in that frame
+const fPart = frameS('p', { layers: { 'L-wall': { show: false }, 'L-pw': { color: '#ff0000' } } });
 ok(fp('frame.shows.Linework').read(fPart) === MIXED && sharedValue([fPart], fp('frame.shows.Linework')).various, 'a family partly hidden reads VARIOUS');
+ok(fp('frame.shows.walls').read(fPart) === true, 'a VP colour alone leaves Walls shown');
 fCalls.length = 0;
 writeAll([fPart], fp('frame.shows.Linework'), true);
-ok(fCalls.join() === 's1|p {"hidden":[]}', 'pressing it shows all its kinds');
+ok(fCalls.join() === 's1|p {"layers":{"L-wall":{"show":null},"L-ledge":{"show":null}}}', `pressing it clears VP Show on all its layers (got ${fCalls.join()})`);
 fCalls.length = 0;
 writeAll([fMain], fp('frame.shows.symbols'), false);
-ok(fCalls.join() === 's1|main {"hidden":["sym-a","sym-b"]}', 'Symbols off hides every symbol');
+ok(fCalls.join() === 's1|main {"layers":{"L-symfam-a":{"show":false},"L-symfam-b":{"show":false}}}', `Symbols off: VP Show off on every symbol family (got ${fCalls.join()})`);
+ok(fp('frame.shows.symbols').read(frameS('q', { layers: { 'L-symfam-a': { show: false }, 'L-symfam-b': { show: false } } })) === false, 'all of them off reads off');
 const fCell = frameS('c', { shows: 'section:abc', feet_per_inch: 10 }, 'sections-2');
 ok(commonProps([fCell], fprops).map((p) => p.id).join() === 'frame.locked,cell.lrud,cell.mark,cell.scale,cell.twist,cell.grid', 'a section cell: Lock, its own Shows and Info');
 ok(fp('cell.scale').read(fCell) === '1:120' && fp('cell.grid').read(fCell) === 'Section grid 2' && !fp('cell.mark').hint, 'its scale and grid read-only; no note under a cell');
 ok(commonProps([fMain, fCell], fprops).map((p) => p.id).join() === 'frame.locked', 'a frame and a cell share Lock');
 ok(fp('frame.scale').options!([fMain, frameS('x', { feet_per_inch: 250 / 12 })]).some(([, l]) => l === '1:250 (custom)'), 'an unlisted scale is offered as custom');
+{
+  // a profile frame's Run: the cave's runs to choose from, written through the frame door with `run`
+  const rio = { ...fio, profileRuns: (adjusted: boolean) => (adjusted ? [{ key: 'A', stations: 12, length: 90, tie: null }, { key: 'B2', stations: 1, length: 4, tie: 'A3' }] : []) };
+  const rprops = frameProps<Subject>(rio, () => [[20, '1" = 20 ft']], () => []);
+  const run = rprops.find((p) => p.id === 'frame.run')!;
+  const fProf = frameS('profile-1', { shows: 'profile:A' });
+  const fGone = frameS('profile-2', { shows: 'profile:Z' });
+  ok(run.applies(fProf) && !run.applies(fMain) && !run.applies(fCell) && !run.applies(frameS('i', { shows: 'inset' })), 'Run applies only to profile frames');
+  ok(run.read(fProf) === 'A' && sharedValue([fProf, fGone], run).various, 'it reads the frame\'s run');
+  ok(JSON.stringify(run.options!([fProf, fGone])) === JSON.stringify([['A', 'A · 12 stations'], ['B2', 'B2 · 1 station'], ['Z', 'Z (not in the cave now)']]), `runs from the engine, a gone one kept (got ${JSON.stringify(run.options!([fProf, fGone]))})`);
+  fCalls.length = 0;
+  writeAll([fProf], run, 'B2');
+  ok(fCalls.join() === 's1|profile-1 {"run":"B2"}', `one frame-door write with run (got ${fCalls.join()})`);
+  ok(run.write(fProf, '').startsWith('error'), 'no run is refused');
+  ok(!fprops.find((p) => p.id === 'frame.run')!.options!([fProf]).some(([k]) => k === 'B2'), 'with no runs to ask, only the held run is offered');
+}
 
 // A section grid's settings and the title block words (lib/sheet-props.ts gridProps, titleProps)
 import { gridProps, titleProps } from '../src/lib/sheet-props.ts';
@@ -494,7 +522,7 @@ const shprops = sheetProps<Subject>(
   () => ['ANSI B -- 17 x 11', 'ISO A4 -- 297 x 210 mm'],
 );
 const shp = (id: string) => shprops.find((p) => p.id === id)!;
-const sheetS = (id: string, name: string): Subject => ({ type: 'sheet', id, data: { id, name, paper: 'ANSI B -- 17 x 11', turned: false, band: true, values: {}, shown: {} } });
+const sheetS = (id: string, name: string): Subject => ({ type: 'sheet', id, data: { id, name, paper: 'ANSI B -- 17 x 11', turned: false, values: {}, shown: {} } });
 ok([...new Set(commonProps([sheetS('s1', 'Sheet 1')], [...shprops, ...tprops]).map((p) => p.group))].join() === 'Name,Paper,Title block', 'a sheet: Name, Paper, Title block');
 ok(!commonProps([sheetS('s1', 'A'), sheetS('s2', 'B')], shprops).some((p) => p.id === 'sheet.name'), 'Name only for one sheet');
 ok(shp('sheet.name').write(sheetS('s2', 'Sheet 2'), 'Sheet 1').startsWith('error'), 'a taken name is refused');
@@ -504,6 +532,141 @@ ok(shCalls.length === 2, 'Paper goes to every picked sheet');
 tCalls.length = 0;
 writeAll([sheetS('s1', 'A')], tp('location'), 'Big Hollow');
 ok(tCalls.join() === 'sheet s1 location=Big Hollow', "a sheet's title words go to that sheet");
+
+// Map Style looks (lib/style-props.ts): two drawn things with different own colours read VARIOUS; a station has no Look.
+import { styleProps } from '../src/lib/style-props.ts';
+type LS = Subject<{ look: string }>;
+const lookCalls: string[] = [];
+const lookProps = styleProps<LS>({ isDrawn: (s) => s.type === 'drawn', isMaskable: () => false, lookOf: (s) => s.data.look, setLineLook: (id, part, v) => (lookCalls.push(`${id} ${part}=${v}`), 'ok') });
+const lookColor = lookProps.find((p) => p.id === 'look.color')!;
+const redLine: LS = { type: 'drawn', id: 'r', data: { look: '#ff0000;;' }, source: 'sheet' };
+const blueLine: LS = { type: 'drawn', id: 'u', data: { look: '#0000ff;;' }, source: 'sheet' };
+ok(commonProps([redLine, blueLine], lookProps).map((p) => p.id).join() === 'look.color,look.weight,look.opacity', 'two drawn lines share Colour, Thickness and Transparency');
+ok(sharedValue([redLine, blueLine], lookColor).various === true, 'two different own colours read VARIOUS');
+ok(commonProps([redLine, { type: 'station', id: 's', data: { look: '' }, source: 'sheet' }], lookProps).length === 0, 'a station has no Look');
+ok(commonProps([{ ...redLine, source: undefined }], lookProps).length === 0, 'a line picked on the Map has no Look (a sheet setting)');
+writeAll([redLine, blueLine], lookColor, '');
+ok(lookCalls.join() === 'r color=,u color=', 'By Kind is written to every picked line');
+
+// the working views' note Colour and leader Paper backing (style text) stay in the registry, as before Map Style, and are
+// gated off sheet picks (a sheet draws from the Look). property-defs.ts needs the engine, so its source is checked here.
+import { onSheet } from '../src/lib/style-props.ts';
+import { parseStyle, styleText, withFlag } from '../src/lib/line-style-text.ts';
+const pdefs = readFileSync(new URL('../src/lib/property-defs.ts', import.meta.url), 'utf8');
+const textColor = pdefs.slice(pdefs.indexOf("id: 'text.color'"), pdefs.indexOf('}', pdefs.indexOf("id: 'text.color'")));
+ok(
+  textColor.includes("group: 'Text format'") && textColor.includes("control: 'color'") && textColor.includes('applies: (s) => hasWords(s) && !onSheet(s)') && textColor.includes('styleOf(s).color') && textColor.includes('setStyle(s, { color:'),
+  "a note's Colour (Text format) reads and writes the style text, words only, not on a sheet",
+);
+ok(pdefs.includes("styleFlag('leader.backing', 'Paper backing', 'Leader', 'f', (s) => isLeader(s) && !onSheet(s))"), "a leader's Paper backing is flag f, not on a sheet");
+ok(onSheet({ ...redLine }) && !onSheet({ ...redLine, source: undefined }), 'a sheet pick is told from a working-view pick');
+ok(parseStyle(styleText({ ...parseStyle(''), color: '#ff0000' })).color === '#ff0000', 'a note colour round-trips through the style text');
+ok(withFlag('b', 'f', true).includes('f') && !withFlag('bf', 'f', false).includes('f'), 'the paper backing flag turns on and off');
+
+// Layers (spec 2026-12-23-layers-design): the Layer of drawn things, and a layer picked in the Layers panel
+import { layerMoveProp, layerProps, matchLayer, partsFor, type LayerData } from '../src/lib/layer-props.ts';
+{
+  type D = Subject<{ layer: string | null; view: string }>;
+  const moves: string[] = [];
+  const targetsAsked: string[][] = [];
+  const mv = layerMoveProp<D>(
+    {
+      targets: (ids) => (targetsAsked.push(ids), [{ id: 'L1', name: 'Upper walls' }, { id: 'Lw', name: 'Walls' }]),
+      move: (ids, layer, scope) => (moves.push(`${scope}:${ids.join('+')}>${layer}`), layer === 'bad' ? 'error: that layer does not take these' : 'ok'),
+      nameOf: (id) => (id === 'Lx' ? 'Old layer' : ''),
+    },
+    (s) => s.type === 'drawn',
+    (s) => s.data.layer,
+    (s) => (s.source === 'sheet' ? 'sheets' : s.data.view),
+  );
+  const w1: D = { type: 'drawn', id: 'w1', data: { layer: 'Lw', view: 'map' } };
+  const w2: D = { type: 'drawn', id: 'w2', data: { layer: 'L1', view: 'map' } };
+  const p1: D = { type: 'drawn', id: 'p1', data: { layer: 'Lw', view: 'profile' } };
+  const stn: D = { type: 'station', id: 's', data: { layer: null, view: 'map' } };
+  ok(mv.group === 'Layer' && mv.control === 'select' && GROUPS.includes('Layer'), 'Layer is a select in its own group');
+  ok(commonProps([w1, w2], [mv]).length === 1 && commonProps([w1, stn], [mv]).length === 0, 'drawn things have a Layer; a station has none');
+  ok(sharedValue([w1, w2], mv).various && sharedValue([w1, p1], mv).value === 'Lw', 'things on different layers read VARIOUS, on one layer its id');
+  ok(mv.options!([w1, w2]).map(([v, l]) => `${v}=${l}`).join() === 'L1=Upper walls,Lw=Walls' && targetsAsked.at(-1)!.join() === 'w1,w2', 'the choices are the layers the engine accepts for all the picked things');
+  const onX: D = { type: 'drawn', id: 'x1', data: { layer: 'Lx', view: 'map' } };
+  ok(mv.options!([onX, { ...onX, id: 'x2' }]).at(-1)!.join() === 'Lx,Old layer' && !mv.options!([onX, w1]).some(([v]) => v === 'Lx'), 'the layer they share is offered when the move list leaves it out; not when they differ');
+  ok(writeAll([w1, w2, p1], mv, 'L1') === 'ok' && moves.join() === 'map:w1>L1,profile:p1>L1', 'several picked move in one call per panel they were picked in, and only those not on it already');
+  moves.length = 0;
+  ok(writeAll([{ ...w1, source: 'sheet' }], mv, 'L1') === 'ok' && moves.join() === 'sheets:w1>L1', 'a sheet pick moves in the Sheet panel');
+  ok(writeAll([w1], mv, 'bad').startsWith('error') && writeAll([w1], mv, '').startsWith('error'), 'a refused move or no layer says why');
+
+  const sets: string[] = [];
+  const lp = layerProps<Subject<LayerData>>({ set: (id, part, v) => (sets.push(`${id} ${part}=${v}`), 'ok'), linetypes: () => [['solid', 'Solid'], ['dashed', 'Dashed']] }, (s) => s.data);
+  const look = { color: '#112233', mm: 0.35, opacity: 1, linetype: 'solid', mask: false, maskScale: 1.1, font: 'sans', italic: false, case: 'as', spacing: 0, sizePt: 9, taperMm: 0 };
+  const row = (id: string, parts: LayerData['parts'], over: Partial<LayerData> = {}, lk: Partial<typeof look> = {}): Subject<LayerData> => ({ type: 'layer', id, data: { id, name: id, own: true, kind: null, count: 3, show: true, lock: false, plot: true, note: '', look: { ...look, ...lk }, parts, ...over } });
+  const lineParts = partsFor([{ words: false, line: true, mask: false }]);
+  const wordParts = partsFor([{ words: true, line: false, mask: true }]);
+  ok(lineParts.join() === 'color,opacity,weight,linetype,taper', `a line layer: colour, transparency, thickness, pattern, taper (${lineParts})`);
+  ok(wordParts.join() === 'color,opacity,mask,maskscale,size,font,italic,case,spacing', `a words layer: no thickness or pattern, the mask and the words parts (${wordParts})`);
+  ok(partsFor([{ words: true, line: false, mask: true, leader: true }]).includes('weight') && partsFor([{ words: false, line: false, mask: true }]).join() === 'color,opacity,weight,linetype,mask,maskscale', 'a leader keeps its line; a symbol gets the mask and no words parts');
+  ok(partsFor([]).length === 0, 'no kinds, no look parts');
+  const walls = row('A', lineParts);
+  const upper = row('B', lineParts, {}, { mm: 0.5 });
+  const labels = row('C', wordParts);
+  const ids = (list: Prop<Subject<LayerData>>[]) => list.map((p) => p.id).join();
+  ok(ids(commonProps([walls], lp)) === 'layer.name,layer.show,layer.lock,layer.plot,layer.color,layer.weight,layer.opacity,layer.linetype,layer.taper,layer.note', `one line layer: ${ids(commonProps([walls], lp))}`);
+  ok(ids(commonProps([walls, upper], lp)) === 'layer.show,layer.lock,layer.plot,layer.color,layer.weight,layer.opacity,layer.linetype,layer.taper,layer.note', 'two layers: no Name (one at a time)');
+  ok(ids(commonProps([walls, labels], lp)) === 'layer.show,layer.lock,layer.plot,layer.color,layer.opacity,layer.note', 'a line layer and a words layer share only the parts both use');
+  ok(commonProps([row('D', [], { look: null })], lp).every((p) => !['layer.color', 'layer.weight'].includes(p.id)), 'a layer with no look shows no look parts');
+  ok(commonProps([walls, { type: 'drawn', id: 'x', data: walls.data }], lp).length === 0, 'layers are not mixed with other things');
+  const weight = lp.find((p) => p.id === 'layer.weight')!;
+  const color = lp.find((p) => p.id === 'layer.color')!;
+  ok(sharedValue([walls, upper], weight).various && sharedValue([walls, row('E', lineParts)], weight).value === '0.35', 'thicknesses that differ read VARIOUS; equal ones are shown');
+  ok(sharedValue([walls, upper], color).value === '#112233', 'a shared colour is shown');
+  ok(writeAll([walls, upper], weight, '0.5') === 'ok' && sets.join() === 'A weight=0.5', 'a change goes to every picked layer that does not hold it (layer_set)');
+  sets.length = 0;
+  ok(writeAll([walls], weight, '9') === 'ok' && sets.join() === 'A weight=3', 'a thickness is held to the engine range');
+  sets.length = 0;
+  const show = lp.find((p) => p.id === 'layer.show')!;
+  writeAll([walls, row('F', lineParts, { show: false })], show, false);
+  ok(sets.join() === 'A show=0', 'Show off for both: the one still shown is switched');
+  sets.length = 0;
+  const op = lp.find((p) => p.id === 'layer.opacity')!;
+  ok(op.read(walls) === 0 && writeAll([walls], op, 40) === 'ok' && sets.join() === 'A opacity=0.6', 'Transparency reads and writes in percent');
+  sets.length = 0;
+  ok(lp.find((p) => p.id === 'layer.color')!.write(walls, 'nope').startsWith('error') && lp.find((p) => p.id === 'layer.name')!.write(walls, ' ').startsWith('error') && sets.length === 0, 'junk colours and empty names never reach the engine');
+  ok(color.write(walls, '') === 'ok' && sets.join() === 'A color=' && color.write(row('K', lineParts, { own: false }), '').startsWith('error'), 'Auto clears an own layer\'s colour; a built-in layer keeps one');
+  sets.length = 0;
+  const mscale = lp.find((p) => p.id === 'layer.maskscale')!;
+  ok(disabledWhy([labels], mscale) === 'Mask is off' && disabledWhy([row('G', wordParts, {}, { mask: true })], mscale) === null, 'Mask size is greyed while the mask is off');
+  const lt = lp.find((p) => p.id === 'layer.linetype')!;
+  ok(lt.options!([row('H', lineParts, {}, { linetype: 'pat:Gone' })]).some(([v]) => v === 'pat:Gone'), 'a pattern a layer holds is offered even when the library lost it');
+  ok(!real.applies({ type: 'layer', id: 'A', data: {} } as N), 'the shared Note leaves layers to their own');
+  ok(lp.find((p) => p.id === 'layer.note')!.group === 'Note' && lp.find((p) => p.id === 'layer.font')!.group === 'Text format', 'note under Note, words parts under Text format');
+
+  // the Layer offers the layers of the picked thing's own view, by full name; a shortcut's Layer matches short or full
+  {
+    const byView: Record<string, { id: string; name: string; full: string }[]> = {
+      map: [{ id: 'LpW', name: 'Wall', full: 'Plan wall' }],
+      profile: [{ id: 'Lup', name: 'Upper walls', full: 'Upper walls' }, { id: 'LprW', name: 'Wall', full: 'Profile wall' }],
+    };
+    type V = Subject<{ layer: string | null; view: string }>;
+    const viewOf = new Map<string, string>([['pm', 'map'], ['pp', 'profile']]);
+    const vm = layerMoveProp<V>(
+      { targets: (ids) => byView[viewOf.get(ids[0])!] ?? [], move: () => 'ok', nameOf: () => '' },
+      (s) => s.type === 'drawn',
+      (s) => s.data.layer,
+      (s) => s.data.view,
+    );
+    const pm: V = { type: 'drawn', id: 'pm', data: { layer: 'LpW', view: 'map' } };
+    const pp: V = { type: 'drawn', id: 'pp', data: { layer: 'LprW', view: 'profile' } };
+    ok(vm.options!([pm]).map(([, l]) => l).join() === 'Plan wall' && vm.options!([pp]).map(([, l]) => l).join() === 'Upper walls,Profile wall', 'Layer options are per view, with full names');
+    ok(matchLayer('wall', byView.profile) === 'LprW' && matchLayer('Profile WALL', byView.profile) === 'LprW' && matchLayer('wall', byView.map) === 'LpW' && matchLayer('Plan wall', byView.profile) === null, 'a shortcut Layer matches short or full names within the thing\'s view');
+    const pLayer = row('LprW', ['color'], { own: false, kind: 'profile|wall', plane: 'profile', name: 'Wall', full: 'Profile wall' });
+    const plLayer = row('LpW', ['color'], { own: false, kind: 'wall', plane: 'plan', name: 'Wall', full: 'Plan wall' });
+    const colour = lp.find((p) => p.id === 'layer.color')!;
+    sets.length = 0;
+    ok(colour.write(pLayer, '') === 'ok' && sets.join() === 'LprW color=', 'a profile built-in layer cleared follows its kind again');
+    ok(colour.write(plLayer, '').startsWith('error'), 'a plan built-in layer always has a colour');
+  }
+  ok(matchLayer('upper WALLS ', [{ id: 'L1', name: 'Upper walls' }]) === 'L1' && matchLayer('L1', [{ id: 'L1', name: 'x' }]) === 'L1' && matchLayer('nope', [{ id: 'L1', name: 'x' }]) === null && matchLayer('', [{ id: '', name: '' }]) === null, 'a layer is found by id or by name, case ignored');
+  // property-defs.ts wires them: the Layer moves through layerMove, a layer's edits through layerSet, picked layers load as subjects
+  ok(pdefs.includes('layerMoveProp(') && pdefs.includes('engine.layerMove(ids, layer, scope as Scope)') && pdefs.includes('engine.layerSet(id, part, v)') && pdefs.includes("out.push({ type: 'layer', id, data: layerData(r, palette) })"), 'property-defs wires the Layer and the layer subject');
+}
 
 if (bad) process.exit(1);
 console.log('properties ok');

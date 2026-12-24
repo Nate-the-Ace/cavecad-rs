@@ -11,8 +11,8 @@
 use crate::tile::{self, Layout};
 use crate::title::{self, Values};
 use crate::{
-    CHAR_WIDTH, FT_PER_M, Furniture, MARGIN_INCHES, North, Piece, Shape, TEXT, Title, Wants,
-    bar_for, furniture_for, papers, piece_shapes,
+    CHAR_WIDTH, FT_PER_M, Furniture, MARGIN_INCHES, North, PageLook, Piece, Shape, TEXT, Title,
+    Wants, bar_for, furniture_styled, papers, piece_shapes,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -31,6 +31,35 @@ pub const CELL_GAP: f64 = 0.08;
 /// True when a frame shows a cross section rather than the map.
 pub fn is_section(f: &Viewframe) -> bool {
     f.shows.starts_with("section:")
+}
+
+/// What a profile frame's `shows` starts with; the run key follows (`profile:A`).
+pub const PROFILE_SHOWS: &str = "profile:";
+/// A small frame showing the whole cave with the main frame's extent outlined.
+pub const INSET_SHOWS: &str = "inset";
+/// A new profile frame's label.
+pub const PROFILE_LABEL: &str = "PROFILE";
+/// A new inset frame's label.
+pub const INSET_LABEL: &str = "WHOLE CAVE";
+
+/// The run a profile frame shows, or `None` for any other frame.
+pub fn profile_run(f: &Viewframe) -> Option<&str> {
+    f.shows.strip_prefix(PROFILE_SHOWS)
+}
+
+/// True when a frame shows a run's extended profile.
+pub fn is_profile(f: &Viewframe) -> bool {
+    profile_run(f).is_some()
+}
+
+/// True when a frame is an inset of the whole cave.
+pub fn is_inset(f: &Viewframe) -> bool {
+    f.shows == INSET_SHOWS
+}
+
+/// True when a frame shows the map in plan (not a section, profile or inset; a newer version's kinds count as not).
+pub fn is_plan(f: &Viewframe) -> bool {
+    f.shows.is_empty()
 }
 
 /// A window onto the map: what part of the cave shows in a box on the paper, at what scale and turn.
@@ -60,18 +89,204 @@ pub struct Viewframe {
     /// A name shown on the frame (a detail's letter, "PROFILE").
     #[serde(default)]
     pub label: String,
-    /// What the frame shows: empty for the map, `section:<station id>` for that station's cross section.
+    /// Where the label sits against the frame's border: one of [`LABEL_POSITIONS`]; empty for inside top left.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub label_at: String,
+    /// What the frame shows: empty for the map, `section:<station id>` for that station's cross section,
+    /// `profile:<run key>` for that run's extended profile (`center` is then `[along, up]` metres on the run's band),
+    /// `inset` for the whole cave in plan with the main frame's extent outlined.
     #[serde(default)]
     pub shows: String,
+    /// The frame's overrides of layers (AutoCAD's viewport overrides), by layer id as text: VP Show and the VP look.
+    /// A layer hidden for the whole cave stays hidden whatever its VP Show.
+    /// An entry this version cannot read is carried as it was written ([`Lenient`]).
+    #[serde(default, skip_serializing_if = "Lenient::is_empty")]
+    pub layers: Lenient<FrameLayer>,
+    /// The frame's trip overrides: a trip id, or `<trip id>|<layer id>` for that trip's things on that layer, to
+    /// whether it shows through this frame (only `false` is kept). An entry this version cannot read is carried.
+    #[serde(default, skip_serializing_if = "Lenient::is_empty")]
+    pub trips: Lenient<bool>,
     /// Keys a newer version wrote that this one does not know: carried through load and save, never dropped.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
+/// One layer's override in one viewframe: each part `None` follows the layer.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct FrameLayer {
+    /// VP Show: `Some(false)` hides the layer in this frame only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show: Option<bool>,
+    /// VP colour, `#rrggbb`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// VP line weight, paper millimetres.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub weight: Option<f64>,
+    /// VP linetype (a linetype's name, `solid` for none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linetype: Option<String>,
+    /// VP opacity, 0 to 1 (1 opaque).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<f64>,
+    /// Keys a newer version wrote that this one does not know: carried through load and save, never dropped.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+impl FrameLayer {
+    /// True when it overrides nothing (and carries nothing a newer version wrote).
+    pub fn is_empty(&self) -> bool {
+        self.show.is_none()
+            && self.color.is_none()
+            && self.weight.is_none()
+            && self.linetype.is_none()
+            && self.opacity.is_none()
+            && self.extra.is_empty()
+    }
+}
+
+/// A map of overrides by key that never makes a sheet unreadable: entries this version reads are in the map (it
+/// derefs to it), and any entry of another shape (a newer version's) is kept in `raw` and written back as it was,
+/// unless the map now holds that key. A value that is not a map at all (a newer version's other shape, or `null`) is
+/// carried whole in `whole`, never dropped (CLAUDE.md: unknown data from a newer version is carried): written back in
+/// place while this version holds no entry, and beside the entries under [`CARRIED_KEY`] once an edit sets one (read
+/// back into `whole`, never as an override), so removing those entries later writes the old value back in place.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lenient<T> {
+    /// The entries this version reads.
+    pub map: BTreeMap<String, T>,
+    /// Entries of a shape this version does not read, carried verbatim.
+    pub raw: serde_json::Map<String, serde_json::Value>,
+    /// The whole value when it was not a map at all, carried verbatim (see [`CARRIED_KEY`]). No edit drops it, not
+    /// even removing every override: it is not this version's to drop.
+    pub whole: Option<serde_json::Value>,
+}
+
+/// The key a [`Lenient`] map writes a carried non-map value under once it also holds entries: not an id, so never
+/// read as an override.
+pub const CARRIED_KEY: &str = "~carried";
+
+impl<T> Default for Lenient<T> {
+    fn default() -> Self {
+        Lenient {
+            map: BTreeMap::new(),
+            raw: serde_json::Map::new(),
+            whole: None,
+        }
+    }
+}
+
+impl<T> Lenient<T> {
+    /// True with nothing at all, read or carried.
+    pub fn is_empty(&self) -> bool {
+        self.map.is_empty() && self.raw.is_empty() && self.whole.is_none()
+    }
+    /// Drops key `k`, read or carried; true when there was one.
+    pub fn drop_key(&mut self, k: &str) -> bool {
+        let a = self.map.remove(k).is_some();
+        let b = self.raw.remove(k).is_some();
+        a || b
+    }
+    /// Drops every entry, read or carried (a carried whole value stays: see `whole`); true when there was one.
+    pub fn drop_all(&mut self) -> bool {
+        let had = !self.map.is_empty() || !self.raw.is_empty();
+        self.map.clear();
+        self.raw.clear();
+        had
+    }
+    /// Drops every key `gone` says yes to, read or carried; true when one went.
+    pub fn drop_where(&mut self, gone: impl Fn(&str) -> bool) -> bool {
+        let n = self.map.len() + self.raw.len();
+        self.map.retain(|k, _| !gone(k));
+        self.raw.retain(|k, _| !gone(k));
+        n != self.map.len() + self.raw.len()
+    }
+}
+
+impl<T> From<BTreeMap<String, T>> for Lenient<T> {
+    fn from(map: BTreeMap<String, T>) -> Self {
+        Lenient {
+            map,
+            raw: serde_json::Map::new(),
+            whole: None,
+        }
+    }
+}
+
+impl<T> std::ops::Deref for Lenient<T> {
+    type Target = BTreeMap<String, T>;
+    fn deref(&self) -> &Self::Target {
+        &self.map
+    }
+}
+
+impl<T> std::ops::DerefMut for Lenient<T> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.map
+    }
+}
+
+impl<T: Serialize> Serialize for Lenient<T> {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        use serde::ser::SerializeMap;
+        if let Some(w) = &self.whole
+            && self.map.is_empty()
+            && self.raw.is_empty()
+        {
+            return w.serialize(s);
+        }
+        let carried: Vec<_> = self
+            .raw
+            .iter()
+            .filter(|(k, _)| !self.map.contains_key(*k))
+            .collect();
+        let mut m = s.serialize_map(Some(
+            self.map.len() + carried.len() + usize::from(self.whole.is_some()),
+        ))?;
+        if let Some(w) = &self.whole {
+            m.serialize_entry(CARRIED_KEY, w)?;
+        }
+        for (k, v) in carried {
+            m.serialize_entry(k, v)?;
+        }
+        for (k, v) in &self.map {
+            m.serialize_entry(k, v)?;
+        }
+        m.end()
+    }
+}
+
+impl<'de, T: serde::de::DeserializeOwned> Deserialize<'de> for Lenient<T> {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let mut out = Lenient::default();
+        match serde_json::Value::deserialize(d)? {
+            serde_json::Value::Object(o) => {
+                for (k, v) in o {
+                    if k == CARRIED_KEY {
+                        out.whole = Some(v);
+                        continue;
+                    }
+                    match serde_json::from_value::<T>(v.clone()) {
+                        Ok(t) => {
+                            out.map.insert(k, t);
+                        }
+                        Err(_) => {
+                            out.raw.insert(k, v);
+                        }
+                    }
+                }
+            }
+            other => out.whole = Some(other),
+        }
+        Ok(out)
+    }
+}
+
 /// A piece of furniture on a sheet.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PieceDef {
-    /// `title`, `bar` or `north`.
+    /// `title`, `bar`, `key`, `legend` or `north`.
     pub kind: String,
     /// The viewframe a bar or arrow belongs to (the first one when empty).
     #[serde(default)]
@@ -138,8 +353,9 @@ pub struct SheetDef {
     /// The title block's words (a linked field follows the notebook).
     #[serde(default)]
     pub values: Values,
-    /// Keep a band under the frame clear for the furniture (a single sheet); otherwise the map runs to the
-    /// margin and the furniture sits over it on a white backing.
+    /// Kept in the data, no longer read for layout: an older version kept a band under the main frame clear for the
+    /// furniture when this was set. Now the map always runs to the margin and the furniture sits over it on a paper
+    /// backing; [`unband`] grows an old sheet's banded main frame once and clears this.
     #[serde(default = "yes")]
     pub band: bool,
     /// Set on a sheet made by [`generate`].
@@ -157,6 +373,10 @@ pub struct Context {
     pub filled: BTreeMap<String, String>,
     /// Magnetic declination in degrees, east positive.
     pub declination: Option<f64>,
+    /// The cave's page look: how the title block, north arrow and scale bar are drawn.
+    pub page: PageLook,
+    /// How many entries the legend lists (sizes its box).
+    pub legend_entries: u8,
 }
 
 /// A viewframe placed on the paper, ready to draw the map through.
@@ -174,12 +394,23 @@ pub struct Placed {
     pub k: f64,
     /// Turn in degrees counter-clockwise.
     pub twist: f64,
-    /// Kinds not shown through the frame.
+    /// Kinds not shown through the frame: a section cell's own switches ([`CELL_KEYS`]), and an older sheet's kinds
+    /// until the caller reads them as layers ([`effective_layers`]).
     pub hidden: Vec<String>,
     /// Its name.
     pub label: String,
     /// What the frame shows (see [`Viewframe::shows`]).
     pub shows: String,
+    /// The frame's layer overrides by layer id (VP Show, VP look).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub layers: BTreeMap<String, FrameLayer>,
+    /// Things (ids as text) the frame's trip overrides hide, filled in by the caller that knows the cave.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hide: Vec<String>,
+    /// Trips (ids as text) whose survey walls and passage the frame leaves out (they have no id of their own, so the
+    /// drawing is built again without these trips), filled in by the caller that knows the cave.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub drop: Vec<String>,
 }
 
 impl Placed {
@@ -252,35 +483,69 @@ fn title_words(values: &BTreeMap<String, String>) -> (String, Vec<String>) {
     (name, rest)
 }
 
-/// Where each piece goes on this sheet, and how tall the footer band is (0 when `band` is off).
-fn pack(def: &SheetDef, w: f64, title: &Title) -> Furniture {
+/// Where each piece goes on this sheet, packed along the bottom of the margin box.
+fn pack(def: &SheetDef, w: f64, title: &Title, ctx: &Context) -> Furniture {
     let has = |k: &str| def.pieces.iter().any(|p| p.kind == k);
-    furniture_for(
+    furniture_styled(
         w,
         Wants {
             title: has("title"),
             bar: has("bar"),
             north: has("north"),
+            key: has("key"),
+            legend: has("legend"),
+            legend_entries: ctx.legend_entries,
         },
         title,
+        &ctx.page,
     )
 }
 
-/// The box a frame fills by default on a sheet: inside the margin, above the furniture band when there is one.
-pub fn default_rect(def: &SheetDef, values: &BTreeMap<String, String>) -> Option<[f64; 4]> {
+/// The box a frame fills by default on a sheet: the whole margin box. The furniture sits over the map on its
+/// backing, so no room is kept for it.
+pub fn default_rect(def: &SheetDef) -> Option<[f64; 4]> {
+    let (w, h) = paper_size(def)?;
+    let m = MARGIN_INCHES;
+    Some([m, m, w - m, h - m])
+}
+
+/// The box an older version gave a frame by default on a sheet with `band` set: inside the margin, above the band
+/// the furniture took (`values` are the title block's words, [`effective_values`]). Nothing is laid out this way now;
+/// [`unband`] reads it to know an old main frame that was never sized by hand.
+pub fn banded_rect(def: &SheetDef, values: &BTreeMap<String, String>) -> Option<[f64; 4]> {
     let (w, h) = paper_size(def)?;
     let (name, lines) = title_words(values);
     let words = Title {
         name: &name,
         lines: &lines,
     };
-    let band = if def.band {
-        pack(def, w, &words).footer
-    } else {
-        0.0
-    };
+    let band = pack(def, w, &words, &Context::default()).footer;
     let m = MARGIN_INCHES;
     Some([m, m + band, w - m, h - m])
+}
+
+/// Brings a sheet an older version kept a furniture band on (`band` set) to the overlay layout, once: `band` is
+/// cleared and, when the first frame still has the box the old version gave it by default (each edge within
+/// [`FILLS_TOLERANCE`] of the box above the band, worked out with the notebook's words in `filled`), that frame
+/// grows to the whole margin box. Any other frame, and a first frame sized by hand, is left as it is; no frame's
+/// map centre or scale changes. `None` when the sheet has no band (nothing to do).
+pub fn unband(def: &SheetDef, filled: &BTreeMap<String, String>) -> Option<SheetDef> {
+    if !def.band {
+        return None;
+    }
+    let mut out = def.clone();
+    out.band = false;
+    let old = banded_rect(def, &effective_values(def, filled));
+    if let (Some(old), Some(full), Some(f)) = (old, default_rect(def), out.frames.first_mut())
+        && !is_section(f)
+        && old
+            .iter()
+            .zip(f.rect)
+            .all(|(a, b)| (a - b).abs() <= FILLS_TOLERANCE)
+    {
+        f.rect = full;
+    }
+    Some(out)
 }
 
 /// Why a change to a sheet was refused.
@@ -306,6 +571,66 @@ pub enum SheetError {
     LastFrame,
     /// Not a title block field a person types (the Sheet line is the sheet's name).
     UnknownField,
+    /// Only a profile frame shows a run (and it needs one).
+    NotProfile,
+    /// Not a piece of furniture a sheet has (`title`, `bar`, `key`, `legend`, `north`).
+    UnknownPiece,
+    /// Not one of [`LABEL_POSITIONS`].
+    UnknownLabelPosition,
+    /// A layer override's part is not what it should be (the part's name).
+    BadOverride(String),
+    /// An override's key is not a layer id (or, for a trip override, a trip id or `<trip id>|<layer id>`).
+    BadKey(String),
+}
+
+/// Where a viewframe's label may sit: `top` or `bottom`, then `left`, `center` or `right`, inside the border, or with
+/// `-out` just outside it (above the top edge, below the bottom edge). The first is the default.
+pub const LABEL_POSITIONS: [&str; 12] = [
+    "top-left",
+    "top-center",
+    "top-right",
+    "bottom-left",
+    "bottom-center",
+    "bottom-right",
+    "top-left-out",
+    "top-center-out",
+    "top-right-out",
+    "bottom-left-out",
+    "bottom-center-out",
+    "bottom-right-out",
+];
+
+/// The lower left corner of a frame label `len` inches long and `h` tall at `at` (one of [`LABEL_POSITIONS`]; anything
+/// else counts as the default, inside top left) on a frame box `[x1, y1, x2, y2]`.
+pub fn label_origin(rect: [f64; 4], at: &str, len: f64, h: f64) -> [f64; 2] {
+    const IN: f64 = 0.08; // from the border, inside
+    const OUT: f64 = 0.06; // from the border, outside
+    let at = if LABEL_POSITIONS.contains(&at) {
+        at
+    } else {
+        LABEL_POSITIONS[0]
+    };
+    let out = at.ends_with("-out");
+    let x = if at.contains("center") {
+        (rect[0] + rect[2]) / 2.0 - len / 2.0
+    } else if at.contains("right") {
+        if out {
+            rect[2] - len
+        } else {
+            rect[2] - IN - len
+        }
+    } else if out {
+        rect[0]
+    } else {
+        rect[0] + IN
+    };
+    let y = match (at.starts_with("top"), out) {
+        (true, false) => rect[3] - IN - h,
+        (true, true) => rect[3] + OUT,
+        (false, false) => rect[1] + IN,
+        (false, true) => rect[1] - OUT - h,
+    };
+    [x, y]
 }
 
 /// The range a frame's scale may take, as the N of 1:N (the drawing scale's range, `cave_draw::SCALE_RANGE`).
@@ -325,6 +650,20 @@ pub struct FrameEdit {
     pub label: Option<String>,
     /// Every kind not shown through the frame.
     pub hidden: Option<Vec<String>>,
+    /// The run a profile frame shows (refused on any other frame).
+    pub run: Option<String>,
+    /// Where the label sits: one of [`LABEL_POSITIONS`] (empty: the default).
+    pub label_at: Option<String>,
+    /// Layer overrides to merge, by layer id: each part given replaces the frame's, a part given as `null` clears it,
+    /// and a layer given as `null` or `{}` loses its whole override.
+    pub layers: Option<BTreeMap<String, Option<serde_json::Map<String, serde_json::Value>>>>,
+    /// Trip overrides to merge (a trip id or `<trip>|<layer>`): `false` hides it in this frame, `true` or `null`
+    /// clears the override.
+    pub trips: Option<BTreeMap<String, Option<bool>>>,
+    /// The new run's profile band `[min along, min up, max along, max up]` metres, filled in by the caller (never
+    /// read from JSON): when `run` changes the frame, its map is centred on this band.
+    #[serde(skip)]
+    pub run_band: Option<[f64; 4]>,
 }
 
 /// `deg` turned into −180…180.
@@ -343,7 +682,7 @@ pub fn edit_frame(def: &mut SheetDef, frame: &str, e: &FrameEdit) -> Result<(), 
         .find(|f| f.id == frame)
         .ok_or(SheetError::NoFrame)?;
     let turns = e.feet_per_inch.is_some() || e.twist.is_some();
-    if is_section(f) && (turns || e.label.is_some()) {
+    if is_section(f) && (turns || e.label.is_some() || e.label_at.is_some()) {
         return Err(SheetError::FromGrid);
     }
     if turns && e.locked.unwrap_or(f.locked) {
@@ -358,7 +697,42 @@ pub fn edit_frame(def: &mut SheetDef, frame: &str, e: &FrameEdit) -> Result<(), 
     if e.twist.is_some_and(|t| !t.is_finite()) {
         return Err(SheetError::BadNumber);
     }
+    if let Some(a) = &e.label_at
+        && !a.is_empty()
+        && !LABEL_POSITIONS.contains(&a.as_str())
+    {
+        return Err(SheetError::UnknownLabelPosition);
+    }
+    if let Some(r) = &e.run
+        && (!is_profile(f) || r.trim().is_empty())
+    {
+        return Err(SheetError::NotProfile);
+    }
+    if let Some(l) = &e.layers {
+        for (k, parts) in l {
+            check_layer_key(k)?;
+            if let Some(parts) = parts {
+                check_parts(parts)?;
+            }
+        }
+    }
+    if let Some(t) = &e.trips {
+        for k in t.keys() {
+            check_trip_key(k)?;
+        }
+    }
     let before = f.clone();
+    if let Some(l) = &e.layers {
+        merge_layers(&mut f.layers, l);
+    }
+    if let Some(t) = &e.trips {
+        for (k, v) in t {
+            f.trips.drop_key(k);
+            if *v == Some(false) {
+                f.trips.insert(k.clone(), false);
+            }
+        }
+    }
     if let Some(v) = e.locked {
         f.locked = v;
     }
@@ -370,6 +744,24 @@ pub fn edit_frame(def: &mut SheetDef, frame: &str, e: &FrameEdit) -> Result<(), 
     }
     if let Some(v) = &e.label {
         f.label = v.trim().to_string();
+    }
+    if let Some(v) = &e.label_at {
+        // the default is stored as nothing, so an old sheet and one set back to it read the same
+        f.label_at = if v == LABEL_POSITIONS[0] {
+            String::new()
+        } else {
+            v.clone()
+        };
+    }
+    if let Some(r) = &e.run {
+        let shows = format!("{PROFILE_SHOWS}{}", r.trim());
+        if shows != f.shows
+            && let Some(b) = e.run_band.filter(|b| b.iter().all(|v| v.is_finite()))
+        {
+            // another run: show its band's middle, as a new profile frame does
+            f.center = [(b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0];
+        }
+        f.shows = shows;
     }
     if let Some(v) = &e.hidden {
         let mut kinds: Vec<String> = Vec::new();
@@ -388,6 +780,284 @@ pub fn edit_frame(def: &mut SheetDef, frame: &str, e: &FrameEdit) -> Result<(), 
     Ok(())
 }
 
+/// A section cell's own switches in `hidden` (LRUD ticks, station mark, label, border): kept in `hidden`, never
+/// read as layers.
+pub const CELL_KEYS: [&str; 4] = ["lrud", "mark", "label", "border"];
+
+/// True when `k` is an id ([`cave_id::Id`]).
+fn is_id(k: &str) -> bool {
+    k.parse::<cave_id::Id>().is_ok()
+}
+
+/// Refuses a layer override's key that is not a layer id.
+pub fn check_layer_key(k: &str) -> Result<(), SheetError> {
+    if is_id(k) {
+        Ok(())
+    } else {
+        Err(SheetError::BadKey(k.to_string()))
+    }
+}
+
+/// Refuses a trip override's key that is neither a trip id nor `<trip id>|<layer id>`.
+pub fn check_trip_key(k: &str) -> Result<(), SheetError> {
+    let ok = match k.split_once('|') {
+        Some((t, l)) => is_id(t) && is_id(l),
+        None => is_id(k),
+    };
+    if ok {
+        Ok(())
+    } else {
+        Err(SheetError::BadKey(k.to_string()))
+    }
+}
+
+/// Refuses a layer override's parts that are not what they should be: VP Show a yes or no, a colour `#rrggbb`, a
+/// weight above 0 mm (at most 10), an opacity from 0 to 1, a linetype a name. `null` (clear) is always fine; a part
+/// this version does not know is carried.
+fn check_parts(parts: &serde_json::Map<String, serde_json::Value>) -> Result<(), SheetError> {
+    use serde_json::Value;
+    for (k, v) in parts {
+        if v.is_null() {
+            continue;
+        }
+        let ok = match k.as_str() {
+            "show" => v.is_boolean(),
+            "color" => v.as_str().is_some_and(|c| {
+                c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|h| h.is_ascii_hexdigit())
+            }),
+            "weight" => v
+                .as_f64()
+                .is_some_and(|w| w.is_finite() && w > 0.0 && w <= 10.0),
+            "opacity" => v
+                .as_f64()
+                .is_some_and(|o| o.is_finite() && (0.0..=1.0).contains(&o)),
+            "linetype" => matches!(v, Value::String(t) if !t.trim().is_empty()),
+            _ => true,
+        };
+        if !ok {
+            return Err(SheetError::BadOverride(k.clone()));
+        }
+    }
+    Ok(())
+}
+
+/// Merges a layers patch (see [`FrameEdit::layers`]) into a frame's overrides; an override left with nothing is
+/// dropped. The parts are checked first ([`check_parts`]).
+fn merge_layers(
+    into: &mut Lenient<FrameLayer>,
+    patch: &BTreeMap<String, Option<serde_json::Map<String, serde_json::Value>>>,
+) {
+    for (id, parts) in patch {
+        let Some(parts) = parts.as_ref().filter(|p| !p.is_empty()) else {
+            into.drop_key(id);
+            continue;
+        };
+        // an entry this version could not read is replaced by what the person sets now
+        into.raw.remove(id);
+        let mut v =
+            serde_json::to_value(into.get(id).cloned().unwrap_or_default()).unwrap_or_default();
+        if let Some(o) = v.as_object_mut() {
+            for (k, x) in parts {
+                if x.is_null() {
+                    o.remove(k);
+                } else {
+                    let x = if k == "color" {
+                        serde_json::Value::String(x.as_str().unwrap_or_default().to_lowercase())
+                    } else {
+                        x.clone()
+                    };
+                    o.insert(k.clone(), x);
+                }
+            }
+        }
+        match serde_json::from_value::<FrameLayer>(v) {
+            Ok(l) if !l.is_empty() => {
+                into.insert(id.clone(), l);
+            }
+            _ => {
+                into.remove(id);
+            }
+        }
+    }
+}
+
+/// A frame's layer overrides with an older sheet's hidden kinds read as VP Show off: `to_layers` says which layer ids
+/// a kind stands for (`cave_layers::layers_from_hidden`). A layer's own VP Show, where it has one, wins.
+pub fn effective_layers(
+    f: &Viewframe,
+    to_layers: &dyn Fn(&str) -> Vec<String>,
+) -> BTreeMap<String, FrameLayer> {
+    let mut out = f.layers.map.clone();
+    for k in f.hidden.iter().filter(|k| !CELL_KEYS.contains(&k.as_str())) {
+        for id in to_layers(k) {
+            let l = out.entry(id).or_default();
+            if l.show.is_none() {
+                l.show = Some(false);
+            }
+        }
+    }
+    out
+}
+
+/// Rewrites an older frame's hidden kinds as VP Show off on their layers ([`effective_layers`]), keeping only the
+/// section cell's own switches in `hidden`. True when it changed the frame.
+pub fn convert_hidden(f: &mut Viewframe, to_layers: &dyn Fn(&str) -> Vec<String>) -> bool {
+    if f.hidden.iter().all(|k| CELL_KEYS.contains(&k.as_str())) {
+        return false;
+    }
+    f.layers.map = effective_layers(f, to_layers);
+    f.hidden.retain(|k| CELL_KEYS.contains(&k.as_str()));
+    true
+}
+
+/// Clears VP Show (back to the layer) on `layers` (ids as text) in frame `f`, dropping an override left with nothing.
+/// True when it changed the frame.
+pub fn clear_vp_show(f: &mut Viewframe, layers: &[String]) -> bool {
+    let mut changed = false;
+    for id in layers {
+        if let Some(l) = f.layers.get_mut(id)
+            && l.show.is_some()
+        {
+            l.show = None;
+            changed = true;
+            if l.is_empty() {
+                f.layers.remove(id);
+            }
+        }
+    }
+    changed
+}
+
+/// Marks each sheet of `defs` at the indexes `changed` as changed by hand when it was generated.
+fn mark_edited(defs: &mut [SheetDef], changed: &[usize]) {
+    for i in changed {
+        if let Some(a) = defs[*i].auto.as_mut() {
+            a.edited = true;
+        }
+    }
+}
+
+/// "Hide in all viewframes except current": VP Show off for `layers` (ids as text) in every frame of every sheet in
+/// `defs` (all the cave's sheets: Nathan, 2026-12-23) but frame `frame` of sheet `sheet`, which is left as it is.
+/// Convert older frames first ([`convert_hidden`]). A real change marks a generated sheet as changed by hand. A layer
+/// key that is not an id is refused, and a refusal changes nothing.
+pub fn hide_except(
+    defs: &mut [SheetDef],
+    sheet: &str,
+    frame: &str,
+    layers: &[String],
+) -> Result<(), SheetError> {
+    for k in layers {
+        check_layer_key(k)?;
+    }
+    if !defs
+        .iter()
+        .any(|d| d.id == sheet && d.frames.iter().any(|f| f.id == frame))
+    {
+        return Err(SheetError::NoFrame);
+    }
+    let mut changed = Vec::new();
+    for (i, d) in defs.iter_mut().enumerate() {
+        let mut any = false;
+        for f in d
+            .frames
+            .iter_mut()
+            .filter(|f| !(d.id == sheet && f.id == frame))
+        {
+            for id in layers {
+                f.layers.raw.remove(id);
+                let l = f.layers.entry(id.clone()).or_default();
+                if l.show != Some(false) {
+                    l.show = Some(false);
+                    any = true;
+                }
+            }
+        }
+        if any {
+            changed.push(i);
+        }
+    }
+    mark_edited(defs, &changed);
+    Ok(())
+}
+
+/// "Remove viewport overrides": drops every override (VP Show and VP look) of `layers` (ids as text; empty: every
+/// layer) and the trip overrides on those layers (`<trip>|<layer>`; with every layer, the frame's whole trip map) in
+/// frame `at` (`(sheet, frame)`: "here"), or in every frame of every sheet in `defs` when `at` is `None`
+/// ("everywhere": all the cave's sheets, Nathan 2026-12-23). Convert older frames first ([`convert_hidden`]). A real
+/// change marks a generated sheet as changed by hand. A layer key that is not an id is refused, and a refusal
+/// changes nothing.
+pub fn remove_overrides(
+    defs: &mut [SheetDef],
+    at: Option<(&str, &str)>,
+    layers: &[String],
+) -> Result<(), SheetError> {
+    for k in layers {
+        check_layer_key(k)?;
+    }
+    if let Some((sheet, frame)) = at
+        && !defs
+            .iter()
+            .any(|d| d.id == sheet && d.frames.iter().any(|f| f.id == frame))
+    {
+        return Err(SheetError::NoFrame);
+    }
+    let mut changed = Vec::new();
+    for (i, d) in defs.iter_mut().enumerate() {
+        let mut any = false;
+        for f in d
+            .frames
+            .iter_mut()
+            .filter(|f| at.is_none_or(|(s, fr)| d.id == s && f.id == fr))
+        {
+            if layers.is_empty() {
+                any |= f.layers.drop_all();
+                any |= f.trips.drop_all();
+            } else {
+                any |= f.layers.drop_where(|k| layers.iter().any(|l| l == k));
+                any |= f.trips.drop_where(|k| {
+                    k.split_once('|')
+                        .is_some_and(|(_, l)| layers.iter().any(|x| x == l))
+                });
+            }
+        }
+        if any {
+            changed.push(i);
+        }
+    }
+    mark_edited(defs, &changed);
+    Ok(())
+}
+
+/// The furniture a sheet may have.
+pub const PIECE_KINDS: [&str; 5] = ["title", "bar", "key", "legend", "north"];
+
+/// Puts the piece `kind` on `def` (at its packed place) or takes it off. Nothing when it is already so; a change
+/// marks a generated sheet as changed by hand. An unknown kind is refused.
+pub fn set_piece(def: &mut SheetDef, kind: &str, on: bool) -> Result<(), SheetError> {
+    if !PIECE_KINDS.contains(&kind) {
+        return Err(SheetError::UnknownPiece);
+    }
+    let has = def.pieces.iter().any(|p| p.kind == kind);
+    if has == on {
+        return Ok(());
+    }
+    if on {
+        def.pieces.push(PieceDef {
+            kind: kind.to_string(),
+            frame: String::new(),
+            at: None,
+            extra: Default::default(),
+        });
+    } else {
+        def.pieces.retain(|p| p.kind != kind);
+    }
+    if let Some(a) = def.auto.as_mut() {
+        a.edited = true;
+    }
+    Ok(())
+}
+
 /// One change to a sheet; `None` leaves that setting as it is.
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 #[serde(default)]
@@ -398,18 +1068,15 @@ pub struct SheetEdit {
     pub paper: Option<String>,
     /// Portrait.
     pub turned: Option<bool>,
-    /// Keep a band under the frame clear for the title.
-    pub band: Option<bool>,
 }
 
-/// Changes a sheet's name, paper, way up or band. A name must be given and no other sheet of `others` may have it
-/// (ignoring case and spaces at the ends); a new paper, way up or band refits the frames ([`repaper`]). A real
+/// Changes a sheet's name, paper or way up. A name must be given and no other sheet of `others` may have it
+/// (ignoring case and spaces at the ends); a new paper or way up refits the frames ([`repaper`]). A real
 /// change marks a generated sheet as changed by hand.
 pub fn edit_sheet(
     def: &mut SheetDef,
     others: &[SheetDef],
     e: &SheetEdit,
-    filled: &BTreeMap<String, String>,
 ) -> Result<(), SheetError> {
     if let Some(n) = &e.name {
         let n = n.trim();
@@ -438,11 +1105,8 @@ pub fn edit_sheet(
     if let Some(t) = e.turned {
         def.turned = t;
     }
-    if let Some(b) = e.band {
-        def.band = b;
-    }
-    if def.paper != before.paper || def.turned != before.turned || def.band != before.band {
-        repaper(&before, def, filled);
+    if def.paper != before.paper || def.turned != before.turned {
+        repaper(&before, def);
     }
     if *def != before
         && let Some(a) = def.auto.as_mut()
@@ -455,14 +1119,14 @@ pub fn edit_sheet(
 /// How near each edge of a frame must be to the old usable box for the frame to count as filling it, inches.
 const FILLS_TOLERANCE: f64 = 0.05;
 
-/// After a sheet's paper, way up or band changed (`before` is the sheet as it was): the main frame (the first, when
+/// After a sheet's paper or way up changed (`before` is the sheet as it was): the main frame (the first, when
 /// it is not a section cell) and any frame that filled the old usable box (each edge within [`FILLS_TOLERANCE`])
 /// fill the new one; any other keeps its size in inches unless it is bigger than the new usable box, when it shrinks
 /// to that box about its own middle, and is then moved back inside the margin. No frame's map centre or scale
 /// changes. Furniture a person moved stays where it was put.
-pub fn repaper(before: &SheetDef, def: &mut SheetDef, filled: &BTreeMap<String, String>) {
-    let old = default_rect(before, &effective_values(before, filled));
-    let Some(new) = default_rect(def, &effective_values(def, filled)) else {
+pub fn repaper(before: &SheetDef, def: &mut SheetDef) {
+    let old = default_rect(before);
+    let Some(new) = default_rect(def) else {
         return;
     };
     let Some((w, h)) = paper_size(def) else {
@@ -557,7 +1221,7 @@ pub fn render(def: &SheetDef, ctx: &Context) -> Option<Rendered> {
         name: &name,
         lines: &lines,
     };
-    let packed = pack(def, w, &words);
+    let packed = pack(def, w, &words, ctx);
     let mut warnings = Vec::new();
     let mut shapes = vec![Shape::Rect {
         a: [m, m],
@@ -576,6 +1240,9 @@ pub fn render(def: &SheetDef, ctx: &Context) -> Option<Rendered> {
             hidden: f.hidden.clone(),
             label: f.label.clone(),
             shows: f.shows.clone(),
+            layers: f.layers.map.clone(),
+            hide: Vec::new(),
+            drop: Vec::new(),
         })
         .collect();
     for d in &def.pieces {
@@ -607,7 +1274,7 @@ pub fn render(def: &SheetDef, ctx: &Context) -> Option<Rendered> {
             a: [x - pad, y - pad],
             b: [x + piece.w + pad, y + piece.h + pad],
         });
-        piece_shapes(&mut shapes, &piece, [m, m], &words, fpi, &north);
+        piece_shapes(&mut shapes, &piece, [m, m], &words, fpi, &north, &ctx.page);
         if x < m - 1e-9 || y < m - 1e-9 || x + piece.w > w - m + 1e-9 || y + piece.h > h - m + 1e-9
         {
             warnings.push(format!("The {} runs past the margin.", d.kind));
@@ -647,10 +1314,16 @@ pub fn render(def: &SheetDef, ctx: &Context) -> Option<Rendered> {
                 });
             }
         } else if !f.label.is_empty() {
+            let s = f.label.to_uppercase();
             shapes.push(Shape::Text {
-                at: [f.rect[0] + 0.08, f.rect[3] - 0.08 - TEXT.heading],
+                at: label_origin(
+                    f.rect,
+                    &f.label_at,
+                    text_len(&s, TEXT.heading),
+                    TEXT.heading,
+                ),
                 h: TEXT.heading,
-                s: f.label.to_uppercase(),
+                s,
             });
         }
     }
@@ -762,10 +1435,10 @@ pub struct Gen<'a> {
     pub bar: bool,
     /// A north arrow on every sheet.
     pub north: bool,
+    /// A key to the passage fill on every sheet.
+    pub key: bool,
     /// A title block on the first sheet.
     pub title: bool,
-    /// Footer band kept clear under each frame, inches (0: furniture over the map).
-    pub footer_inches: f64,
 }
 
 /// The id of a generated sheet.
@@ -805,7 +1478,7 @@ pub fn generate(g: &Gen) -> Vec<SheetDef> {
                     extra: Default::default(),
                 });
             }
-            for (on, k) in [(g.bar, "bar"), (g.north, "north")] {
+            for (on, k) in [(g.bar, "bar"), (g.key, "key"), (g.north, "north")] {
                 if on {
                     pieces.push(PieceDef {
                         kind: k.into(),
@@ -828,20 +1501,23 @@ pub fn generate(g: &Gen) -> Vec<SheetDef> {
                 turned: g.layout.turned,
                 frames: vec![Viewframe {
                     id: "main".into(),
-                    rect: [m, m + g.footer_inches, pw - m, ph - m],
+                    rect: [m, m, pw - m, ph - m],
                     center: c,
                     feet_per_inch: g.feet_per_inch,
                     twist: 0.0,
                     locked: false,
                     hidden: Vec::new(),
+                    layers: Default::default(),
+                    trips: Default::default(),
                     clip: Vec::new(),
                     label: String::new(),
+                    label_at: String::new(),
                     shows: String::new(),
                     extra: Default::default(),
                 }],
                 pieces,
                 values: g.values.clone(),
-                band: g.footer_inches > 0.0,
+                band: false,
                 auto: Some(Auto {
                     group: g.group.to_string(),
                     tile: t.id.clone(),
@@ -960,7 +1636,7 @@ fn section_sheet(g: &SectionGen, n: usize) -> SheetDef {
         frames: Vec::new(),
         pieces,
         values: g.values.clone(),
-        band: true,
+        band: false,
         auto: Some(Auto {
             group: g.group.to_string(),
             tile,
@@ -973,9 +1649,9 @@ fn section_sheet(g: &SectionGen, n: usize) -> SheetDef {
     }
 }
 
-/// The usable box of a sheet (paper less margins and the title band), inches.
-fn usable(def: &SheetDef, filled: &BTreeMap<String, String>) -> Option<[f64; 4]> {
-    default_rect(def, &effective_values(def, filled))
+/// The usable box of a sheet (paper less margins), inches.
+fn usable(def: &SheetDef) -> Option<[f64; 4]> {
+    default_rect(def)
 }
 
 /// The frame of one section whose cell has its lower left corner at `(x0, y0)`.
@@ -996,8 +1672,11 @@ fn section_frame(g: &SectionGen, s: &SectionBox, x0: f64, y0: f64) -> Viewframe 
         twist: 0.0,
         locked: false,
         hidden: g.hidden.to_vec(),
+        layers: Default::default(),
+        trips: Default::default(),
         clip: Vec::new(),
         label: s.label.clone(),
+        label_at: String::new(),
         shows: format!("section:{}", s.station),
         extra: Default::default(),
     }
@@ -1006,17 +1685,29 @@ fn section_frame(g: &SectionGen, s: &SectionBox, x0: f64, y0: f64) -> Viewframe 
 /// The boxes the furniture of `def` takes on the paper (title block, scale bar, north arrow),
 /// `[x0, y0, x1, y1]` inches, where [`render`] puts them.
 fn furniture_boxes(def: &SheetDef, filled: &BTreeMap<String, String>) -> Vec<[f64; 4]> {
+    furniture_boxes_in(
+        def,
+        &Context {
+            filled: filled.clone(),
+            ..Context::default()
+        },
+    )
+}
+
+/// The boxes the furniture of `def` takes on the paper, `[x0, y0, x1, y1]` inches, where [`render`] puts them with
+/// `ctx` (its page look and legend size count).
+pub fn furniture_boxes_in(def: &SheetDef, ctx: &Context) -> Vec<[f64; 4]> {
     let Some((w, _)) = paper_size(def) else {
         return Vec::new();
     };
-    let values = effective_values(def, filled);
+    let values = effective_values(def, &ctx.filled);
     let (name, lines) = title_words(&values);
     let words = Title {
         name: &name,
         lines: &lines,
     };
     let m = MARGIN_INCHES;
-    let packed = pack(def, w, &words);
+    let packed = pack(def, w, &words, ctx);
     def.pieces
         .iter()
         .filter_map(|d| {
@@ -1159,7 +1850,7 @@ pub fn best_section_scale(
         },
         1,
     );
-    let Some(area) = usable(&probe, filled) else {
+    let Some(area) = usable(&probe) else {
         return rows.last().copied().unwrap_or(50.0);
     };
     for fpi in &rows {
@@ -1178,13 +1869,8 @@ pub fn best_section_scale(
 }
 
 /// True when some section's cell is bigger than the usable box of `def` at the scale.
-pub fn section_too_big(
-    def: &SheetDef,
-    sections: &[SectionBox],
-    feet_per_inch: f64,
-    filled: &BTreeMap<String, String>,
-) -> bool {
-    usable(def, filled).is_some_and(|r| {
+pub fn section_too_big(def: &SheetDef, sections: &[SectionBox], feet_per_inch: f64) -> bool {
+    usable(def).is_some_and(|r| {
         sections.iter().any(|s| {
             let (cw, ch) = section_cell(s, feet_per_inch);
             cw > r[2] - r[0] + 1e-9 || ch > r[3] - r[1] + 1e-9
@@ -1285,11 +1971,11 @@ pub fn blank(
             })
             .collect(),
         values: Values::new(),
-        band: true,
+        band: false,
         auto: None,
         extra: Default::default(),
     };
-    let rect = default_rect(&def, &effective_values(&def, &BTreeMap::new()))?;
+    let rect = default_rect(&def)?;
     def.frames.push(Viewframe {
         id: "main".into(),
         rect,
@@ -1298,12 +1984,298 @@ pub fn blank(
         twist: 0.0,
         locked: false,
         hidden: Vec::new(),
+        layers: Default::default(),
+        trips: Default::default(),
         clip: Vec::new(),
         label: String::new(),
+        label_at: String::new(),
         shows: String::new(),
         extra: Default::default(),
     });
     Some(def)
+}
+
+/// The grid step [`largest_free_rect`] looks at the paper in, inches.
+pub const FREE_STEP: f64 = 0.125;
+/// Room kept between a new frame and what is already on the paper, inches.
+pub const FREE_GAP: f64 = 0.1;
+/// The smallest free box a new profile frame goes in, inches (`w`, `h`); smaller and it goes in the lower right
+/// quarter instead.
+pub const PROFILE_MIN: (f64, f64) = (1.5, 0.75);
+
+/// True when a frame is the page's background: a plan frame covering at least 90% of the margin box, which other
+/// frames and the furniture sit over.
+fn is_background(f: &Viewframe, area: [f64; 4]) -> bool {
+    let a = |r: [f64; 4]| (r[2] - r[0]).max(0.0) * (r[3] - r[1]).max(0.0);
+    let r = f.rect;
+    let inter = [
+        r[0].max(area[0]),
+        r[1].max(area[1]),
+        r[2].min(area[2]),
+        r[3].min(area[3]),
+    ];
+    is_plan(f) && a(inter) >= 0.9 * a(area)
+}
+
+/// The paper a frame takes, inches: its box, and for a section cell its padding and label line too.
+fn frame_box(f: &Viewframe) -> [f64; 4] {
+    if is_section(f) {
+        [
+            f.rect[0] - CELL_PAD,
+            f.rect[1] - CELL_PAD - CELL_LABEL,
+            f.rect[2] + CELL_PAD,
+            f.rect[3] + CELL_PAD,
+        ]
+    } else {
+        f.rect
+    }
+}
+
+/// The boxes on `def` a new frame keeps clear of: every frame but the background ones, then `blocked`.
+fn taken_boxes(def: &SheetDef, area: [f64; 4], blocked: &[[f64; 4]]) -> Vec<[f64; 4]> {
+    def.frames
+        .iter()
+        .filter(|f| !is_background(f, area))
+        .map(frame_box)
+        .chain(blocked.iter().copied())
+        .collect()
+}
+
+/// The largest axis-aligned rectangle of the margin box that no frame (but a background plan frame covering most of
+/// the page) and no box of `blocked` (the packed furniture, where the map is drawn: what the caller knows) covers,
+/// keeping [`FREE_GAP`] from each; `[x1, y1, x2, y2]` inches on a [`FREE_STEP`] grid. `None` for an unknown paper or
+/// a page with no free cell. Ties go to the lowest, then leftmost.
+pub fn largest_free_rect(def: &SheetDef, blocked: &[[f64; 4]]) -> Option<[f64; 4]> {
+    let area = default_rect(def)?;
+    let boxes: Vec<[f64; 4]> = taken_boxes(def, area, blocked)
+        .into_iter()
+        .filter(|b| b.iter().all(|v| v.is_finite()))
+        .map(|b| {
+            [
+                b[0] - FREE_GAP,
+                b[1] - FREE_GAP,
+                b[2] + FREE_GAP,
+                b[3] + FREE_GAP,
+            ]
+        })
+        .collect();
+    let nx = ((area[2] - area[0]) / FREE_STEP + 1e-9).floor() as usize;
+    let ny = ((area[3] - area[1]) / FREE_STEP + 1e-9).floor() as usize;
+    if nx == 0 || ny == 0 {
+        return None;
+    }
+    let cell = |i: usize, j: usize| {
+        let x0 = area[0] + i as f64 * FREE_STEP;
+        let y0 = area[1] + j as f64 * FREE_STEP;
+        [x0, y0, x0 + FREE_STEP, y0 + FREE_STEP]
+    };
+    let mut free = vec![vec![true; nx]; ny];
+    for b in &boxes {
+        // only the cells the box can reach
+        let i0 = (((b[0] - area[0]) / FREE_STEP).floor().max(0.0) as usize).min(nx);
+        let i1 = (((b[2] - area[0]) / FREE_STEP).ceil().max(0.0) as usize).min(nx);
+        let j0 = (((b[1] - area[1]) / FREE_STEP).floor().max(0.0) as usize).min(ny);
+        let j1 = (((b[3] - area[1]) / FREE_STEP).ceil().max(0.0) as usize).min(ny);
+        for (j, row) in free.iter_mut().enumerate().take(j1).skip(j0) {
+            for (i, f) in row.iter_mut().enumerate().take(i1).skip(i0) {
+                let c = cell(i, j);
+                if c[0] < b[2] && c[2] > b[0] && c[1] < b[3] && c[3] > b[1] {
+                    *f = false;
+                }
+            }
+        }
+    }
+    // largest rectangle under each row's histogram of free cells running down from it
+    let mut heights = vec![0usize; nx];
+    let mut best: Option<(usize, [usize; 4])> = None;
+    for (j, row) in free.iter().enumerate() {
+        for (h, f) in heights.iter_mut().zip(row) {
+            *h = if *f { *h + 1 } else { 0 };
+        }
+        let mut stack: Vec<usize> = Vec::new();
+        for i in 0..=nx {
+            let cur = if i < nx { heights[i] } else { 0 };
+            while let Some(&top) = stack.last() {
+                if heights[top] <= cur {
+                    break;
+                }
+                stack.pop();
+                let h = heights[top];
+                let left = stack.last().map_or(0, |l| l + 1);
+                let area_cells = h * (i - left);
+                if best.is_none_or(|(a, _)| area_cells > a) {
+                    best = Some((area_cells, [left, j + 1 - h, i, j + 1]));
+                }
+            }
+            stack.push(i);
+        }
+    }
+    let (_, [i0, j0, i1, j1]) = best?;
+    Some([
+        area[0] + i0 as f64 * FREE_STEP,
+        area[1] + j0 as f64 * FREE_STEP,
+        area[0] + i1 as f64 * FREE_STEP,
+        area[1] + j1 as f64 * FREE_STEP,
+    ])
+}
+
+/// The first plan frame of `def` (the one a profile or inset takes its scale and turn from), else its first frame.
+fn main_frame(def: &SheetDef) -> Option<&Viewframe> {
+    def.frames
+        .iter()
+        .find(|f| is_plan(f))
+        .or_else(|| def.frames.first())
+}
+
+/// The first `<prefix>-N` no frame of `def` has.
+fn next_frame_id(def: &SheetDef, prefix: &str) -> String {
+    (1..)
+        .map(|n| format!("{prefix}-{n}"))
+        .find(|id| !def.frames.iter().any(|f| &f.id == id))
+        .unwrap_or_default()
+}
+
+/// A feet-per-inch held to the frame scale range ([`RATIO_RANGE`]).
+fn clamp_fpi(fpi: f64) -> f64 {
+    if !fpi.is_finite() || fpi <= 0.0 {
+        return 50.0;
+    }
+    (fpi * 12.0).clamp(RATIO_RANGE.0, RATIO_RANGE.1) / 12.0
+}
+
+/// A new frame on `def`, marking a generated sheet as changed by hand.
+fn push_frame(def: &mut SheetDef, f: Viewframe) -> String {
+    let id = f.id.clone();
+    def.frames.push(f);
+    if let Some(a) = def.auto.as_mut() {
+        a.edited = true;
+    }
+    id
+}
+
+/// Adds a frame showing run `run`'s extended profile (L6): at the main frame's scale, untwisted, its map centre the
+/// middle of the run's band `band` (`[min_along, min_up, max_along, max_up]` metres), sized to the band plus padding
+/// but no bigger than the largest free rectangle of the page ([`largest_free_rect`] with `blocked`), centred in it;
+/// when that is smaller than [`PROFILE_MIN`] it goes in the lower right quarter of the margin box. Labelled
+/// [`PROFILE_LABEL`]. A sheet may hold several. Returns the new frame's id.
+pub fn add_profile_frame(
+    def: &mut SheetDef,
+    run: &str,
+    band: [f64; 4],
+    blocked: &[[f64; 4]],
+) -> Result<String, SheetError> {
+    let run = run.trim();
+    if run.is_empty() {
+        return Err(SheetError::NotProfile);
+    }
+    if band.iter().any(|v| !v.is_finite()) {
+        return Err(SheetError::BadNumber);
+    }
+    let area = default_rect(def).ok_or(SheetError::UnknownPaper)?;
+    let fpi = clamp_fpi(main_frame(def).map_or(50.0, |f| f.feet_per_inch));
+    let k = FT_PER_M / fpi;
+    let pad = 0.4;
+    let want_w = ((band[2] - band[0]).abs() * k + pad).max(PROFILE_MIN.0);
+    let want_h = ((band[3] - band[1]).abs() * k + pad).max(PROFILE_MIN.1);
+    let room = largest_free_rect(def, blocked)
+        .filter(|r| r[2] - r[0] >= PROFILE_MIN.0 - 1e-9 && r[3] - r[1] >= PROFILE_MIN.1 - 1e-9)
+        .unwrap_or([
+            (area[0] + area[2]) / 2.0,
+            area[1],
+            area[2],
+            (area[1] + area[3]) / 2.0,
+        ]);
+    let (w, h) = (want_w.min(room[2] - room[0]), want_h.min(room[3] - room[1]));
+    let mid = [(room[0] + room[2]) / 2.0, (room[1] + room[3]) / 2.0];
+    let f = Viewframe {
+        id: next_frame_id(def, "profile"),
+        rect: [
+            mid[0] - w / 2.0,
+            mid[1] - h / 2.0,
+            mid[0] + w / 2.0,
+            mid[1] + h / 2.0,
+        ],
+        center: [(band[0] + band[2]) / 2.0, (band[1] + band[3]) / 2.0],
+        feet_per_inch: fpi,
+        twist: 0.0,
+        locked: false,
+        hidden: Vec::new(),
+        layers: Default::default(),
+        trips: Default::default(),
+        clip: Vec::new(),
+        label: PROFILE_LABEL.to_string(),
+        label_at: String::new(),
+        shows: format!("{PROFILE_SHOWS}{run}"),
+        extra: Default::default(),
+    };
+    Ok(push_frame(def, f))
+}
+
+/// The share of the margin box's width an inset frame takes.
+pub const INSET_SHARE: f64 = 0.2;
+
+/// Adds a small frame showing the whole cave (L7): [`INSET_SHARE`] of the margin box wide, as tall as the cave's
+/// shape asks (between 0.45 and 1 times its width, and no more than a third of the box's height), turned like the
+/// main frame and scaled so the cave's plan box `cave` (`[min_e, min_n, max_e, max_n]` metres) fits inside with
+/// padding. It goes in the top right corner, or the top left when that one is free and the right is not (frames
+/// other than a background one, and `blocked`, count); when both are taken, the one less covered. Labelled
+/// [`INSET_LABEL`]. Returns the new frame's id.
+pub fn add_inset_frame(
+    def: &mut SheetDef,
+    cave: [f64; 4],
+    blocked: &[[f64; 4]],
+) -> Result<String, SheetError> {
+    if cave.iter().any(|v| !v.is_finite()) {
+        return Err(SheetError::BadNumber);
+    }
+    let area = default_rect(def).ok_or(SheetError::UnknownPaper)?;
+    let twist = main_frame(def).map_or(0.0, |f| f.twist);
+    // the cave's box as the turned frame sees it
+    let (c, s) = (twist.to_radians().cos(), twist.to_radians().sin());
+    let (cw0, ch0) = ((cave[2] - cave[0]).abs(), (cave[3] - cave[1]).abs());
+    let cw = (cw0 * c.abs() + ch0 * s.abs()).max(1e-3);
+    let ch = (cw0 * s.abs() + ch0 * c.abs()).max(1e-3);
+    let (aw, ah) = (area[2] - area[0], area[3] - area[1]);
+    let w = aw * INSET_SHARE;
+    let h = (w * ch / cw).clamp(w * 0.45, w).min(ah / 3.0);
+    let pad = 0.1;
+    let k = ((w - 2.0 * pad) / cw).min((h - 2.0 * pad) / ch).max(1e-9);
+    let fpi = clamp_fpi(FT_PER_M / k);
+    let taken = taken_boxes(def, area, blocked);
+    let covered = |r: [f64; 4]| -> f64 {
+        taken
+            .iter()
+            .map(|b| {
+                let x = (r[2].min(b[2]) - r[0].max(b[0])).max(0.0);
+                let y = (r[3].min(b[3]) - r[1].max(b[1])).max(0.0);
+                x * y
+            })
+            .sum()
+    };
+    let right = [area[2] - w, area[3] - h, area[2], area[3]];
+    let left = [area[0], area[3] - h, area[0] + w, area[3]];
+    let rect = if covered(left) + 1e-9 < covered(right) {
+        left
+    } else {
+        right
+    };
+    let f = Viewframe {
+        id: next_frame_id(def, "inset"),
+        rect,
+        center: [(cave[0] + cave[2]) / 2.0, (cave[1] + cave[3]) / 2.0],
+        feet_per_inch: fpi,
+        twist,
+        locked: false,
+        hidden: Vec::new(),
+        layers: Default::default(),
+        trips: Default::default(),
+        clip: Vec::new(),
+        label: INSET_LABEL.to_string(),
+        label_at: String::new(),
+        shows: INSET_SHOWS.to_string(),
+        extra: Default::default(),
+    };
+    Ok(push_frame(def, f))
 }
 
 /// The scale bar's printed length in inches for a viewframe (what its drawn blocks add up to).

@@ -12,11 +12,18 @@ import type { CompleteName, SetupName } from './tour';
 export const shown = (e: Element | null): e is HTMLElement =>
   !!e && (e as HTMLElement).getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[inert], [aria-hidden="true"]');
 
+/** The dock tab of the panel titled `title`; the Map's tab adds the open cave's name ("Map - Pitfall Cave"). */
+const dockTab = (title: string) =>
+  [...document.querySelectorAll<HTMLElement>('.dv-tab')].find((t) => {
+    const text = t.textContent?.trim() ?? '';
+    return text === title || text.startsWith(`${title} - `);
+  });
+
 /** The element a step points at, or null when it is not on screen right now. */
 export function find(target: string): HTMLElement | null {
   if (target.startsWith('panel:')) {
     const title = target.slice('panel:'.length);
-    const tab = [...document.querySelectorAll('.dv-tab')].find((t) => t.textContent?.trim() === title);
+    const tab = dockTab(title);
     const group = tab?.closest('.dv-groupview') as HTMLElement | null;
     return shown(group) ? group : null;
   }
@@ -53,12 +60,18 @@ export function runSetup(name: SetupName) {
     case 'endCommand':
       click('tool-Done'); // a running command (the Wall tool) has a Done button; it shows its own ribbon tab and hides the others
       break;
+    case 'showMap':
+      showPanel('map'); // its ribbon tab comes forward with it, even when the Map was already the active panel
+      break;
     case 'showNotebook':
       click('tool-Done'); // coming Back from drawing: a running tool would keep its own ribbon tab up
       showPanel('notebook');
       break;
     case 'showScans':
       showPanel('scans');
+      break;
+    case 'showProfile':
+      showPanel('profile');
       break;
     case 'openLinework':
       click('tool-Done'); // coming Back from drawing: the Wall tool may still be running
@@ -90,7 +103,7 @@ let lastActivate = 0;
  */
 export function ensurePanel(title: string) {
   if (Date.now() - lastActivate < 500) return;
-  const tab = [...document.querySelectorAll<HTMLElement>('.dv-tab')].find((t) => t.textContent?.trim() === title);
+  const tab = dockTab(title);
   if (!tab) {
     const id = PANEL_IDS[title];
     if (id) {

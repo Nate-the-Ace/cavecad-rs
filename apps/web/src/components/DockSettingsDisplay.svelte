@@ -1,12 +1,13 @@
 <script lang="ts">
   // User window > Options > Display (the dock layout: desktop, web, iPad): dark, light or follow the system and the
   // highlight colour (lib/theme.ts, the same choice the phone's Settings > Display makes), the units (a mirror of the
-  // View tab's Units group: the same setUnits), the compact ribbon and resetting the panel layout. Dock-sized rows of
+  // View tab's Units group: the same setUnits), Layer looks (the working views in layers' looks: the option the Look
+  // groups switch), the compact ribbon and resetting the panel layout. Dock-sized rows of
   // its own; the phone's `.phone .set` rules are not used here.
   import { Moon, Sun, MonitorCog } from '@lucide/svelte';
   import { onMount } from 'svelte';
   import { PRESETS, choose, currentChoice, load, onTheme, type Choice, type Mode } from '../lib/theme';
-  import { cave, setCompactRibbon, setUnits } from '../lib/cave.svelte';
+  import { cave, option, setCompactRibbon, setOption, setUnits } from '../lib/cave.svelte';
   import GridSettings from './GridSettings.svelte';
   import SnapSettings from './SnapSettings.svelte';
   import { resetLayout } from '../lib/workspace.svelte';
@@ -45,6 +46,7 @@
       <button class:on={cave.units === 'imperial'} aria-pressed={cave.units === 'imperial'} onclick={() => setUnits('imperial')}>Imperial</button>
     </div>
   </div>
+  <label class="row check" title="The Map, Profile and Cross Section draw every line in its layer's look, as sheets do"><input type="checkbox" checked={option('layerLooks', false)} onchange={(e) => setOption('layerLooks', e.currentTarget.checked)} /> Layer looks</label>
   <label class="row check"><input type="checkbox" checked={cave.compactRibbon} onchange={(e) => setCompactRibbon(e.currentTarget.checked)} /> Compact ribbon (every group folds into a dropdown)</label>
   <GridSettings />
   <SnapSettings />

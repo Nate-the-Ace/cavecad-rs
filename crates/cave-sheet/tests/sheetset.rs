@@ -46,8 +46,8 @@ fn make(l: &tile::Layout, fpi: f64) -> Vec<SheetDef> {
         values: &values,
         bar: true,
         north: true,
+        key: false,
         title: true,
-        footer_inches: 0.0,
     })
 }
 
@@ -370,4 +370,276 @@ fn regenerating_keeps_a_newer_versions_keys_on_the_grid_record_furniture_and_mat
         title.extra["frill"], "lace",
         "and the piece, matched by kind"
     );
+}
+
+#[test]
+fn a_wrapped_north_arrow_does_not_shrink_the_frame() {
+    // the narrowest way up of the smallest paper: title, bar and north do not fit on one row
+    let paper = papers()
+        .into_iter()
+        .min_by(|a, b| a.h.total_cmp(&b.h))
+        .unwrap();
+    let words = cave_sheet::Title {
+        name: "Pitfall Cave",
+        lines: &["Surveyed by the team".to_string()],
+    };
+    let wants = cave_sheet::Wants {
+        title: true,
+        bar: true,
+        north: true,
+        key: false,
+        legend: false,
+        legend_entries: 0,
+    };
+    let f = cave_sheet::furniture_for(paper.h, wants, &words);
+    assert!(
+        f.rows >= 2,
+        "the arrow wraps to a second row on {}",
+        paper.name
+    );
+    let m = cave_sheet::MARGIN_INCHES;
+    // the quick sheet: the map takes the whole margin box, the furniture sits over it on a backing
+    let s = cave_sheet::layout(&paper, true, 50.0, wants, &words);
+    assert_eq!(s.map, [m, m, s.w - m, s.h - m]);
+    let backs = s
+        .shapes
+        .iter()
+        .filter(|sh| matches!(sh, cave_sheet::Shape::Back { .. }))
+        .count();
+    assert_eq!(backs, 3, "each piece has its paper backing");
+    // a stored sheet: its main frame fills the whole margin box too
+    let d = blank("s1", "Sheet 1", paper.name, true, [0.0, 0.0], 50.0).unwrap();
+    let (w, h) = paper_size(&d).unwrap();
+    assert_eq!(d.frames[0].rect, [m, m, w - m, h - m]);
+    assert_eq!(default_rect(&d), Some([m, m, w - m, h - m]));
+    // and a generated grid's sheets
+    let l = grid(
+        BBox {
+            min_x: 0.0,
+            min_y: 0.0,
+            max_x: 900.0,
+            max_y: 400.0,
+        },
+        50.0,
+        Some(false),
+    );
+    for s in make(&l, 50.0) {
+        let (w, h) = paper_size(&s).unwrap();
+        assert_eq!(s.frames[0].rect, [m, m, w - m, h - m]);
+        assert!(!s.band);
+    }
+}
+
+// Spec 2026-12-23-sheet-passage-design C5: the key is a furniture piece packed with the others, over the map.
+
+fn all_wants(key: bool) -> cave_sheet::Wants {
+    cave_sheet::Wants {
+        title: true,
+        bar: true,
+        north: true,
+        key,
+        legend: false,
+        legend_entries: 0,
+    }
+}
+
+fn key_words() -> (String, Vec<String>) {
+    (
+        "Pitfall Cave".to_string(),
+        vec!["Surveyed by the team".to_string()],
+    )
+}
+
+#[test]
+fn the_key_packs_on_one_row_with_the_others_on_wide_paper() {
+    let (name, lines) = key_words();
+    let words = cave_sheet::Title {
+        name: &name,
+        lines: &lines,
+    };
+    let f = cave_sheet::furniture_for(17.0, all_wants(true), &words);
+    assert_eq!(f.rows, 1, "{f:?}");
+    let kinds: Vec<_> = f.pieces.iter().map(|p| p.kind).collect();
+    assert_eq!(kinds, ["title", "bar", "key", "north"]);
+    let key = &f.pieces[2];
+    assert_eq!((key.w, key.h), cave_sheet::KEY_INCHES);
+    // nothing overlaps along the row, and the arrow keeps the right margin
+    for pair in f.pieces.windows(2) {
+        assert!(pair[0].x + pair[0].w <= pair[1].x + 1e-9, "{pair:?}");
+    }
+    let usable = 17.0 - 2.0 * MARGIN_INCHES;
+    let north = &f.pieces[3];
+    assert!((north.x + north.w - usable).abs() < 1e-9);
+    // without the key the packing is as before
+    let before = cave_sheet::furniture_for(17.0, all_wants(false), &words);
+    assert!(before.pieces.iter().all(|p| p.kind != "key"));
+    assert_eq!(before.pieces.len(), 3);
+}
+
+#[test]
+fn the_key_wraps_to_another_row_when_the_paper_is_narrow() {
+    let (name, lines) = key_words();
+    let words = cave_sheet::Title {
+        name: &name,
+        lines: &lines,
+    };
+    let narrow = 8.5;
+    let f = cave_sheet::furniture_for(narrow, all_wants(true), &words);
+    assert!(f.rows >= 2, "{f:?}");
+    let usable = narrow - 2.0 * MARGIN_INCHES;
+    for p in &f.pieces {
+        assert!(
+            p.x >= -1e-9 && p.x + p.w <= usable + 1e-9,
+            "{p:?} inside the margin"
+        );
+    }
+    assert!(f.pieces.iter().any(|p| p.kind == "key"));
+}
+
+#[test]
+fn the_key_sits_over_the_map_on_a_backing() {
+    let paper = papers()
+        .into_iter()
+        .min_by(|a, b| a.h.total_cmp(&b.h))
+        .unwrap();
+    let (name, lines) = key_words();
+    let words = cave_sheet::Title {
+        name: &name,
+        lines: &lines,
+    };
+    let m = MARGIN_INCHES;
+    for turned in [false, true] {
+        let s = cave_sheet::layout(&paper, turned, 50.0, all_wants(true), &words);
+        assert_eq!(
+            s.map,
+            [m, m, s.w - m, s.h - m],
+            "the map keeps the whole margin box"
+        );
+        let backs = s
+            .shapes
+            .iter()
+            .filter(|sh| matches!(sh, Shape::Back { .. }))
+            .count();
+        assert_eq!(backs, 4, "each piece, the key too, has its paper backing");
+        let ramps: Vec<_> = s
+            .shapes
+            .iter()
+            .filter_map(|sh| match sh {
+                Shape::KeyRamp { rect, caption } => Some((*rect, caption.clone())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ramps.len(), 1);
+        let (r, caption) = &ramps[0];
+        assert!((r[2] - r[0] - cave_sheet::KEY_INCHES.0).abs() < 1e-9);
+        assert!((r[3] - r[1] - cave_sheet::KEY_INCHES.1).abs() < 1e-9);
+        assert!(r[0] >= m - 1e-9 && r[2] <= s.w - m + 1e-9 && r[1] >= m - 1e-9);
+        assert_eq!(caption, cave_sheet::KEY_CAPTION);
+    }
+}
+
+#[test]
+fn a_stored_sheet_with_a_key_piece_draws_it_and_frames_keep_the_margin_box() {
+    let mut d = blank("s1", "Sheet 1", &a3(), false, [0.0, 0.0], 50.0).unwrap();
+    d.pieces.push(PieceDef {
+        kind: "key".into(),
+        frame: String::new(),
+        at: None,
+        extra: Default::default(),
+    });
+    let r = render(&d, &Context::default()).unwrap();
+    assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+    assert_eq!(
+        r.shapes
+            .iter()
+            .filter(|s| matches!(s, Shape::KeyRamp { .. }))
+            .count(),
+        1
+    );
+    let m = MARGIN_INCHES;
+    let (w, h) = paper_size(&d).unwrap();
+    assert_eq!(r.frames[0].rect, [m, m, w - m, h - m]);
+    // a sheet without the piece draws no key
+    let plain = blank("s2", "Sheet 2", &a3(), false, [0.0, 0.0], 50.0).unwrap();
+    let r = render(&plain, &Context::default()).unwrap();
+    assert!(!r.shapes.iter().any(|s| matches!(s, Shape::KeyRamp { .. })));
+}
+
+#[test]
+fn the_key_reads_and_writes_as_json_and_old_records_stay_as_they_were() {
+    // the shape's JSON (the web draws it)
+    let s = Shape::KeyRamp {
+        rect: [1.0, 2.0, 3.2, 2.6],
+        caption: "FLOOR ELEVATION".into(),
+    };
+    assert_eq!(
+        serde_json::to_value(&s).unwrap(),
+        serde_json::json!({"t": "keyramp", "rect": [1.0, 2.0, 3.2, 2.6], "caption": "FLOOR ELEVATION"})
+    );
+    // older shapes keep their JSON
+    assert_eq!(
+        serde_json::to_value(Shape::Back {
+            a: [0.0, 0.0],
+            b: [1.0, 1.0]
+        })
+        .unwrap(),
+        serde_json::json!({"t": "back", "a": [0.0, 0.0], "b": [1.0, 1.0]})
+    );
+    // wants written before the key read with no key
+    let w: cave_sheet::Wants =
+        serde_json::from_str(r#"{"title":true,"bar":true,"north":true}"#).unwrap();
+    assert_eq!(w, all_wants(false));
+    let w: cave_sheet::Wants = serde_json::from_str(r#"{"key":true}"#).unwrap();
+    assert!(w.key && !w.title);
+    // a stored sheet without a key piece reads and writes back unchanged
+    let json = r#"{"id":"x","name":"x","paper":"ANSI B -- 17 x 11",
+        "pieces":[{"kind":"title"},{"kind":"bar"},{"kind":"north"}]}"#;
+    let def: SheetDef = serde_json::from_str(json).unwrap();
+    let kinds: Vec<_> = def.pieces.iter().map(|p| p.kind.as_str()).collect();
+    assert_eq!(kinds, ["title", "bar", "north"]);
+    let back = serde_json::to_value(&def).unwrap();
+    assert!(
+        back["pieces"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|p| p["kind"] != "key")
+    );
+    // and one with it keeps it
+    let json = r#"{"id":"x","name":"x","paper":"ANSI B -- 17 x 11","pieces":[{"kind":"key"}]}"#;
+    let def: SheetDef = serde_json::from_str(json).unwrap();
+    assert_eq!(
+        serde_json::to_value(&def).unwrap()["pieces"][0]["kind"],
+        "key"
+    );
+}
+
+#[test]
+fn a_generated_grid_with_the_key_puts_it_on_every_sheet() {
+    let l = grid(
+        BBox {
+            min_x: 0.0,
+            min_y: 0.0,
+            max_x: 900.0,
+            max_y: 400.0,
+        },
+        50.0,
+        Some(false),
+    );
+    let values = Values::new();
+    let sheets = generate(&Gen {
+        layout: &l,
+        paper: &a3(),
+        feet_per_inch: 50.0,
+        group: "plan",
+        values: &values,
+        bar: true,
+        north: true,
+        key: true,
+        title: true,
+    });
+    assert!(sheets.len() > 1);
+    for s in &sheets {
+        assert!(s.pieces.iter().any(|p| p.kind == "key"), "{}", s.name);
+    }
 }

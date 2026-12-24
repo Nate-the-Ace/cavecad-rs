@@ -27,6 +27,44 @@ export const INK = {
   lift: 0.55,
 };
 
+/** How much of each INK effect to use, as a multiple of today's look (1 = INK as it is, 0 = none). */
+export interface InkStrength {
+  wobble: number;
+  swell: number;
+  taper: number;
+}
+
+/** Today's look: every effect at full INK strength. */
+export const FULL_INK: InkStrength = { wobble: 1, swell: 1, taper: 1 };
+
+/** A Map Style ink setting (each 0 to 1, 0.5 the usual look) as multiples of INK: `strength / 0.5`. Anything unreadable is
+ *  the usual look. */
+export function inkStrength(ink: { wobble?: number; swell?: number; taper?: number } | null | undefined): InkStrength {
+  const k = (v: number | undefined) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(1, Math.max(0, v)) / 0.5 : 1);
+  return { wobble: k(ink?.wobble), swell: k(ink?.swell), taper: k(ink?.taper) };
+}
+
+/**
+ * Tapered ends (Map Style `style.<kind>.taper`, sheets only): the pen widths of an open line thin to a point over
+ * `taperMm` paper millimetres at both ends. A closed line, a line with no length or a taper of 0 is left as it is. The tip
+ * keeps a sliver of width, so it is never read as a lifted pen.
+ */
+export function taperWidths(pts: Pt[], widths: number[] | null, pxPerMm: number, taperMm: number, closed: boolean): number[] | null {
+  const n = pts.length;
+  if (closed || n < 2 || !(taperMm > 0) || !(pxPerMm > 0)) return widths;
+  const s: number[] = [0];
+  for (let i = 1; i < n; i++) s.push(s[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) / pxPerMm);
+  const total = s[n - 1];
+  if (total < 0.05) return widths;
+  const len = Math.min(taperMm, total / 2);
+  return pts.map((_, i) => {
+    const base = widths ? widths[i] : 1;
+    if (base === 0) return 0; // a lifted pen stays lifted
+    const t = Math.min(1, s[i] / len, (total - s[i]) / len);
+    return base * Math.max(0.02, Math.sqrt(Math.max(0, t)));
+  });
+}
+
 /** A seed from a line's id: the same id always gives the same wobble. */
 export function inkSeed(id: string): number {
   let h = 2166136261;
@@ -52,9 +90,10 @@ export interface InkCurve {
 /**
  * The hand-inked version of a curve in screen pixels. `pxPerMm` is how many pixels one paper
  * millimetre is where the line is drawn; `widths` are the line's own (pen-pressure) widths, kept.
- * A closed line has no taper and no pen lifts (an outline should close).
+ * A closed line has no taper and no pen lifts (an outline should close). `strength` scales the wobble, the swell and the
+ * taper's length (default: today's look).
  */
-export function inkCurve(pts: Pt[], widths: number[] | null, id: string, pxPerMm: number, closed: boolean): InkCurve {
+export function inkCurve(pts: Pt[], widths: number[] | null, id: string, pxPerMm: number, closed: boolean, strength: InkStrength = FULL_INK): InkCurve {
   const n = pts.length;
   const base = widths ?? pts.map(() => 1);
   if (n < 2 || !(pxPerMm > 0)) return { pts, widths: base };
@@ -79,12 +118,13 @@ export function inkCurve(pts: Pt[], widths: number[] | null, id: string, pxPerMm
     ty /= tl;
     const t = (s[i] / INK.wobbleWave) * Math.PI * 2;
     const ends = closed ? 1 : Math.min(pin(s[i]), pin(total - s[i]));
-    const off = INK.wobble * wave(seed, t) * ends * pxPerMm;
+    const off = INK.wobble * strength.wobble * wave(seed, t) * ends * pxPerMm;
     out.push([pts[i][0] - ty * off, pts[i][1] + tx * off]);
     // the pen: a slow swell, and a taper at an open line's two ends
-    let f = 1 + INK.swell * wave(seed ^ 0x9e3779b9, t * 0.6);
-    if (!closed) {
-      const taper = Math.min(1, s[i] / INK.taper, (total - s[i]) / INK.taper);
+    let f = Math.max(0.05, 1 + INK.swell * strength.swell * wave(seed ^ 0x9e3779b9, t * 0.6));
+    const taperLen = INK.taper * strength.taper;
+    if (!closed && taperLen > 0) {
+      const taper = Math.min(1, s[i] / taperLen, (total - s[i]) / taperLen);
       f *= INK.tip + (1 - INK.tip) * Math.sqrt(Math.max(0, taper));
     }
     const lifted = lifts.some(([a, b]) => s[i] >= a && s[i] <= b);

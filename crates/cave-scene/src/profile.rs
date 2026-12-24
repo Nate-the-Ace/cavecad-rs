@@ -11,7 +11,7 @@ use cave_profile::{
 };
 use cave_survey::LegKind;
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 /// A run offered in the panel's dropdown.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -58,9 +58,19 @@ pub struct Sketch {
     pub text: String,
     /// How this one line differs from its type's look: `linetype;scale;density`, empty for the type's own.
     pub style: String,
+    /// This line's own look, `#rrggbb;mm;opacity;mask;maskscale` (each empty: By Kind).
+    #[serde(default)]
+    pub look: String,
+    /// Its layer (`cave_layers::view_layer`: a layer of your own, or its view's default layer of its kind), as text;
+    /// empty (and left out of the JSON) only on its kind's plan default layer, whose look is its kind's palette entry.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub layer: String,
     /// Which stretches are straight instead of curved (`Field::FeatureStraight`): one `0` or `1` per point, or empty.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub straight: String,
+    /// True when its layer, its trip or its trip on that layer is locked: drawn, but never picked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 /// A station's cross-section sketches as the band shows them, next to the station.
@@ -92,6 +102,10 @@ pub struct ProfileScene {
     pub stations: Vec<BandDot>,
     /// Surveyed legs as `[s1, z1, s2, z2]`.
     pub legs: Vec<[f64; 4]>,
+    /// The shot of each leg (id as text), in the same order as `legs`: a sheet judges a leg's trip by it.
+    pub leg_shots: Vec<String>,
+    /// What each leg is drawn as (`centerline` or `tie`), in the same order as `legs`.
+    pub leg_kinds: Vec<String>,
     /// Ceiling lines.
     pub ceiling: Vec<Vec<[f64; 2]>>,
     /// Floor lines.
@@ -115,14 +129,28 @@ pub struct ProfileScene {
 /// The ceiling and floor of a band, with splays: the survey's own LRUD and every splay that points
 /// up or down, as the old app drew them. Lines break at junctions, closures and stations with no
 /// vertical evidence.
-fn band_walls(s: &Solved, band: &cave_profile::Band) -> cave_profile::BandWalls {
-    let axes = cave_walls::stations_axes(
-        &s.positions,
-        &s.resolved.legs,
-        cave_walls::AXIS_TOLERANCE_DEG,
-    );
+///
+/// Built from the splays `splay_shown` keeps and only from shots `shot_ok` keeps (their trip shows): a hidden trip's
+/// legs and splays take no part (junctions and pitches are read from the kept legs alone), and a station's LRUD is
+/// left out only where every leg reaching it is hidden, as the plan's walls are built only from what stays. With
+/// nothing hidden it is exactly the band's walls as before.
+fn band_walls(
+    s: &Solved,
+    band: &cave_profile::Band,
+    splay_shown: &dyn Fn(&cave_survey::Splay) -> bool,
+    shot_ok: &dyn Fn(Id) -> bool,
+) -> cave_profile::BandWalls {
+    let legs: Vec<_> = s
+        .resolved
+        .legs
+        .iter()
+        .copied()
+        .filter(|l| shot_ok(l.shot))
+        .collect();
+    let hiding = legs.len() != s.resolved.legs.len();
+    let axes = cave_walls::stations_axes(&s.positions, &legs, cave_walls::AXIS_TOLERANCE_DEG);
     let mut counts: HashMap<Id, usize> = HashMap::new();
-    for l in &s.resolved.legs {
+    for l in &legs {
         *counts.entry(l.from).or_default() += 1;
         *counts.entry(l.to).or_default() += 1;
     }
@@ -133,17 +161,41 @@ fn band_walls(s: &Solved, band: &cave_profile::Band) -> cave_profile::BandWalls 
         )
     };
     let mut splays_at: HashMap<Id, Vec<cave_survey::Splay>> = HashMap::new();
-    for sp in s.ex.splays.iter().filter(|sp| !sp.exclude_from_plot) {
+    for sp in
+        s.ex.splays
+            .iter()
+            .filter(|sp| !sp.exclude_from_plot && shot_ok(sp.shot) && splay_shown(sp))
+    {
         splays_at.entry(sp.from).or_default().push(*sp);
     }
+    // a station's LRUD goes only where legs reach it and every one of them is hidden
+    let reached_kept: HashSet<Id> = legs.iter().flat_map(|l| [l.from, l.to]).collect();
+    let reached_any: HashSet<Id> = s
+        .resolved
+        .legs
+        .iter()
+        .flat_map(|l| [l.from, l.to])
+        .collect();
+    let kept =
+        |m: &HashMap<Id, cave_survey::StationLrud>| -> HashMap<Id, cave_survey::StationLrud> {
+            m.iter()
+                .filter(|(id, _)| reached_kept.contains(*id) || !reached_any.contains(*id))
+                .map(|(id, l)| (*id, *l))
+                .collect()
+        };
+    let (lruds, start_lruds) = if hiding {
+        (kept(&s.ex.lruds), kept(&s.ex.start_lruds))
+    } else {
+        (s.ex.lruds.clone(), s.ex.start_lruds.clone())
+    };
     band_wall_runs(
         band,
         &WallInput {
             splays_at: &splays_at,
             readings: &s.ex.readings,
-            lruds: &s.ex.lruds,
-            start_lruds: &s.ex.start_lruds,
-            legs: &s.resolved.legs,
+            lruds: &lruds,
+            start_lruds: &start_lruds,
+            legs: &legs,
             is_junction: &is_junction,
             flat_deg: FLAT_SPLAY_DEG,
         },
@@ -211,8 +263,22 @@ pub fn runs(doc: &Document, use_adjustment: bool) -> Vec<RunInfo> {
         .collect()
 }
 
-/// The band for one run with its sketches, or `None` if the cave has no such run.
+/// The band for one run with its sketches, or `None` if the cave has no such run. Everything shows (sheets and the
+/// views' own frames use this; the Profile panel uses [`profile_scene_filtered`]).
 pub fn profile_scene(doc: &Document, key: &str, use_adjustment: bool) -> Option<ProfileScene> {
+    profile_scene_filtered(doc, key, use_adjustment, &crate::ViewFilter::default())
+}
+
+/// [`profile_scene`] showing what `filter` leaves visible: sketches by their layer, trip and trip on that layer
+/// (locked ones flagged), legs and splays one thing, one layer (`ViewFilter::shot_shown`: a leg on Centreline, a tie
+/// on Ties, a near-level splay tick on its splay kind's layer), the ceiling and floor on the Profile walls layer, and
+/// the cross sections by their sketches' layers. Stations stay (the band is laid out on them).
+pub fn profile_scene_filtered(
+    doc: &Document,
+    key: &str,
+    use_adjustment: bool,
+    filter: &crate::ViewFilter,
+) -> Option<ProfileScene> {
     let s = solve(doc, use_adjustment);
     let g = graph(&s);
     let z_of = |id: Id| s.positions.get(&id).map(|p| p.z);
@@ -231,6 +297,7 @@ pub fn profile_scene(doc: &Document, key: &str, use_adjustment: bool) -> Option<
             let e = doc.entity(id)?;
             if e.text(Field::FeatureView) != cave_draw::VIEW_PROFILE
                 || e.text(Field::FeatureRun) != key
+                || !filter.thing_shown(doc, id)
             {
                 return None;
             }
@@ -249,12 +316,15 @@ pub fn profile_scene(doc: &Document, key: &str, use_adjustment: bool) -> Option<
                 closed: anchored.closed,
                 text: e.text(Field::FeatureText),
                 style: e.text(Field::FeatureStyle),
+                look: cave_draw::item_look_text(e),
+                layer: crate::own_layer_text(doc, id),
                 straight: e.text(Field::FeatureStraight),
+                locked: filter.thing_locked(doc, id),
             })
         })
         .collect();
 
-    let all_sketches = crate::sketches_by_station(doc, &crate::ViewFilter::default());
+    let all_sketches = crate::sketches_by_station(doc, filter);
     let placed = crate::placements(doc, "profile");
     let sections: Vec<BandSection> = band
         .stations
@@ -270,9 +340,24 @@ pub fn profile_scene(doc: &Document, key: &str, use_adjustment: bool) -> Option<
             })
         })
         .collect();
-    let walls = band_walls(&s, &band);
-    let (ceiling, floor) = (walls.ceiling, walls.floor);
-    let flat: Vec<[f64; 2]> = walls.flat.iter().map(|f| f.at).collect();
+    // a hidden trip's shots take no part in the ceiling and floor (its legs and splays are left out first)
+    let trip_ok =
+        |shot: Id| filter.trip_shown(doc.entity(shot).and_then(|e| e.reference(Field::ShotTrip)));
+    let walls = band_walls(&s, &band, &|_| true, &trip_ok);
+    let (ceiling, floor) = if filter.type_shown("profile-wall") {
+        (walls.ceiling, walls.floor)
+    } else {
+        (Vec::new(), Vec::new())
+    };
+    // the ceiling and floor are drawings of their own; the near-level ticks are splays, each on its kind's layer
+    let ticks = if filter.is_empty() {
+        walls.flat
+    } else {
+        let splay_shown =
+            |sp: &cave_survey::Splay| filter.shot_shown(doc, sp.shot, crate::splay_type(sp));
+        band_walls(&s, &band, &splay_shown, &trip_ok).flat
+    };
+    let flat: Vec<[f64; 2]> = ticks.iter().map(|f| f.at).collect();
     let mut pts: Vec<[f64; 2]> = band.stations.iter().map(|x| [x.s, x.z]).collect();
     pts.extend(ceiling.iter().chain(&floor).flatten().copied());
     pts.extend(flat.iter().copied());
@@ -294,6 +379,15 @@ pub fn profile_scene(doc: &Document, key: &str, use_adjustment: bool) -> Option<
             s.labels[&id]
         )
     });
+    let shown_legs: Vec<_> = band
+        .legs
+        .iter()
+        .filter(|l| match l.kind {
+            LegKind::Closure => false,
+            LegKind::Tie => filter.shot_shown(doc, l.shot, "tie"),
+            LegKind::New => filter.shot_shown(doc, l.shot, "centerline"),
+        })
+        .collect();
     Some(ProfileScene {
         key: band.key,
         tie: band.tie.map(|t| s.labels[&t].clone()),
@@ -308,11 +402,21 @@ pub fn profile_scene(doc: &Document, key: &str, use_adjustment: bool) -> Option<
                 down: x.down,
             })
             .collect(),
-        legs: band
-            .legs
+        legs: shown_legs
             .iter()
-            .filter(|l| l.kind != LegKind::Closure)
             .map(|l| [l.from_s, l.from_z, l.to_s, l.to_z])
+            .collect(),
+        leg_shots: shown_legs.iter().map(|l| l.shot.to_string()).collect(),
+        leg_kinds: shown_legs
+            .iter()
+            .map(|l| {
+                if l.kind == LegKind::Tie {
+                    "tie"
+                } else {
+                    "centerline"
+                }
+                .to_string()
+            })
             .collect(),
         ceiling,
         floor,
@@ -345,9 +449,19 @@ pub struct Sketch3d {
     pub text: String,
     /// How this one line differs from its type's look: `linetype;scale;density`, empty for the type's own.
     pub style: String,
+    /// This line's own look, `#rrggbb;mm;opacity;mask;maskscale` (each empty: By Kind).
+    #[serde(default)]
+    pub look: String,
+    /// Its layer (`cave_layers::view_layer`: a layer of your own, or its view's default layer of its kind), as text;
+    /// empty (and left out of the JSON) only on its kind's plan default layer, whose look is its kind's palette entry.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub layer: String,
     /// Which stretches are straight instead of curved (`Field::FeatureStraight`): one `0` or `1` per point, or empty.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub straight: String,
+    /// True when its layer, its trip or its trip on that layer is locked: drawn, but never picked.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
 }
 
 /// Every profile sketch placed along its run in 3D, so the Map can show it where it belongs: each
@@ -356,6 +470,16 @@ pub struct Sketch3d {
 /// left out. Seen from straight above or below such a drawing collapses onto the centreline, which
 /// is why the viewer hides it there.
 pub fn profile_sketches_3d(doc: &Document, use_adjustment: bool) -> Vec<Sketch3d> {
+    profile_sketches_3d_filtered(doc, use_adjustment, &crate::ViewFilter::default())
+}
+
+/// [`profile_sketches_3d`] with the sketches `filter` hides (by layer, trip and trip on layer) left out and the
+/// locked ones flagged `locked`.
+pub fn profile_sketches_3d_filtered(
+    doc: &Document,
+    use_adjustment: bool,
+    filter: &crate::ViewFilter,
+) -> Vec<Sketch3d> {
     let s = solve(doc, use_adjustment);
     let g = graph(&s);
     let z_of = |id: Id| s.positions.get(&id).map(|p| p.z);
@@ -365,7 +489,7 @@ pub fn profile_sketches_3d(doc: &Document, use_adjustment: bool) -> Vec<Sketch3d
     let mut out = Vec::new();
     for id in doc.ids_of(Kind::Feature) {
         let Some(e) = doc.entity(id) else { continue };
-        if e.text(Field::FeatureView) != cave_draw::VIEW_PROFILE {
+        if e.text(Field::FeatureView) != cave_draw::VIEW_PROFILE || !filter.thing_shown(doc, id) {
             continue;
         }
         let key = e.text(Field::FeatureRun);
@@ -426,7 +550,10 @@ pub fn profile_sketches_3d(doc: &Document, use_adjustment: bool) -> Vec<Sketch3d
                 closed: anchored.closed,
                 text: e.text(Field::FeatureText),
                 style: e.text(Field::FeatureStyle),
+                look: cave_draw::item_look_text(e),
+                layer: crate::own_layer_text(doc, id),
                 straight: e.text(Field::FeatureStraight),
+                locked: filter.thing_locked(doc, id),
             });
         }
     }
@@ -550,6 +677,79 @@ mod tests {
 
     fn cave() -> Document {
         cave_fixture::from_shot_list(CAVE, ActorId(1)).unwrap()
+    }
+
+    /// The band's walls as they were built before trips could be left out: every leg, splay and LRUD.
+    fn walls_as_before(s: &Solved, band: &cave_profile::Band) -> cave_profile::BandWalls {
+        let axes = cave_walls::stations_axes(
+            &s.positions,
+            &s.resolved.legs,
+            cave_walls::AXIS_TOLERANCE_DEG,
+        );
+        let mut counts: HashMap<Id, usize> = HashMap::new();
+        for l in &s.resolved.legs {
+            *counts.entry(l.from).or_default() += 1;
+            *counts.entry(l.to).or_default() += 1;
+        }
+        let is_junction = |n: Id| {
+            axes.get(&n).map_or_else(
+                || counts.get(&n).copied().unwrap_or(0) > 2,
+                |a| a.is_junction(),
+            )
+        };
+        let mut splays_at: HashMap<Id, Vec<cave_survey::Splay>> = HashMap::new();
+        for sp in s.ex.splays.iter().filter(|sp| !sp.exclude_from_plot) {
+            splays_at.entry(sp.from).or_default().push(*sp);
+        }
+        band_wall_runs(
+            band,
+            &WallInput {
+                splays_at: &splays_at,
+                readings: &s.ex.readings,
+                lruds: &s.ex.lruds,
+                start_lruds: &s.ex.start_lruds,
+                legs: &s.resolved.legs,
+                is_junction: &is_junction,
+                flat_deg: FLAT_SPLAY_DEG,
+            },
+        )
+    }
+
+    #[test]
+    fn with_no_trip_hidden_the_profile_walls_are_as_before() {
+        for name in [
+            "PitfallCave.json",
+            "PlumblinePit.json",
+            "StairstepCave.json",
+        ] {
+            let path = format!(
+                "{}/../cave-survey/tests/golden/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let doc =
+                cave_fixture::from_shot_list(&std::fs::read_to_string(path).unwrap(), ActorId(1))
+                    .unwrap();
+            let s = solve(&doc, true);
+            let g = graph(&s);
+            let z_of = |id: Id| s.positions.get(&id).map(|p| p.z);
+            let grouped = group_runs_linked(&s.labels, &s.order, &leg_infos(&s));
+            let ties = tie_stations(&s, &grouped);
+            let mut walls = 0;
+            for run in &grouped.runs {
+                let band = unroll_band(
+                    run,
+                    ties.get(&run.key).copied(),
+                    &g,
+                    &s.labels,
+                    &z_of,
+                    &s.ex.lruds,
+                );
+                let now = band_walls(&s, &band, &|_| true, &|_| true);
+                assert_eq!(now, walls_as_before(&s, &band), "{name} run {}", run.key);
+                walls += now.ceiling.len() + now.floor.len();
+            }
+            assert!(walls > 0, "{name} has profile walls to compare");
+        }
     }
 
     #[test]

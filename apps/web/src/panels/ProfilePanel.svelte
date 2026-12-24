@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { caveMode } from '../lib/cave-mode.svelte';
   import { drawGrips } from '../lib/grips';
   import { paneGripHover } from '../lib/grip-menu.svelte';
   import { phone } from '../lib/phone.svelte';
@@ -7,10 +8,11 @@
   import { onTheme } from '../lib/theme';
   import { Maximize } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
+  import { offerCommands } from '../lib/panel-commands.svelte';
   import { lens, shownDirections } from '../lib/photo-directions.svelte';
   import { drawViewDirection } from '../lib/viewport/photo-mark';
   import { GRID_OPACITY_DEFAULT, drawGrid, gridChoice } from '../lib/sketch-grid';
-  import { looks } from '../lib/ink';
+  import { looks, viewKindLook } from '../lib/ink';
   import { markViewUsed, registerSelectAll } from '../lib/select-all';
   import { copyGhost, copyOp, copyPress, endCopy, endPaste, pasteGhost, pasteOp, pastePlace, registerClipView, snapToSelection } from '../lib/view-clip.svelte';
   import { paintCopy } from '../lib/copy-ghost';
@@ -24,7 +26,8 @@
   import { guideSets } from '../lib/clip-walls.svelte';
   import { drawGuides, guideThings } from '../lib/clip-walls';
   import { cloudOpacity, profileDots } from '../lib/depth-view';
-  import { cave, changed, filter, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, setShowSections, haloFade, haloOn, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
+  import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, setShowSections, haloFade, haloOn, haloReach, toolStyle, gatherSelected, wireFilter } from '../lib/cave.svelte';
+  import { scanTripShown } from '../lib/layers.svelte';
   import { defaultBandOffset, drawHandles, drawStrokes, glyphCurves, hits, leaderEnd, ornamentFor } from '../lib/section-glyph';
   import { LineEditor, endpointNear, endsOnItsStart, joinFit } from '../lib/line-editor';
 import { PaneSnap } from '../lib/snap-pane';
@@ -105,7 +108,6 @@ import { planFrame } from '../lib/snap-types';
     snap: (x, y, id) => psnap.pick(x, y, id)?.p ?? null,
     paperPx: () => (scale * drawing.scale) / 1000,
     ornament: (l) => ornamentFor(l.kind ?? '', l.id ?? '', smooth(l.points, null, 10, !!l.closed, (l as { straight?: string }).straight).pts, !!l.closed, (band?.stations ?? []).map((s) => [s.s, s.z] as [number, number])).lines,
-    hidden: (kind) => !!kind && filter.hiddenTypes.includes(kind),
   });
   // the Handbook's clip recorder (lib/handbook-clip.ts) finds the selected line's fit points on the page with this
   if (CAPTURE)
@@ -123,7 +125,6 @@ import { planFrame } from '../lib/snap-types';
     wants: (): boolean => (!!cave.tool && !isEraseTool(cave.tool)) || (copyOp.on && copyOp.view === 'profile') || (pasteOp.on && pasteOp.view === 'profile') || editor.dragging || !!cave.arrowOp.op,
     redraw: () => schedule(),
     stamp: (kind) => isStampKind(kind),
-    hidden: (kind) => !!kind && filter.hiddenTypes.includes(kind),
     openMenu: (x, y) => (snap.menu = { x, y }),
   });
   // A new tool starts with a clean pick (and the eraser's circle goes when the Eraser is put down).
@@ -183,10 +184,10 @@ import { planFrame } from '../lib/snap-types';
     if (!wrap || !ready) return;
     runs = engine.profileRuns(cave.adjusted);
     if (!runs.some((r) => r.key === cave.run)) cave.run = runs[0]?.key ?? '';
-    band = cave.run ? engine.profileBand(cave.run, cave.adjusted) : null;
+    band = cave.run ? engine.profileBand(cave.run, cave.adjusted, wireFilter()) : null;
     axes = cave.run ? engine.profileAxes(cave.run, cave.adjusted) : null;
-    placed = cave.run ? engine.scanPlacements(`profile:${cave.run}`, cave.adjusted).filter((p) => !filter.hiddenTrips.includes(p.trip) && have(p.path)) : [];
-    const dots = band ? engine.scene(cave.adjusted).stations : [];
+    placed = cave.run ? engine.scanPlacements(`profile:${cave.run}`, cave.adjusted).filter((p) => scanTripShown(p.trip) && have(p.path)) : [];
+    const dots = band ? engine.scene(cave.adjusted, wireFilter()).stations : [];
     fixed = new Set(dots.filter((x) => x.benchmark).map((x) => x.label));
     pickedLabel = cave.pick.kind === 'station' ? (dots.find((x) => x.id === cave.pick.id)?.label ?? '') : '';
     schedule();
@@ -200,12 +201,12 @@ import { planFrame } from '../lib/snap-types';
     void cave.pick;
     void scans.paths.length; // scans appear when they are added or their folder is opened
     void scans.fetched; // a page of the cave arrived from the server
-    void filter.hiddenTrips.length;
     void option('showScansProfile', true);
     void option('sketchGrid', '2');
     void option('gridOpacity', GRID_OPACITY_DEFAULT);
     void haloOn();
     void option('handInk', false); // Ink style redraws every line
+    void option('layerLooks', false); // so does Layer looks
     void haloReach();
     void haloFade();
     void option('scanOpacity', 0.5);
@@ -228,6 +229,8 @@ import { planFrame } from '../lib/snap-types';
       }
     });
   });
+
+  $effect(() => offerCommands('profile', { fit }));
 
   function fit() {
     if (!band?.bounds || width === 0) return;
@@ -375,19 +378,25 @@ import { planFrame } from '../lib/snap-types';
       }
     }
 
+    // the survey's lines: in the theme's look, or with the Layer looks switch on in their layers' (as the Map's 3D lines)
+    const wallLook = viewKindLook('profile-wall');
+    const splayLook = viewKindLook('splay');
+    const legLook = viewKindLook('centerline');
     // the walls the survey's measurements give: light and dashed, a reference to trace against
     g.setLineDash([5, 4]);
-    g.globalAlpha = 0.5;
-    for (const line of [...band.ceiling, ...band.floor]) stroke(g, line, null, c.muted, 1.1);
-    g.globalAlpha = 1;
+    g.globalAlpha = 0.5 * (wallLook?.opacity ?? 1);
+    for (const line of [...band.ceiling, ...band.floor]) stroke(g, line, null, wallLook?.color ?? c.muted, wallLook ? Math.max(0.75, wallLook.weight * 0.6) : 1.1);
+    g.globalAlpha = splayLook?.opacity ?? 1;
     // near-level splays: real wall hits that say nothing about the ceiling or floor, so ticks, not line points
-    g.fillStyle = c.muted;
+    g.fillStyle = splayLook?.color ?? c.muted;
     for (const [s, z] of band.flat) {
       const [x, y] = toScreen(s, z);
       g.fillRect(x - 1.5, y - 1.5, 3, 3);
     }
     g.setLineDash([]);
-    for (const l of band.legs) stroke(g, [[l[0], l[1]], [l[2], l[3]]], null, c.text, 2);
+    g.globalAlpha = legLook?.opacity ?? 1;
+    for (const l of band.legs) stroke(g, [[l[0], l[1]], [l[2], l[3]]], null, legLook?.color ?? c.text, legLook?.weight ?? 2);
+    g.globalAlpha = 1;
     const look = looks();
     drawStrokes(g, editor.display(), toScreen, look, 1, new Set(selectedIds()), (band?.stations ?? []).map((s) => [s.s, s.z] as [number, number]));
     drawGrips(g, editor.grips(), c.accent, c.bg, editor.hot);
@@ -616,6 +625,10 @@ import { planFrame } from '../lib/snap-types';
       }
     }
     const draws = !!cave.tool && !middle && e.button === 0 && (e.pointerType !== 'touch' || option('finger', true)) && !!band;
+    if (draws && cave.tool === 'name') {
+      message = 'Passage names are drawn in the Map';
+      return;
+    }
     if (draws) {
       if (isStampKind(cave.tool)) {
         // A symbol: press where it goes, drag to say which way is up and how big.
@@ -761,7 +774,9 @@ import { planFrame } from '../lib/snap-types';
         best = st;
       }
     }
-    const hit = best && engine.scene(cave.adjusted).stations.find((x) => x.label === best!.label);
+    const sc = best ? engine.scene(cave.adjusted, wireFilter()) : null;
+    const lockedIds = new Set(sc?.locked ?? []); // a station on a locked layer or trip is drawn, never picked (as on the Map)
+    const hit = best && sc ? sc.stations.find((x) => x.label === best!.label && !lockedIds.has(x.id)) : undefined;
     if (lines.length) {
       if (phone.on) return; // a tap that adds the line to the selection keeps the rest of it, and offers no list
       // a drawn line under the click wins (it is drawn over the survey); the station, if any, is offered in the stacked list
@@ -1030,9 +1045,12 @@ import { planFrame } from '../lib/snap-types';
     <select bind:value={cave.run} aria-label="Run">
       {#each runs as r}<option value={r.key}>{r.key} · {r.stations} stations · {formatLength(r.length, cave.units)}{r.tie ? ` · from ${r.tie}` : ''}</option>{/each}
     </select>
-    <label class="show" title="Show the cross sections drawn at stations, next to their stations (drag one to place it)"><input type="checkbox" checked={cave.showSections.profile} onchange={(e) => (setShowSections('profile', e.currentTarget.checked), schedule())} /> Sections</label>
-    <!-- this Profile's own scans switch: the Map and the Cross Section keep theirs -->
-    <label class="show" title="Show the scanned profile pages aligned under this Profile (only here; the Map and the Cross Section have their own)"><input type="checkbox" checked={option('showScansProfile', true)} onchange={(e) => setOption('showScansProfile', e.currentTarget.checked)} /> Scans</label>
+    {#if phone.on && !caveMode.on}
+      <!-- the phone has no ribbon: the Profile tab's Show switches stay here (not in cave mode: only what drawing needs) -->
+      <label class="show" title="Show the cross sections drawn at stations, next to their stations (drag one to place it)"><input type="checkbox" checked={cave.showSections.profile} onchange={(e) => (setShowSections('profile', e.currentTarget.checked), schedule())} /> Sections</label>
+      <!-- this Profile's own scans switch: the Map and the Cross Section keep theirs -->
+      <label class="show" title="Show the scanned profile pages aligned under this Profile (only here; the Map and the Cross Section have their own)"><input type="checkbox" checked={option('showScansProfile', true)} onchange={(e) => setOption('showScansProfile', e.currentTarget.checked)} /> Scans</label>
+    {/if}
     <PanelUndo scope="profile" label="in the profile" />
     <button title="Fit band (or double middle-click)" onclick={fit}><Maximize size={15} /></button>
   </div>

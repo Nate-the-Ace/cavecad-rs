@@ -99,6 +99,9 @@ export const TEXT_OPTIONS: OptionDef[] = [
   SYMBOL_OPTIONS[0],
 ];
 
+/** The options of the Passage name tool: a line tool's, without Close curve (a passage name is never a loop). */
+export const NAME_OPTIONS: OptionDef[] = DRAW_OPTIONS.filter((d) => d.id !== 'close');
+
 /** The options of an area fill: how closely the outline follows the hand. Always a loop. */
 export const FILL_OPTIONS: OptionDef[] = [DRAW_OPTIONS[0], DRAW_OPTIONS[2]];
 
@@ -183,6 +186,7 @@ export function optionsFor(command: string): OptionDef[] {
   if (command === 'eraser') return ERASER_OPTIONS;
   if (command === 'trim') return TRIM_OPTIONS;
   if (command === 'text' || command === 'callout') return TEXT_OPTIONS;
+  if (command === 'name') return NAME_OPTIONS;
   if (command.startsWith('fill-')) return FILL_OPTIONS;
   if (command.startsWith('brush-')) return BRUSH_OPTIONS;
   return command.startsWith('sym-') ? SYMBOL_OPTIONS : DRAW_OPTIONS;

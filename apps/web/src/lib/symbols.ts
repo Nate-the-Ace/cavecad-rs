@@ -5,6 +5,8 @@
 // the same way. Nothing here touches the engine: the catalogue is installed once it has loaded.
 
 import { ENGINE_HEADS, frameOutline, placeHead } from './shapes.ts';
+import type { Box } from './mask.ts';
+import { FONT_FAMILY, fontShorthand } from './font-families.ts';
 
 export type Prim = { t: 'circle'; c: [number, number]; r: number; fill?: boolean } | { t: 'poly'; pts: [number, number][]; closed?: boolean; fill?: boolean };
 
@@ -138,11 +140,16 @@ export interface LeaderLook {
   size: number;
   /** The note's switches: b bold, f (fill behind it), h (outline round the letters), i italic, n (no outline on the frame), u underline. */
   flags: string;
-  /** The words' type face (`serif`, `mono`, or '' for sans), colour (`#rrggbb` or '' for the ink) and alignment (`center`, `right`, or '' for left). */
+  /** The words' type face (`serif`, `mono`, `cond` on sheets, or '' for sans), colour (`#rrggbb` or '' for the ink) and alignment (`center`, `right`, or '' for left). */
   font: string;
   color: string;
   align: string;
   paperPx?: number;
+  /** Whether the note paints its own backing. Sheets pass false (their mask pass paints a paper one); unset (the working
+   *  views), the old `f` flag decides. */
+  mask?: boolean;
+  /** Words in small capitals (a sheet's words case `small`; never set in the working views). */
+  smallCaps?: boolean;
 }
 
 /** Reads a leader's look from a stored style (the part after the line's own three). */
@@ -152,11 +159,12 @@ export function leaderLook(style: string | undefined, paperPx?: number): LeaderL
   return { arrow, shape, frame, size: Number.isFinite(n) && n > 0 ? n : 1, flags, font, color, align: align === 'left' ? '' : align, paperPx };
 }
 
-const FAMILIES: Record<string, string> = { '': 'system-ui, sans-serif', serif: "Georgia, 'Times New Roman', serif", mono: "ui-monospace, Menlo, Consolas, monospace" };
+/** The type faces by a look's `font` ('' is sans): the one shared map (lib/font-families.ts). */
+const FAMILIES: Record<string, string> = { '': FONT_FAMILY.sans, ...FONT_FAMILY };
 
-/** The canvas font for words of `px` pixels in this look (bold, italic and type face). */
-function fontCss(look: LeaderLook, px: number): string {
-  return `${look.flags.includes('i') ? 'italic ' : ''}${look.flags.includes('b') ? 'bold ' : ''}${px}px ${FAMILIES[look.font] ?? FAMILIES['']}`;
+/** The canvas font for words of `px` pixels in this look (italic, small capitals, bold and type face). */
+export function fontCss(look: LeaderLook, px: number): string {
+  return fontShorthand(px, FAMILIES[look.font] ?? FAMILIES[''], { italic: look.flags.includes('i'), smallCaps: !!look.smallCaps, bold: look.flags.includes('b') });
 }
 
 /** Sets the context's text alignment from a look and returns the x offset of the words' start from their anchor, for hit tests (width `w`). */
@@ -333,7 +341,7 @@ export function drawStamp(g: CanvasRenderingContext2D, kind: string, p0: [number
       return;
     }
     kind = 'callout';
-    leader = { ...LABEL_LOOK, flags: leader.flags, font: leader.font, color: leader.color, align: leader.align };
+    leader = { ...LABEL_LOOK, flags: leader.flags, font: leader.font, color: leader.color, align: leader.align, mask: leader.mask };
     more = [];
     p0 = labelTip(pl, note);
     p1 = note;
@@ -352,7 +360,7 @@ export function drawStamp(g: CanvasRenderingContext2D, kind: string, p0: [number
       g.beginPath();
       box.pts.forEach((q, i) => (i === 0 ? g.moveTo(q[0], q[1]) : g.lineTo(q[0], q[1])));
       if (box.closed) g.closePath();
-      if (leader.flags.includes('f') && box.closed) {
+      if ((leader.mask ?? leader.flags.includes('f')) && box.closed) {
         g.save();
         g.globalAlpha *= 0.92;
         g.fillStyle = back;
@@ -427,23 +435,94 @@ export function drawStampHalo(g: CanvasRenderingContext2D, kind: string, p0: [nu
         g.stroke();
       }
       const pad = Math.max(4, l.height * 0.35);
-      const [x1, y1, x2, y2] = l.note;
+      const b = noteBox(l);
       g.globalAlpha = 0.9;
       g.lineWidth = 2.5;
-      g.strokeRect(Math.min(x1, x2) - pad, Math.min(y1, y2) - pad, Math.abs(x2 - x1) + 2 * pad, Math.abs(y2 - y1) + 2 * pad);
+      g.strokeRect(b.x - pad, b.y - pad, b.w + 2 * pad, b.h + 2 * pad);
     }
   } else if (kind === 'text' && text) {
     const w = wordsPlacement('text', placement(p0, p1), leader);
-    g.font = fontCss(leader, w.size);
-    const width = g.measureText(text).width;
-    const [a0, a1] = alongRange(leader, width);
-    g.translate(w.x, w.y);
+    const b = wordsBox(g, text, w, leader);
+    g.translate(b.x + b.w / 2, b.y + b.h / 2);
     g.rotate(w.angle);
     g.globalAlpha = 0.9;
     g.lineWidth = 2.5;
-    g.strokeRect(a0 - 5, -w.size * 0.75, a1 - a0 + 10, w.size * 1.5);
+    g.strokeRect(-b.w / 2 - 5, -w.size * 0.75, b.w + 10, w.size * 1.5);
   }
   g.restore();
+}
+
+/** A leader's note as a box (its corners may come either way up). */
+function noteBox(l: CalloutLayout): Box {
+  const [x1, y1, x2, y2] = l.note;
+  return { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.abs(x2 - x1), h: Math.abs(y2 - y1) };
+}
+
+/** Words of `w.size` pixels set at `w` in this look, as a box turned about its centre by `w.angle`, measured in the canvas font
+ *  (the selection halo and the sheet's masks share it). */
+function wordsBox(g: CanvasRenderingContext2D, text: string, w: { x: number; y: number; size: number; angle: number }, look: LeaderLook): Box {
+  g.save();
+  g.font = fontCss(look, w.size);
+  const width = g.measureText(text).width;
+  g.restore();
+  const [a0, a1] = alongRange(look, width);
+  const mid = (a0 + a1) / 2;
+  const cx = w.x + mid * Math.cos(w.angle);
+  const cy = w.y + mid * Math.sin(w.angle);
+  const h = w.size * 1.2;
+  return { x: cx - (a1 - a0) / 2, y: cy - h / 2, w: a1 - a0, h, ...(w.angle ? { angle: w.angle } : {}) };
+}
+
+/** A leader's note as drawn: the box round its frame (box, ellipse, diamond, ...) when it has a closed one, else the words' box. */
+function noteExtent(l: CalloutLayout, frame: string): Box {
+  const b = noteBox(l);
+  const out = frameOutline(frame, [b.x, b.y, b.x + b.w, b.y + b.h], l.height * 0.2);
+  if (!out || out.pts.length === 0) return b;
+  const xs = out.pts.map((q) => q[0]);
+  const ys = out.pts.map((q) => q[1]);
+  const x = Math.min(b.x, ...xs);
+  const y = Math.min(b.y, ...ys);
+  return { x, y, w: Math.max(b.x + b.w, ...xs) - x, h: Math.max(b.y + b.h, ...ys) - y };
+}
+
+/** A placed symbol's own extent: the square round its circle. Null when it is too small to draw. */
+function symbolBox(kind: string, p0: [number, number], p1: [number, number]): Box | null {
+  const pl = placement(p0, p1);
+  if (!catalogue.has(kind) || pl.r < 1) return null;
+  return { x: pl.cx - pl.r, y: pl.cy - pl.r, w: 2 * pl.r, h: 2 * pl.r };
+}
+
+/** What a stamp covers on the canvas, as boxes (pixels): a symbol's body, its label's words or note, a text's words, a
+ *  leader's note. Leader lines are left out. The sheet's background masks are these, scaled by the look's mask scale. */
+export function stampExtents(g: CanvasRenderingContext2D, kind: string, p0: [number, number], p1: [number, number], text = '', leader: LeaderLook = leaderLook(''), more: [number, number][] = []): Box[] {
+  const out: Box[] = [];
+  if (labelLeader(kind, text, more)) {
+    const sym = symbolBox(kind, p0, p1);
+    if (sym) out.push(sym);
+    const pl = placement(p0, p1);
+    const w = wordsPlacement(kind, pl, leader);
+    const note = more[0];
+    if (!noteIsFar(pl, note)) {
+      out.push(wordsBox(g, text, { x: note[0], y: note[1], size: w.size, angle: 0 }, leader));
+      return out;
+    }
+    const look = { ...LABEL_LOOK, flags: leader.flags, font: leader.font, color: leader.color, align: leader.align };
+    const l = calloutLayout([labelTip(pl, note)], note, text, look, w.size);
+    if (l) out.push(noteExtent(l, look.frame));
+    return out;
+  }
+  if (kind === 'callout') {
+    const l = calloutLayout([p0, ...more], p1, text, leader);
+    if (l) out.push(noteExtent(l, leader.frame));
+    return out;
+  }
+  if (kind !== 'text') {
+    const sym = symbolBox(kind, p0, p1);
+    if (sym) out.push(sym);
+  }
+  const pl = placement(p0, p1);
+  if (text && pl.r >= 1) out.push(wordsBox(g, text, wordsPlacement(kind, pl, leader), leader));
+  return out;
 }
 
 /** True when the screen point is on a placed stamp: a symbol's body or label, or the words of a text stroke. */

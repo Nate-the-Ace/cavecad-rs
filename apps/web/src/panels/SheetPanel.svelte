@@ -1,29 +1,34 @@
 <script lang="ts">
   // The sheet: the cave's map on a piece of paper at a plot scale, with a border, title block, scale bar
-  // and north arrow. What is drawn here is what the Print and PNG buttons in the Sheets tab produce.
+  // and north arrow. What is drawn here is what the Print and PNG buttons in its bar produce.
   import { onDestroy, onMount, untrack } from 'svelte';
-  import { ChevronDown } from '@lucide/svelte';
+  import { ChevronDown, FilePlus2, Maximize, SquarePlus } from '@lucide/svelte';
   import { onTheme } from '../lib/theme';
   import { cave, changed, clearPick, option, setPick, togglePick } from '../lib/cave.svelte';
   import { gridName } from '../lib/sheet-props';
   import PanelUndo from '../components/PanelUndo.svelte';
+  import SheetGroup from '../components/SheetGroup.svelte';
   import { engine, loadEngine } from '../lib/engine';
-  import { looks } from '../lib/ink';
+  import { layerOf, looks, onInk } from '../lib/ink';
   import { followUnits, scaleText, sheet, sheetInk } from '../lib/sheet.svelte';
   import { drawSheet, drawStoredSheet, overflows } from '../lib/sheet-draw';
   import type { SheetDef } from '../lib/engine';
   import { vf, pickFrame, addViewframe, addFrame } from '../lib/viewframe.svelte';
-  import { currentSheet, shownSheet } from '../lib/sheet-export';
+  import { currentSheet, sheetExtras, shownSheet, storedRender } from '../lib/sheet-export';
   import { grid, isSectionGroup, openGrid, doneGrid, gridParams, toggleStation } from '../lib/section-grid.svelte';
   import { showPanel } from '../lib/workspace.svelte';
   import { RATIO_RANGE } from '../lib/sheet-scale';
+  import { drawSheetPicks, quickWindows, sheetHits, storedWindows, type SheetWindow } from '../lib/sheet-hit';
+  import { clearSheetPick, copyingLook, pasteLookOn, pickOnSheet, setCopyingLook, sheetPicked } from '../lib/sheet-pick.svelte';
+  import { highlightColor } from '../lib/section-glyph';
+  import type { ProfileSketch3d } from '../lib/engine';
 
   let canvas: HTMLCanvasElement;
   let box: HTMLDivElement;
   let ready = $state(false);
   let note = $state('');
   let size = $state({ w: 600, h: 400 });
-  /** The stored sheets of this cave (each with its own viewframes), and the one shown ('' = the quick sheet of the Sheets tab). */
+  /** The stored sheets of this cave (each with its own viewframes), and the one shown ('' = the quick sheet). */
   let stored = $state<SheetDef[]>([]);
   let chosen = $state('');
   /** The sheet list is open. */
@@ -141,13 +146,44 @@
     const f = vf.sheet === chosen ? def?.frames.find((q) => q.id === vf.frame) : undefined;
     return def && f ? { def, f } : null;
   }
+  /** What the sheet was last drawn with, for picking what is drawn: its map windows, the lines, the paper's height. */
+  let drawn: { windows: SheetWindow[]; lines: ProfileSketch3d[]; h: number } = { windows: [], lines: [], h: 0 };
+  /** The ids picked on the shown sheet (none when the pick is on another sheet or is something else). */
+  const pickedHere = (): string[] => (cave.pick.kind === 'sheetlines' && cave.pick.id === chosen ? sheetPicked() : []);
+  /**
+   * A left click on a drawn line, symbol or word (Map Style redirect R4): plain picks it, Ctrl/⌘ adds or drops it, for its
+   * own Look in the "Picked on sheet" tab. Shift is left to the frames. True when the click was taken.
+   */
+  function pickLineAt(e: PointerEvent, p: [number, number]): boolean {
+    if (e.shiftKey) return false;
+    const toggle = e.ctrlKey || e.metaKey;
+    const id = sheetHits(drawn.windows, drawn.h, drawn.lines, p, shown.k)[0];
+    if (copyingLook() && pickedHere().length) {
+      // Copy look (spec K1): what is clicked takes the picked item's look; the pick stays, and empty paper does nothing
+      if (id) pasteLookOn(id);
+      paint();
+      return true;
+    }
+    if (!id) return toggle && pickedHere().length > 0; // Ctrl/⌘ on nothing keeps what is picked
+    box.focus();
+    pickOnSheet(chosen, id, toggle);
+    paint();
+    return true;
+  }
+  /** A click (no drag) on the quick sheet's empty paper lets go of what is picked on it. */
+  let clearOnClick = false;
   function onDown(e: PointerEvent) {
     if (e.button === 1) {
       e.preventDefault();
       return beginView(e); // the middle button always moves the paper
     }
     if (e.button !== 0) return;
-    if (!chosen) return beginView(e); // the quick sheet has nothing to pick
+    if (!chosen) {
+      // the quick sheet: its lines can be picked; anywhere else moves the paper
+      if (pickLineAt(e, paperAt(e))) return;
+      clearOnClick = !e.ctrlKey && !e.metaKey;
+      return beginView(e);
+    }
     box.focus();
     const p = paperAt(e);
     const cur = picked();
@@ -163,6 +199,7 @@
         return begin(e, 'pan', -1, cur.f);
       }
     }
+    if (pickLineAt(e, p)) return; // a line, symbol or word before the frame it is in
     const hit = frameAt(p);
     if (!hit) {
       // empty paper (or off it): drag to move the paper; a click picks the sheet itself (a grid's sheet, its grid)
@@ -227,6 +264,8 @@
   }
   function onUp() {
     if (viewDrag) {
+      if (clearOnClick && !viewDrag.moved) clearSheetPick();
+      clearOnClick = false;
       viewDrag = null;
       return;
     }
@@ -299,7 +338,10 @@
       return;
     }
     if (e.key !== 'Escape') return;
-    if (vf.inside) {
+    if (copyingLook()) {
+      setCopyingLook(false); // Escape ends Copy look first, keeping what is picked
+      e.stopPropagation();
+    } else if (vf.inside) {
       vf.inside = false;
       e.stopPropagation(); // the ribbon's Escape would let go of the pick (and so of the section grid) too
     } else if (grid.group) {
@@ -308,6 +350,7 @@
     } else {
       pickFrame('', '');
       if (cave.pick.kind === 'sheet') clearPick();
+      clearSheetPick();
     }
     paint();
   }
@@ -337,8 +380,8 @@
 
   /** Draws the sheet from a definition being dragged (not stored yet), so a drag is smooth and makes one undo step. */
   function paintLive(def: SheetDef) {
-    const { scene, lines } = currentSheet();
-    const r = engine.sheetRender(def.id);
+    const { scene, lines, art } = currentSheet();
+    const r = storedRender(def.id);
     if (!r) return;
     for (const pf of r.frames) {
       const f = def.frames.find((q) => q.id === pf.id);
@@ -352,7 +395,7 @@
     if (!g) return;
     const dpr = window.devicePixelRatio || 1;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawStoredSheet(g, r, scene, lines, shown.k, looks(undefined, true), vf.frame, sheetInk.colour, sectionOf);
+    drawStoredSheet(g, r, scene, lines, shown.k, looks({ pxPerMm: shown.k / 25.4 }, true), vf.frame, sheetInk.colour, sectionOf, art, sheetExtras(def.id));
     drawPicked(g, new Map(def.frames.map((f) => [f.id, f.rect])));
   }
 
@@ -392,6 +435,7 @@
     const has = (id: string) => !!id && list.some((d) => d.id === id);
     if (cave.picks.some((p) => p.kind === 'viewframe') && has(vf.sheet)) return { id: vf.sheet, keep: true };
     if (cave.pick.kind === 'sheet' && has(cave.pick.id)) return { id: cave.pick.id, keep: true };
+    if (cave.pick.kind === 'sheetlines' && has(cave.pick.id)) return { id: cave.pick.id, keep: true };
     if (grid.group) return { id: list.find((d) => d.auto?.group === grid.group)?.id ?? '', keep: false };
     return { id: '', keep: false };
   }
@@ -408,6 +452,7 @@
     const on = ready;
     untrack(() => {
       if (!on) return;
+      if (id) engine.sheetUnband(id); // a sheet an older version kept a furniture band on: its main frame grows to the whole box, once
       let keep = !!held && held === id; // the run that follows the start below
       held = '';
       if (!seeded) {
@@ -421,7 +466,8 @@
       }
       const g = stored.find((d) => d.id === id)?.auto?.group ?? engine.sheetsList().find((d) => d.id === id)?.auto?.group;
       if (grid.group && !grid.show && g !== grid.group) doneGrid();
-      if (!keep) pickShown();
+      // lines picked on this very sheet stay picked (the panel opened again on it)
+      if (!keep && !(cave.pick.kind === 'sheetlines' && cave.pick.id === id)) pickShown();
     });
   });
   // picking a grid's stations: a station picked on the Map goes in or out of the grid, and the grid's tab and this panel come back
@@ -432,7 +478,7 @@
       const g = grid.group;
       toggleStation(g, id);
       setPick('sectiongrid', g);
-      showPanel('sheet'); // a single station click on the Map opens the Cross Section panel
+      showPanel('sheet'); // bring the Sheet panel (and the grid's tab) back to the front
     });
   });
   // whatever is picked let go of: a cell of the grid's shown sheet let go of brings the grid's tab back; anything else ends work on the grid
@@ -444,7 +490,7 @@
       lastKind = kind;
       if (kind || !grid.group || grid.show) return;
       const onGridSheet = stored.find((d) => d.id === chosen)?.auto?.group === grid.group;
-      if (was === 'viewframe' && onGridSheet) openGrid(grid.group);
+      if ((was === 'viewframe' || was === 'sheetlines') && onGridSheet) openGrid(grid.group);
       else doneGrid();
     });
   });
@@ -545,15 +591,17 @@
 
   function paint() {
     if (!ready || !canvas) return;
-    const { plan, scene, lines } = currentSheet();
-    const rendered = chosen ? engine.sheetRender(chosen) : null;
+    const { plan, scene, lines, art, extras } = currentSheet();
+    const rendered = chosen ? storedRender(chosen) : null;
     if (rendered) {
       // a stored sheet: the map through each of its viewframes
       const sg = paper(rendered.w, rendered.h);
       if (!sg) return;
       const k = shown.k;
-      drawStoredSheet(sg, rendered, scene, lines, k, looks(undefined, true), vf.sheet === chosen ? vf.frame : '', sheetInk.colour, sectionOf);
+      drawStoredSheet(sg, rendered, scene, lines, k, looks({ pxPerMm: k / 25.4 }, true), vf.sheet === chosen ? vf.frame : '', sheetInk.colour, sectionOf, art, sheetExtras(chosen));
       drawPicked(sg, new Map(rendered.frames.map((f) => [f.id, f.rect])));
+      drawn = { windows: storedWindows(rendered.frames, layerOf), lines, h: rendered.h };
+      drawSheetPicks(sg, drawn.windows, drawn.h, lines, new Set(pickedHere()), k, highlightColor()); // in the app's accent, over the sheet
       note = (rendered.warnings.join(' ') || `${rendered.frames.length} viewframe${rendered.frames.length === 1 ? '' : 's'}`) + zoomText();
       return;
     }
@@ -561,7 +609,9 @@
     const g = paper(plan.w, plan.h);
     if (!g) return;
     const k = shown.k;
-    drawSheet(g, plan, scene, lines, k, looks(undefined, true), sheetInk.colour);
+    drawSheet(g, plan, scene, lines, k, looks({ pxPerMm: k / 25.4 }, true), sheetInk.colour, art, extras); // k pixels per paper inch at this zoom: a paper mm is k / 25.4 of them, as in the PDF
+    drawn = { windows: quickWindows(plan, scene.bounds), lines, h: plan.h };
+    drawSheetPicks(g, drawn.windows, drawn.h, lines, new Set(pickedHere()), k, highlightColor());
     const per = plan.feet_per_inch;
     note = (overflows(plan, scene.bounds) ? 'The cave does not fit this paper at this scale: pick a bigger sheet or a smaller scale.' : sheet.feetPerInch === 0 && !plan.fits ? 'No scale fits this cave on this paper.' : `Plotted at ${scaleText(per, cave.units)}`) + zoomText();
   }
@@ -581,6 +631,8 @@
     void sheet.title;
     void sheet.bar;
     void sheet.north;
+    void sheet.key;
+    void sheet.showLegend;
     void sheetInk.colour;
     void option('handInk', false); // Ink style redraws every line
     shownSheet.id = chosen; // Print and PNG save the sheet shown here
@@ -591,6 +643,14 @@
       readStored();
       paint();
     });
+  });
+
+  // what is picked on the sheet changed (picked, Ctrl/⌘-added, Done, Escape, something else picked): redraw its highlight
+  $effect(() => {
+    void cave.pick.kind;
+    void cave.pick.id;
+    void sheetPicked().join('\n');
+    untrack(paint);
   });
 
   // picking a grid's stations needs this panel: closed, map clicks are the Map's own again
@@ -604,10 +664,12 @@
     ro.observe(box);
     canvas.addEventListener('wheel', onWheel, { passive: false }); // so the wheel zooms the paper, not the page
     const off = onTheme(() => untrack(paint));
+    const offInk = onInk(() => untrack(paint)); // a Map Style change repaints a colour sheet
     return () => {
       canvas.removeEventListener('wheel', onWheel);
       ro.disconnect();
       off?.();
+      offInk();
     };
   });
   void engine;
@@ -618,7 +680,7 @@
   <div class="bar">
     <PanelUndo scope="sheets" label="sheets" />
     <div class="chooser">
-      <button class="which" aria-haspopup="listbox" aria-expanded={listOpen} title="Which sheet: the quick sheet of the Sheets tab, your own sheets, and each section grid's. Click shows and picks; Shift-click adds to what is picked" onclick={() => (listOpen = !listOpen)}>{chosenName} <ChevronDown size={13} /></button>
+      <button class="which" aria-haspopup="listbox" aria-expanded={listOpen} title="Which sheet: the quick sheet, your own sheets, and each section grid's. Click shows and picks; Shift-click adds to what is picked" onclick={() => (listOpen = !listOpen)}>{chosenName} <ChevronDown size={13} /></button>
       {#if listOpen}
         <div class="list" role="listbox" aria-label="Sheets">
           <button role="option" aria-selected={chosen === ''} onclick={(e) => choose(e, '')}>Quick sheet</button>
@@ -630,9 +692,12 @@
         </div>
       {/if}
     </div>
-    <button onclick={newSheet} title="A new sheet of your own, kept in the cave, at the paper and scale set on the Sheets tab">New sheet</button>
-    <button onclick={fitView} title="The whole sheet in the panel again (or double-click empty paper). The wheel zooms about the pointer; drag empty paper or with the middle button to move it">Fit</button>
-    <button onclick={addFrameHere} disabled={!chosen} title="Add a viewframe: a window onto the map at twice the detail. Click a frame to pick it (drag to move, grips to resize, scale in its tab; Shift-click adds frames); double-click inside to pan and zoom its map, Esc to come out, in the sheet's free space beside the title block">Add viewframe</button>
+    <button onclick={newSheet} class="icon" aria-label="New sheet" title="New sheet: a sheet of your own, kept in the cave, at the paper and scale set in this bar"><FilePlus2 size={15} strokeWidth={1.6} /></button>
+    <button onclick={fitView} class="icon" aria-label="Fit" title="Fit: the whole sheet in the panel again (or double-click empty paper). The wheel zooms about the pointer; drag empty paper or with the middle button to move it"><Maximize size={15} strokeWidth={1.6} /></button>
+    <button onclick={addFrameHere} disabled={!chosen} class="icon" aria-label="Add viewframe" title="Add viewframe: a window onto the map at twice the detail. Click a frame to pick it (drag to move, grips to resize, scale in its tab; Shift-click adds frames); double-click inside to pan and zoom its map, Esc to come out, in the sheet's free space beside the title block"><SquarePlus size={15} strokeWidth={1.6} /></button>
+    <!-- Print and PNG before the selects, so a narrow panel cuts off a select, never them -->
+    <SheetGroup part="save" />
+    <SheetGroup part="paper" />
   </div>
   {#if grid.picking && grid.group}
     <div class="picklist" role="group" aria-label="Stations in the grid">
@@ -650,8 +715,10 @@
 <style>
   .sheetpanel { position: relative; width: 100%; height: 100%; display: grid; place-items: center; background: var(--panel-2); overflow: hidden; }
   canvas { position: absolute; inset: 0; touch-action: none; }
-  .bar { position: absolute; top: 8px; left: 8px; display: flex; gap: 6px; z-index: 2; }
-  .bar button { font-size: 12px; }
+  .bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; z-index: 2; pointer-events: none; }
+  .bar > :global(*) { pointer-events: auto; }
+  .bar button { font-size: 12px; white-space: nowrap; }
+  .bar .icon { display: flex; align-items: center; justify-content: center; padding: 2px 5px; }
   .picklist { position: absolute; top: 40px; left: 8px; bottom: 28px; width: 120px; overflow: auto; z-index: 2; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
   .picklist .muted { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
   .picklist label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
