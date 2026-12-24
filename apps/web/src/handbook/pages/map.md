@@ -23,13 +23,15 @@ The Map shows the whole cave from above or any other side, with its passage wall
 
 ![Drawing on the Map: pick a line type on the Draw tab, then draw the wall through the ends of the LRUD dimensions](map-draw-wall.mp4)
 
-The Map tab also holds **Passage** (**Void**, or the plain **Survey tube**) and **3D colour** (**Surface**, **Source**, **Trip** or **Depth**) for the 3D view, the **Look** group (**Ink style**, **Depth shading**, **Rock halo**, **Halo settings**, **Thaw all**), **Clips** and, for a cave with surface data, **Surface**. Its **Edit** group holds the Map's own **Undo** and **Redo** (Ctrl/Cmd+Z in the Map does the same), its **Tools** group **Locate entrance** and **Snap**, and **Show list** the lists of what is shown. The Map panel's tab is titled with the open cave's name. On the phone these are in the Map menu (the button with the cave's name).
+The Map tab also holds **Passage** (**Void**, or the plain **Survey tube**) and **3D colour** (**Surface**, **Source**, **Trip** or **Depth**) for the 3D view, the **Look** group (**Ink style**, **Depth shading**, **Rock halo**, **Halo settings**, **Thaw all**), **Clips** and, for a cave with surface data, **Surface**. Its **Edit** group holds the Map's own **Undo** and **Redo** (Ctrl/Cmd+Z in the Map does the same), and its **Tools** group **Locate entrance** and **Snap**. The **Look** group's **Layer looks** draws every line in its layer's look, as on sheets. The Map panel's tab is titled with the open cave's name. On the phone these are in the Map menu (the button with the cave's name).
 
 ### Hide a trip or a kind of drawing
 
-1. Click into the Map panel, then click **Show list** in its Map tab (on the phone, open the Map menu, the button with the cave's name).
-2. Untick a name under **Survey**, **Types**, **Symbols** or **Trips**.
-3. Click **Show everything** when you want it all back.
+1. Open the [Layers](layers) panel (Home tab > Layers group > **Layers**).
+2. Click **Show** on a layer, a group or a trip to hide it. It is hidden in every view and on sheets, for everyone who opens the cave.
+3. Click **Thaw all** in the Map tab's **Look** group when you want it all back.
+
+On the phone, open the Map menu (the button with the cave's name), untick a name under **Survey**, **Types**, **Symbols** or **Trips**, and click **Show everything** to bring it all back.
 
 ### Keep the view from turning
 
@@ -71,11 +73,12 @@ A line you finish back where you started closes into a loop by itself, with or w
 | A line jumps from one passage to another on a different level | It hangs on stations of both levels | Select it and press **Station swap** in the line tab: it goes back to the level it starts on |
 | "Other level" button | A line starts where two passages overlap | Click it to move the line to the other level |
 | "Drag a bigger circle: at least …" | The circle round the entrance was too small | Drag a larger circle round the entrance |
-| Nothing shows, or the Show list is crowded | Types or trips are hidden | Click **Show list** in the Map tab (on the phone, open the Map menu), then click **Show everything** |
+| Nothing shows, or something is missing | Layers or trips are hidden | Click **Thaw all** in the Map tab's Look group, or open the [Layers](layers) panel (on the phone, open the Map menu, then click **Show everything**) |
 
 ## Related
 
 - [Erasing](erasing)
+- [Layers](layers)
 - [Profile](profile)
 - [Cross Section](section)
 - [Stations](stations)

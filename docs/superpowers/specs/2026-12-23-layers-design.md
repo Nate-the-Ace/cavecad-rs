@@ -74,6 +74,20 @@ Claude's calls (for review):
   by building them again without those trips (`sheet_survey_without`, `sheet_passage_without`, `sheet_band_without`;
   the frame's `drop`, `sheet_noplot`'s `trips` / `profile_trips`). Profile legs carry their shots (`leg_shots`). On a
   sheet a closure or tie leg is judged and drawn by its role's layer (Closures, Ties) and its shot, as cave-scene does.
+- C11. Freeze (the function and its alias) hides the layers of what is picked and Thaw all shows every layer and trip,
+  each one step in `layers`; the old device-only Freeze view history is gone.
+- C12. The survey timeline's held-back trips are view-only: a transient trip filter (`filter.hiddenTrips`, sent to the
+  engine as `hidden_trips`), never stored, reaching the Map and the Profile; Show / Lock of trips in the cave are the
+  Layers panel's.
+- C13. Locked: never picked, selected, in Select similar, erased (the engine refuses) or carried on; a locked line still
+  bounds a Trim.
+- C14. A state travels as a `.cavelayers` file (States group: Export, Import; `cave_layers::export_state` /
+  `import_state`): JSON with `format`, `version`, `name`, `layers` (records verbatim) and `names` (for people only);
+  unknown top-level keys are carried; unusable `layers` entries are carried, an unreadable file is refused in words.
+- C15. A shortcut's Layer option names a layer (by name, since shortcuts follow the account into every cave); a cave
+  without it draws on the kind's default layer and says so beside the cursor.
+- C16. Use for layer (`cave_layers::item_look_to_layer`) replaces Use for kind: the item's look goes onto its layer and
+  its own parts are cleared, one step in `layers`; `cave_draw::item_look_to_kind` was removed (no legacy support).
 
 ## Storage location (checked against the Caves folder change, 2026-12-23)
 
