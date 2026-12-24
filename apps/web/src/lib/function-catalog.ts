@@ -112,7 +112,8 @@ export function buildCatalog(src: CatalogSource): FunctionDef[] {
     toggle('view.ink', 'Ink style', 'Every line drawn as if inked by hand.'),
     toggle('view.depth-shade', 'Depth shading', 'The passage floor washed darker the deeper it lies.'),
     toggle('view.halo', 'Rock halo', 'The rock around the passage.'),
-    toggle('view.lock', 'Lock view', 'Keep the Map from turning.'),
+    toggle('view.lock', 'Lock view', 'Keep the Map from turning: pan and zoom only.'),
+    toggle('view.pin', 'Pin to plan', 'Keep the Map a flat plan: pan, zoom and twist, never tipped into 3D.'),
     fn('view.thaw-all', 'Thaw all', 'View', 'Show every type that Freeze or the Show list has hidden.'),
     fn('view.reset-layout', 'Reset panel layout', 'View', 'Put the panels back where they started.'),
   ];

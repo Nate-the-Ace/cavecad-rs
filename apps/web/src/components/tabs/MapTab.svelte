@@ -1,7 +1,8 @@
 <script lang="ts">
   // The Map panel's contextual tab (spec 2026-12-23-panel-tabs): what shows, clips, surface and the view. Passage,
   // 3D colour and Look are plain button groups (components/tabs/map-tab.ts).
-  import { Box, Crosshair, LocateFixed, Lock, LockOpen, Square } from '@lucide/svelte';
+  import { HOLDS, setViewHold, viewHold } from '../../lib/view-hold';
+  import { Box, Crosshair, LocateFixed, Square } from '@lucide/svelte';
   import PanelUndo from '../PanelUndo.svelte';
   import SnapButton from '../SnapButton.svelte';
   import { mapCommands } from '../../lib/map-commands';
@@ -12,7 +13,7 @@
 
   let { part }: { part: 'edit' | 'tools' | 'show' | 'sketches' | 'clips' | 'surface' | 'view' } = $props();
   const tick = (id: string) => (e: Event) => setOption(id, (e.currentTarget as HTMLInputElement).checked);
-  const locked = $derived(option('mapLock', false));
+  const hold = $derived(viewHold());
   // the Map backs this with its own state, so it follows the cube's projection switch too
   const projection = $derived(panelCommands('map').projection?.() ?? 'perspective');
 </script>
@@ -55,7 +56,9 @@
 {:else}
   <div class="col">
     <div class="row">
-      <button class="btn" class:on={locked} aria-pressed={locked} title="Lock the view so it cannot be turned by accident while you sketch" onclick={() => setOption('mapLock', !locked)}>{#if locked}<Lock size={14} />{:else}<LockOpen size={14} />{/if} Lock view</button>
+      {#each HOLDS as h (h.id)}
+        <button class="btn" class:on={hold === h.id} aria-pressed={hold === h.id} title={h.title} onclick={() => setViewHold(h.id)}><h.icon size={14} /> {h.name}</button>
+      {/each}
       <button class="btn" title={projection === 'perspective' ? 'Switch to an orthographic view (no perspective)' : 'Switch to a perspective view'} onclick={() => panelCommands('map').setProjection?.(projection === 'perspective' ? 'orthographic' : 'perspective')}>{#if projection === 'perspective'}<Box size={14} /> Orthographic{:else}<Square size={14} /> Perspective{/if}</button>
     </div>
     <div class="row">

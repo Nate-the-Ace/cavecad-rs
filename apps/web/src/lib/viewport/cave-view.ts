@@ -1060,6 +1060,7 @@ export class CaveView {
   }
 
   private locked = false;
+  private pinned = false;
 
   /** True while the view is locked: it cannot be turned (pan and zoom still work). */
   get viewLocked(): boolean {
@@ -1067,22 +1068,40 @@ export class CaveView {
   }
 
   /**
-   * Locks the view against turning, so a brush of the hand while sketching cannot rotate the map. Left drag and one
-   * finger pan instead of orbiting; two fingers and the wheel still pan and zoom; the view cube and Home do nothing.
-   * The way the view is looking stays exactly as it is.
+   * How freely the view moves (Nathan, 2026-12-23), three states:
+   * - `free`: it turns every way (orbit, view cube, Home).
+   * - `pin`: it stays a flat plan seen from straight above: pan, zoom and the two-finger twist, but it never tips into
+   *   3D (left drag and one finger pan; the view cube and Home only face it north up again). Pinning a 3D view swings it
+   *   to Top first.
+   * - `lock`: pan and zoom only; nothing turns, the twist included. The way the view is looking stays as it is.
    */
-  setViewLocked(on: boolean) {
-    this.locked = on;
+  setViewHold(mode: 'free' | 'pin' | 'lock') {
+    const was = this.locked || this.pinned;
+    this.locked = mode === 'lock';
+    this.pinned = mode === 'pin';
+    const hold = mode !== 'free';
     const c = this.controls;
-    c.enableRotate = !on;
-    c.mouseButtons.LEFT = on ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
-    c.touches.ONE = on ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
-    if (on) cancelAnimationFrame(this.anim); // a swing under way stops where it is
+    c.enableRotate = !hold;
+    c.mouseButtons.LEFT = hold ? THREE.MOUSE.PAN : THREE.MOUSE.ROTATE;
+    c.touches.ONE = hold ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE;
+    if (this.locked) cancelAnimationFrame(this.anim); // a swing under way stops where it is
+    if (this.pinned) {
+      const off = this.cameraOffset;
+      if (off.length() && off.z / off.length() < 0.999) this.snapTo(HOME_DIR, true);
+    }
+    void was;
   }
 
-  /** Swings the camera to look from `dir` (a view-cube pick). A flat face view goes orthographic. Does nothing while the view is locked. */
-  snapTo(dir: Dir) {
+  /** The old two-state lock: `true` is `lock`, `false` is `free`. */
+  setViewLocked(on: boolean) {
+    this.setViewHold(on ? 'lock' : 'free');
+  }
+
+  /** Swings the camera to look from `dir` (a view-cube pick). A flat face view goes orthographic. Does nothing while the
+   * view is locked; while it is pinned only Top is taken (north up). `force`: the pin itself swinging to Top. */
+  snapTo(dir: Dir, force = false) {
     if (this.locked) return;
+    if (this.pinned && !force && !(dir[0] === 0 && dir[1] === 0 && dir[2] > 0)) return;
     const flat = dir.filter((c) => c !== 0).length === 1;
     if (flat) this.setProjection('orthographic');
     const to = viewDirection(dir);
@@ -1163,7 +1182,7 @@ export class CaveView {
   /** Turns the camera around the cave: `dAzimuth` about the vertical axis, `dPolar` toward or away
    *  from straight down. Radians. Used when the view cube is dragged. */
   orbitBy(dAzimuth: number, dPolar: number) {
-    if (this.locked) return;
+    if (this.locked || this.pinned) return;
     cancelAnimationFrame(this.anim);
     const offset = this.cameraOffset;
     const dist = offset.length();

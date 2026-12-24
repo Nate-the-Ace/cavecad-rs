@@ -1,11 +1,12 @@
 <script lang="ts">
   import { caveMode } from '../lib/cave-mode.svelte';
+  import { HOLDS, setViewHold, viewHold } from '../lib/view-hold';
   import { LOOK_FROM, mapCommands } from '../lib/map-commands';
   import { offerCommands } from '../lib/panel-commands.svelte';
   import { moveToOtherLevel } from '../lib/line-level';
   import { looks } from '../lib/ink';
   import { onMount, untrack } from 'svelte';
-  import { LocateFixed, ChevronDown, Home, Maximize, Box, Square, Eye, Library, Lock, LockOpen, X } from '@lucide/svelte';
+  import { LocateFixed, ChevronDown, Home, Maximize, Box, Square, Eye, Library, Lock, Pin, X } from '@lucide/svelte';
   import PanelUndo from './PanelUndo.svelte';
   import { isSymbolKind, needsWords, symbolDef, withLabelSpot } from '../lib/symbols';
   import { drawing, liveStyle } from '../lib/line-style.svelte';
@@ -137,10 +138,12 @@
   });
 
   // The view lock (View tab, or the padlock beside the cube): the map cannot be turned by accident while sketching.
-  const locked = $derived(option('mapLock', false));
+  // How the view may move (Free, Pinned, Locked; lib/view-hold.ts), however it changed: the cube menu, the View tab, a key
+  const hold = $derived(viewHold());
+  const locked = $derived(hold === 'lock');
   $effect(() => {
-    const on = locked; // read first so the effect always tracks it
-    view?.setViewLocked(on);
+    const h = hold; // read first so the effect always tracks it
+    view?.setViewHold(h);
   });
 
   // Cross-section sketches sit beside their stations and follow every edit, filter and toggle.
@@ -1004,7 +1007,7 @@
     };
     v.onProjection = (p) => (projection = p);
     v.setUnits(cave.units);
-    v.setViewLocked(option('mapLock', false));
+    v.setViewHold(viewHold());
     v.onSectionPlaced = (id, offset) => {
       const r = engine.placeSection(id, 'map', offset);
       if (r !== 'ok') engine.log('warn', 'section', r);
@@ -1148,20 +1151,22 @@
     {#if drawHint}<button class="warn" title="Drawing on the map works in the Top view" onclick={() => mapCommands.look?.(LOOK_FROM.top)}><Square size={14} /> {drawHint}</button>{:else if entrancePick.message}<span class="status pick">{entrancePick.message}{#if entrancePick.canUndo}<button title="Put the entrance and its surface back as they were before this pick" onclick={undoPick}>Undo</button>{/if}<button title="Dismiss" aria-label="Dismiss" onclick={() => ((entrancePick.message = ''), (entrancePick.canUndo = false))}><X size={13} /></button></span>{:else if status}<span class="status">{status}</span>{/if}
   </div>
   {/if}
-  <div class="cube" class:locked>
+  <div class="cube" class:locked={hold !== 'free'}>
     <div bind:this={cubeHost} class="cubehost" class:gone={cubeSize === 'hidden'}></div>
     <div class="cubemenu">
       <button class:on={locked || cubeMenu} aria-expanded={cubeMenu} aria-haspopup="menu" title={phone.on ? 'View controls: lock, home, fit, projection and the size of this cube' : 'Home view and fit (lock, projection and cube size are in the Map tab)'} onclick={() => (cubeMenu = !cubeMenu)}>
-        {#if locked}<Lock size={14} />{/if}<ChevronDown size={14} />
+        {#if hold === 'lock'}<Lock size={14} />{:else if hold === 'pin'}<Pin size={14} />{/if}<ChevronDown size={14} />
       </button>
       {#if cubeMenu}
         <div class="pop cubepop" role="menu">
           {#if phone.on}
-          <button role="menuitemcheckbox" aria-checked={locked} class:on={locked} title="Lock the view so it cannot be turned by accident while you sketch" onclick={() => setOption('mapLock', !locked)}>
-            {#if locked}<Lock size={14} />{:else}<LockOpen size={14} />{/if} {locked ? 'Unlock view' : 'Lock view'}
-          </button>
+          <div class="holds" role="radiogroup" aria-label="View">
+            {#each HOLDS as h (h.id)}
+              <button role="radio" aria-checked={hold === h.id} class:on={hold === h.id} title={h.title} onclick={() => setViewHold(h.id)}><h.icon size={14} /> {h.name}</button>
+            {/each}
+          </div>
           {/if}
-          <button role="menuitem" disabled={locked} onclick={() => (view?.home(), (cubeMenu = false))}><Home size={14} /> Home view</button>
+          <button role="menuitem" disabled={hold === 'lock'} onclick={() => (view?.home(), (cubeMenu = false))}><Home size={14} /> Home view</button>
           <button role="menuitem" onclick={() => (view?.fit(), (cubeMenu = false))}><Maximize size={14} /> Fit to cave</button>
           {#if phone.on}
           <button role="menuitem" onclick={() => view?.setProjection(projection === 'perspective' ? 'orthographic' : 'perspective')}>
@@ -1191,6 +1196,8 @@
   .cubemenu > button { padding: 2px 6px; grid-auto-flow: column; gap: 2px; }
   .pop.cubepop { left: auto; right: 0; top: calc(100% + 4px); min-width: 150px; }
   .pop.cubepop button { justify-content: start; grid-auto-flow: column; gap: 6px; text-align: left; }
+  .holds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
+  .pop.cubepop .holds button { justify-content: center; grid-auto-flow: row; gap: 2px; padding: 4px 2px; font-size: 12px; text-align: center; }
   .cube.locked > .cubehost { opacity: 0.45; } /* the cube shows which way the view faces but no longer turns it */
   button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
   button.caves { display: inline-flex; gap: 5px; align-items: center; font-weight: 600; max-width: 100%; }

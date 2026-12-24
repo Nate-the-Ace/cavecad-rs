@@ -33,9 +33,10 @@ The Map tab also holds **Passage** (**Void**, or the plain **Survey tube**) and 
 
 ### Keep the view from turning
 
-1. Click into the Map panel, then click **Lock view** in the **View** group of its Map tab. A padlock shows on the cube's menu button.
-2. The view can no longer be turned. Pan and zoom still work.
-3. Click **Lock view** again to unlock. **Projection** and **Cube size** are in the same group.
+1. Click into the Map panel. The **View** group of its Map tab has three: **Free**, **Pinned** and **Locked** (on a phone, at the top of the cube's menu).
+2. **Pinned** keeps the Map a flat plan seen from above: pan, zoom and turn it with two fingers, but it never tips into 3D. A pin shows on the cube's menu button.
+3. **Locked** only pans and zooms: nothing turns. A padlock shows on the cube's menu button.
+4. **Free** turns every way again. **Projection** and **Cube size** are in the same group.
 
 ### Several things under one click
 
