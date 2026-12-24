@@ -57,9 +57,14 @@ export type Scope = 'profile' | 'section' | 'map' | 'stations' | 'notebook' | 's
 /** A resolved look as the engine sends it (the palette's parts: crates/cave-wasm `style::look_parts`). */
 export type LayerLookParts = { color: string; mm: number; weight: number; opacity: number; linetype: string; pattern: number[]; mask: boolean; maskScale: number; font: string; italic: boolean; case: string; spacing: number; sizePt: number; taperMm: number };
 /** One row of the layer list (crates/cave-wasm `layers_list`): a layer with something on it, or a drawing the survey makes (`count` 0); `kinds`: the kinds of the things on it. */
-export type LayerRow = { id: string; name: string; kind: string | null; own: boolean; count: number; show: boolean; lock: boolean; plot: boolean; note: string; groups: string[]; isolated: boolean; look: LayerLookParts | null; kinds: string[] };
+/** A listed layer: `name` is what it reads inside its view's group (`Wall`), `full` everywhere else (`Profile wall`);
+ *  `plane` the view its things are drawn in (null: a survey or media layer, shared by every view). */
+export type LayerRow = { id: string; name: string; full: string; plane: LayerPlane | null; kind: string | null; own: boolean; count: number; show: boolean; lock: boolean; plot: boolean; note: string; groups: string[]; isolated: boolean; look: LayerLookParts | null; kinds: string[] };
 /** One layer group (`layer_groups`); `parent` null at the top, `default` for the catalogue's groups. */
-export type LayerGroupRow = { id: string; name: string; parent: string | null; default: boolean };
+/** The view a drawn thing (and its layers) belongs to. */
+export type LayerPlane = 'plan' | 'profile' | 'section';
+/** A layer group; `plane` is set on the Plan, Profile and Sections groups and their default groups. */
+export type LayerGroupRow = { id: string; name: string; parent: string | null; default: boolean; plane?: LayerPlane | null };
 /** One saved layer state (`layer_states`): `layers` is how many layers it records. */
 export type LayerStateRow = { id: string; name: string; layers: number };
 /** A trip on one layer (`trip_layers`): how many of the trip's things are on it, and its switches. */
@@ -1355,7 +1360,7 @@ const rawEngine = {
   /** Every trip in survey order with its switches and the layers it has things on, in one read. */
   layersTrips: (): (TripLayers & { id: string; name: string; date: string })[] => JSON.parse(layers_trips()),
   /** The layers the things `ids` may all be moved onto: your own, then their kind's default when they share one. */
-  layerMoveTargets: (ids: string[]): { id: string; name: string }[] => JSON.parse(layer_move_targets(JSON.stringify(ids))),
+  layerMoveTargets: (ids: string[]): { id: string; name: string; full: string }[] => JSON.parse(layer_move_targets(JSON.stringify(ids))),
   /** A trip's switches and the layers it has things on (`null` for no such trip). */
   tripLayers: (trip: string): TripLayers | null => {
     const r = trip_layers(trip);
@@ -1932,7 +1937,8 @@ const rawEngine = {
   /** A run's profile band (`profileBand`) built without `trips`, or null. */
   sheetBandWithout: (run: string, adjusted: boolean, trips: string[]): ProfileScene | null => JSON.parse(sheet_band_without(run, adjusted, JSON.stringify(trips))),
   /** The default layers each of a viewframe's Shows buttons switches VP Show on, by family key. */
-  sheetFrameFamilies: (): { key: string; layers: string[] }[] => JSON.parse(sheet_frame_families()),
+  /** The Shows families of a frame whose `shows` is `shows` (plan, profile or section layers by its view). */
+  sheetFrameFamilies: (shows = ''): { key: string; layers: string[] }[] => JSON.parse(sheet_frame_families(shows)),
   /** Takes viewframes off a sheet, never its last one. */
   sheetRemoveFrames: (sheet: string, ids: string[]): string => sheet_remove_frames(sheet, JSON.stringify(ids)),
   /** Changes a section grid's settings and lays it out again, one undo step. */

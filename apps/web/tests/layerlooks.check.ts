@@ -56,5 +56,22 @@ eq(workingLook('nope', undefined, undefined, looks, undefined, true), undefined,
 eq(workingLook('wall', wall, undefined, looks, undefined, true, '#c0c8d0')!.color, '#c0c8d0', 'near-black shows in the theme text colour given');
 eq('mask' in wItem, false, 'no masks in the working views');
 
+// a thing drawn in a profile is on the Profile Wall layer (the scene names it): its kind's palette entry with only the
+// parts set on that layer over it, so it looks like the plan wall until styled apart; frames find it by that layer
+{
+  const vl = readLayerLooks({
+    'L-wall': { kind: 'wall', own: false, plane: 'plan', color: '#111111', ...parts },
+    'L-pwall': { kind: 'profile|wall', own: false, plane: 'profile', color: '#111111', ...parts, parts: {} },
+    'L-pwall2': { kind: 'profile|wall', own: false, plane: 'profile', color: '#0000ff', ...parts, parts: { color: '#0000ff' } },
+  });
+  eq(sheetBase('wall', wall, 'L-pwall', vl)!.color, '#111111', 'a profile wall with no look of its own is drawn as the plan wall');
+  const blue = sheetBase('wall', wall, 'L-pwall2', vl)!;
+  eq([blue.color, blue.mm, blue.line], ['#0000ff', 0.4, true], 'only the parts set on the profile layer change');
+  eq(sheetBase('wall', wall, undefined, vl) === wall, true, 'the plan wall keeps its palette entry');
+  const vpFrame = new Map<string, FrameLook>([['L-pwall', { color: '#ff0000' }]]);
+  eq(sheetBase('wall', wall, 'L-pwall', vl, vpFrame)!.color, '#ff0000', "a frame's override of Profile wall reaches the profile wall");
+  eq(sheetBase('wall', wall, undefined, vl, vpFrame) === wall, true, "and never the plan wall");
+}
+
 if (failed) { console.error(`${failed} layer look check(s) failed`); process.exit(1); }
 console.log('layer looks ok');

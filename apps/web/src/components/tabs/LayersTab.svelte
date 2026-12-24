@@ -165,7 +165,7 @@
       <div class="row">
         <select aria-label="Layer of picked" title="Layer of the picked objects: choose another to move them onto it" disabled={!movable.length} value={onLayers.length === 1 ? onLayers[0] : ''} onchange={(e) => e.currentTarget.value && movePickedTo(e.currentTarget.value)}>
           <option value="">{!lines.length ? 'Layer of picked' : onLayers.length > 1 ? 'Various layers' : 'Layer…'}</option>
-          {#each movable as r (r.id)}<option value={r.id}>{r.name}</option>{/each}
+          {#each movable as r (r.id)}<option value={r.id}>{r.full || r.name}</option>{/each}
         </select>
       </div>
       <div class="row">

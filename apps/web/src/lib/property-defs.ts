@@ -151,9 +151,9 @@ const plotScales = (): [number, string][] => {
   }
 };
 /** Which layers a viewframe's Shows family switches VP Show on now (`cave_layers::frame_families`). */
-const familyLayers = (family: string): string[] => {
+const familyLayers = (family: string, shows: string): string[] => {
   try {
-    return engine.sheetFrameFamilies().find((f) => f.key === family)?.layers ?? [];
+    return engine.sheetFrameFamilies(shows).find((f) => f.key === family)?.layers ?? [];
   } catch {
     return [];
   }
@@ -476,7 +476,9 @@ const pageOf = (s: Subject): ScanPageData => s.data as ScanPageData;
 const tripData = (d: TripDetail): TripData => ({ name: d.name, date: d.date, instruments: d.instruments, declination: d.declination, source: d.declination_source, unit: d.unit, tape: d.tape_mode, prefix: d.prefix, start: d.start, index: d.index, count: d.count, shots: d.shots, splays: d.splays, length: d.length, bearings: d.bearings });
 
 /** What a kind of thing draws with (lib/layer-props.ts `partsFor`): the palette's words and line, a mask behind symbols and words. */
-function traitsOf(kind: string, palette: TypeStyle[]): KindTraits {
+function traitsOf(viewKind: string, palette: TypeStyle[]): KindTraits {
+  // a profile or section kind (`profile|wall`) draws as its base kind
+  const kind = viewKind.replace(/^(profile|section)\|/, '');
   const family = kind.startsWith('symfam-');
   const e = family ? undefined : palette.find((t) => t.key === kind); // a symbol family's layer: symbols, a mask and no words
   const words = !!e?.words || kind === 'text' || kind === 'callout' || kind === 'name';
@@ -488,7 +490,7 @@ function traitsOf(kind: string, palette: TypeStyle[]): KindTraits {
 function layerData(r: LayerRow, palette: TypeStyle[]): LayerData {
   const kinds = r.kinds?.length ? r.kinds : r.kind ? [r.kind] : [];
   const look = r.look ? { color: r.look.color, mm: r.look.mm, opacity: r.look.opacity, linetype: r.look.linetype, mask: r.look.mask, maskScale: r.look.maskScale, font: r.look.font, italic: r.look.italic, case: r.look.case, spacing: r.look.spacing, sizePt: r.look.sizePt, taperMm: r.look.taperMm } : null;
-  return { id: r.id, name: r.name, own: r.own, kind: r.kind, count: r.count, show: r.show, lock: r.lock, plot: r.plot, note: r.note, look, parts: look ? partsFor(kinds.map((k) => traitsOf(k, palette))) : [] };
+  return { id: r.id, name: r.name, full: r.full || r.name, plane: r.plane ?? null, own: r.own, kind: r.kind, count: r.count, show: r.show, lock: r.lock, plot: r.plot, note: r.note, look, parts: look ? partsFor(kinds.map((k) => traitsOf(k, palette))) : [] };
 }
 
 /** Every property, by the kinds of object it applies to. A property several kinds have is listed once. */
@@ -501,7 +503,8 @@ export const PROPERTIES: Prop[] = [
       move: (ids, layer, scope) => engine.layerMove(ids, layer, scope as Scope),
       nameOf: (layer) => {
         try {
-          return engine.layersList().find((r) => r.id === layer)?.name ?? '';
+          const r = engine.layersList().find((x) => x.id === layer);
+          return r ? r.full || r.name : '';
         } catch {
           return '';
         }

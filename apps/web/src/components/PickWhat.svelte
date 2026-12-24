@@ -89,7 +89,7 @@
     <div class="row muted">{d.paper}{d.turned ? ' · portrait' : ''}</div>
   {:else if one?.type === 'layer'}
     {@const d = one.data as LayerData}
-    <div class="row"><strong class="label">{d.name}</strong>{#if !d.show}<span class="tag">hidden</span>{/if}{#if d.lock}<span class="tag">locked</span>{/if}</div>
+    <div class="row"><strong class="label">{d.full || d.name}</strong>{#if !d.show}<span class="tag">hidden</span>{/if}{#if d.lock}<span class="tag">locked</span>{/if}</div>
     <div class="row muted">{d.own ? 'Your layer' : 'Built-in layer'} · {d.count} {d.count === 1 ? 'thing' : 'things'}</div>
   {:else}
     <div class="row" title={own ? 'Shift-click adds · Esc clears' : 'Click adds · Shift-click removes · Esc clears'}>{what}</div>

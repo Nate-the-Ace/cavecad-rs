@@ -96,7 +96,7 @@ export function layersData(): LayersData {
 /** The engine's rows in the shape the display logic takes. */
 export function viewRows(rows: LayerRow[]): ViewRow[] {
   return rows.map((r) => ({
-    id: r.id, name: r.name, own: r.own, count: r.count, show: r.show, lock: r.lock, plot: r.plot, groups: r.groups,
+    id: r.id, name: r.name, full: r.full, plane: r.plane, own: r.own, count: r.count, show: r.show, lock: r.lock, plot: r.plot, groups: r.groups,
     color: r.look?.color ?? '', weight: r.look?.mm ?? null, linetype: r.look?.linetype ?? '', opacity: r.look?.opacity ?? 1,
     kinds: r.kind ? [r.kind] : [],
   }));

@@ -638,6 +638,31 @@ import { layerMoveProp, layerProps, matchLayer, partsFor, type LayerData } from 
   ok(!real.applies({ type: 'layer', id: 'A', data: {} } as N), 'the shared Note leaves layers to their own');
   ok(lp.find((p) => p.id === 'layer.note')!.group === 'Note' && lp.find((p) => p.id === 'layer.font')!.group === 'Text format', 'note under Note, words parts under Text format');
 
+  // the Layer offers the layers of the picked thing's own view, by full name; a shortcut's Layer matches short or full
+  {
+    const byView: Record<string, { id: string; name: string; full: string }[]> = {
+      map: [{ id: 'LpW', name: 'Wall', full: 'Plan wall' }],
+      profile: [{ id: 'Lup', name: 'Upper walls', full: 'Upper walls' }, { id: 'LprW', name: 'Wall', full: 'Profile wall' }],
+    };
+    type V = Subject<{ layer: string | null; view: string }>;
+    const viewOf = new Map<string, string>([['pm', 'map'], ['pp', 'profile']]);
+    const vm = layerMoveProp<V>(
+      { targets: (ids) => byView[viewOf.get(ids[0])!] ?? [], move: () => 'ok', nameOf: () => '' },
+      (s) => s.type === 'drawn',
+      (s) => s.data.layer,
+      (s) => s.data.view,
+    );
+    const pm: V = { type: 'drawn', id: 'pm', data: { layer: 'LpW', view: 'map' } };
+    const pp: V = { type: 'drawn', id: 'pp', data: { layer: 'LprW', view: 'profile' } };
+    ok(vm.options!([pm]).map(([, l]) => l).join() === 'Plan wall' && vm.options!([pp]).map(([, l]) => l).join() === 'Upper walls,Profile wall', 'Layer options are per view, with full names');
+    ok(matchLayer('wall', byView.profile) === 'LprW' && matchLayer('Profile WALL', byView.profile) === 'LprW' && matchLayer('wall', byView.map) === 'LpW' && matchLayer('Plan wall', byView.profile) === null, 'a shortcut Layer matches short or full names within the thing\'s view');
+    const pLayer = row('LprW', ['color'], { own: false, kind: 'profile|wall', plane: 'profile', name: 'Wall', full: 'Profile wall' });
+    const plLayer = row('LpW', ['color'], { own: false, kind: 'wall', plane: 'plan', name: 'Wall', full: 'Plan wall' });
+    const colour = lp.find((p) => p.id === 'layer.color')!;
+    sets.length = 0;
+    ok(colour.write(pLayer, '') === 'ok' && sets.join() === 'LprW color=', 'a profile built-in layer cleared follows its kind again');
+    ok(colour.write(plLayer, '').startsWith('error'), 'a plan built-in layer always has a colour');
+  }
   ok(matchLayer('upper WALLS ', [{ id: 'L1', name: 'Upper walls' }]) === 'L1' && matchLayer('L1', [{ id: 'L1', name: 'x' }]) === 'L1' && matchLayer('nope', [{ id: 'L1', name: 'x' }]) === null && matchLayer('', [{ id: '', name: '' }]) === null, 'a layer is found by id or by name, case ignored');
   // property-defs.ts wires them: the Layer moves through layerMove, a layer's edits through layerSet, picked layers load as subjects
   ok(pdefs.includes('layerMoveProp(') && pdefs.includes('engine.layerMove(ids, layer, scope as Scope)') && pdefs.includes('engine.layerSet(id, part, v)') && pdefs.includes("out.push({ type: 'layer', id, data: layerData(r, palette) })"), 'property-defs wires the Layer and the layer subject');

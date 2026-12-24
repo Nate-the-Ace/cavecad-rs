@@ -94,8 +94,10 @@
   });
   const MEDIA_KINDS = new Set(['scan', 'photo', 'clip', 'voice', 'clip-points', 'profile', 'profile-wall', 'underlying']);
   const surveyListed = $derived(layerData.rows.filter((r) => !!r.kind && SURVEY_KEYS.has(r.kind)));
-  const drawnListed = $derived(layerData.rows.filter((r) => r.own || (!!r.kind && !SURVEY_KEYS.has(r.kind) && !MEDIA_KINDS.has(r.kind) && !r.kind.startsWith('symfam-'))));
-  const symbolTypes = $derived(layerData.rows.filter((r) => !!r.kind?.startsWith('symfam-')));
+  /** The Map menu is the Map's: of the drawn layers, the plan's only (Profile and Sections layers are the Layers panel's). */
+  const planRows = $derived(layerData.rows.filter((r) => !r.plane || r.plane === 'plan'));
+  const drawnListed = $derived(planRows.filter((r) => r.own || (!!r.kind && !SURVEY_KEYS.has(r.kind) && !MEDIA_KINDS.has(r.kind) && !r.kind.startsWith('symfam-'))));
+  const symbolTypes = $derived(planRows.filter((r) => !!r.kind?.startsWith('symfam-')));
   /** The media layers' Show (Scans & media): photo, clip and voice-note marks on the Map follow them. */
   const mediaShown = $derived.by(() => {
     void cave.version;

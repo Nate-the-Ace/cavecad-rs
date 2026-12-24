@@ -31,7 +31,12 @@ export interface LayerLook {
 /** What the layer settings read from a picked layer: its row, and which look parts apply to the kinds on it. */
 export interface LayerData {
   id: string;
+  /** What it reads inside its view's group (`Wall`). */
   name: string;
+  /** What it reads everywhere else (`Profile wall`). */
+  full?: string;
+  /** The view its things are drawn in (null: a survey or media layer, shared by every view). */
+  plane?: 'plan' | 'profile' | 'section' | null;
   own: boolean;
   /** The kind a default layer is of (`wall`), null for a layer of your own. */
   kind: string | null;
@@ -71,21 +76,24 @@ export function partsFor(kinds: KindTraits[]): LayerLookPart[] {
   return out;
 }
 
-/** The layer `value` names among `targets`: by id, else by name with case and outer spaces ignored; null for none. A
- *  shortcut's Layer is a name (shortcuts follow the account into every cave) or an id. */
-export function matchLayer(value: string, targets: { id: string; name: string }[]): string | null {
+/** The layer `value` names among `targets`: by id, else by name, short (`Wall`) or full (`Profile wall`), with case and
+ *  outer spaces ignored; null for none. A shortcut's Layer is a name (shortcuts follow the account into every cave) or
+ *  an id; `targets` are the layers the drawn thing may move onto, all of its own view, so a short name matches within
+ *  the view it was drawn in. */
+export function matchLayer(value: string, targets: { id: string; name: string; full?: string }[]): string | null {
   const v = value.trim();
   if (!v) return null;
   const byId = targets.find((t) => t.id === v);
   if (byId) return byId.id;
   const low = v.toLowerCase();
-  return targets.find((t) => t.name.trim().toLowerCase() === low)?.id ?? null;
+  const is = (n: string | undefined) => !!n && n.trim().toLowerCase() === low;
+  return targets.find((t) => is(t.full))?.id ?? targets.find((t) => is(t.name))?.id ?? null;
 }
 
 /** The doors the Layer property of drawn things needs. */
 export interface MoveIO {
   /** The layers the things `ids` may all be moved onto (`layer_move_targets`). */
-  targets(ids: string[]): { id: string; name: string }[];
+  targets(ids: string[]): { id: string; name: string; full?: string }[];
   /** Moves `ids` onto `layer` as one step in `scope` (`layer_move`). */
   move(ids: string[], layer: string, scope: string): string;
   /** A layer's name, by id ('' when unknown). */
@@ -118,7 +126,7 @@ export function layerMoveProp<S extends Subject>(io: MoveIO, isDrawn: (s: S) => 
     // select never shows blank)
     options: (subjects) => {
       const list = subjects?.length ? io.targets(subjects.map((s) => s.id)) : [];
-      const out = list.map((t): [string, string] => [t.id, t.name || 'Unnamed layer']);
+      const out = list.map((t): [string, string] => [t.id, t.full || t.name || 'Unnamed layer']);
       const on = subjects?.length ? layerOf(subjects[0]) : null;
       if (on && subjects!.every((s) => layerOf(s) === on) && !out.some(([v]) => v === on)) out.push([on, io.nameOf(on) || 'Unnamed layer']);
       return out;
@@ -188,7 +196,9 @@ export function layerProps<S extends Subject>(io: LayerIO, dataOf: (s: S) => Lay
       write: (s, v) => {
         const t = typeof v === 'string' ? v.trim() : '';
         // Auto: a layer of your own follows the plain look again; a built-in layer's colour is its kind's, so it keeps one
-        if (t === '' || v === null) return dataOf(s).own ? io.set(s.id, 'color', '') : 'error: a built-in layer always has a colour';
+        // a profile or section built-in layer cleared follows its kind's colour again (as the plan layer has it)
+        const follows = dataOf(s).own || (!!dataOf(s).plane && dataOf(s).plane !== 'plan');
+        if (t === '' || v === null) return follows ? io.set(s.id, 'color', '') : 'error: a built-in layer always has a colour';
         return HEX.test(t) ? io.set(s.id, 'color', (t.startsWith('#') ? t : `#${t}`).toLowerCase()) : 'error: not a colour';
       },
     },

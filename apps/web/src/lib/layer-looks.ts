@@ -2,7 +2,10 @@
 // look wins (laid on afterwards by ink.ts from its item look text), then a viewframe's override for its layer, then its
 // layer's look. A thing on its kind's default layer starts from its kind's palette entry, exactly as before layers (a
 // default layer's look is that entry; a point symbol keeps its own entry over its family's); a thing on a layer of its
-// own starts from that layer's look (`layer_looks()` in the engine). Engine-free so it can be checked on its own.
+// own starts from that layer's look (`layer_looks()` in the engine). A thing drawn in a profile or a cross section is on
+// that view's default layer of its kind (Nathan, 2026-12-23: Plan, Profile and Section drawings are on separate layers):
+// it starts from its kind's palette entry too, with only the parts set on that layer (`parts`) laid over it, so it looks
+// like the plan one until someone styles it apart. Engine-free so it can be checked on its own.
 import type { TypeStyle } from './engine';
 import { parseItemLook } from './item-look.ts';
 import { colour7 } from './layers-view.ts';
@@ -16,6 +19,10 @@ export interface LayerLook extends LookParts {
   own: boolean;
   /** Other type keys on this default layer (a symbol family's point symbols: `sym-stalactite`, ...). */
   members?: string[];
+  /** The view its things are drawn in (null: a survey layer, shared by every view). */
+  plane?: 'plan' | 'profile' | 'section' | null;
+  /** On a profile or section default layer, only the look parts set on it. */
+  parts?: Partial<LookParts>;
 }
 
 /** A viewframe's override of a layer's look (Task 7): only the parts it sets. */
@@ -48,10 +55,11 @@ export function readLayerLooks(json: unknown): LayerLooks {
   return { byId, defaultOf };
 }
 
-/** The layer a thing of kind `kind` is on: `layer` when that is a layer of your own (the scene's `layer`), else its
- *  kind's default layer (a point symbol's family's); `undefined` for a kind no layer lists. */
+/** The layer a thing of kind `kind` is on: `layer` when the scene names one it knows (a layer of your own, or the
+ *  profile or section default layer of a thing drawn there), else its kind's plan default layer (a point symbol's
+ *  family's); `undefined` for a kind no layer lists. */
 export function layerIdOf(kind: string, layer: string | undefined, looks: LayerLooks): string | undefined {
-  if (layer && looks.byId.get(layer)?.own) return layer;
+  if (layer && looks.byId.has(layer)) return layer;
   return looks.defaultOf.get(kind);
 }
 
@@ -66,7 +74,8 @@ function over<T extends object>(base: T, parts: Partial<LookParts> | undefined):
 
 /**
  * The look a sheet draws a thing of kind `kind` on layer `layer` with, before the thing's own look: its layer's look when
- * that is a layer of your own, else the kind's palette entry `kindStyle` (unchanged from before layers); then `frame`'s
+ * that is a layer of your own, else the kind's palette entry `kindStyle` (unchanged from before layers; on a profile or
+ * section default layer with the parts set on that layer over it); then `frame`'s
  * override for that layer (keyed by layer id; a thing on its default layer is looked up by its kind's default layer id,
  * a point symbol by its family's: `members`).
  * What the look is for (`words`, `line`, `key`, `ink`) always comes from the kind. `undefined` when there is nothing to
@@ -78,7 +87,7 @@ export function sheetBase(kind: string, kindStyle: TypeStyle | undefined, layer:
   if (own?.own) {
     const from: TypeStyle = kindStyle ?? ({ key: kind, label: kind, ink: 'text', words: false, line: false, under_opacity: 0.4, layer: '' } as unknown as TypeStyle);
     st = over(from, own);
-  }
+  } else if (own && own.parts && kindStyle) st = over(kindStyle, own.parts);
   const at = layerIdOf(kind, layer, looks);
   const f = at && frame ? frame.get(at) : undefined;
   return st && f ? over(st, f) : st;

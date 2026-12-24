@@ -60,8 +60,8 @@ function themeText(): string {
   return typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue('--text').trim();
 }
 
-/** The layer id a thing of kind `kind` is on (`layer`: the scene's, present only for a layer of your own), for a
- *  viewframe's VP Show and VP look; `undefined` for a kind no layer lists. */
+/** The layer id a thing of kind `kind` is on (`layer`: the scene's, present for a layer of your own and for a thing on
+ *  its profile or section default layer), for a viewframe's VP Show and VP look; `undefined` for a kind no layer lists. */
 export function layerOf(kind: string, layer?: string): string | undefined {
   return layerIdOf(kind, layer, layerLooks);
 }
