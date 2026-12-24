@@ -2,6 +2,7 @@
 
 use crate::catalogue;
 use crate::effective::{kind_and_layer, type_kind};
+use crate::plane::{Plane, full_name, kind_plane, own_plane, split_kind};
 use crate::{default_layer_id, kind_of, layer_entity};
 use cave_doc::{Document, Entity, Field, Kind};
 use cave_id::Id;
@@ -73,8 +74,15 @@ pub fn target(doc: &Document, layer: Id) -> Option<Target> {
 pub struct LayerRow {
     /// The layer's id ([`default_layer_id`] for a default layer).
     pub id: Id,
-    /// The name people see: a name given to it, else (default layers) the catalogue's name, else the kind's key.
+    /// The name people see inside its view's group: a name given to it, else (default layers) the catalogue's name,
+    /// else the kind's key (`Wall`).
     pub name: String,
+    /// The name people see everywhere else (pickers, menus, the Layer setting, legends): the view and the name for a
+    /// default drawn layer (`Profile wall`), the name as given for a layer of your own and for survey and media layers
+    /// ([`full_of`]).
+    pub full: String,
+    /// The view its things are drawn in; `None` for a survey or media layer (shared by every view).
+    pub plane: Option<Plane>,
     /// The kind key of a default layer; `None` for a layer of your own.
     pub kind: Option<String>,
     /// True for a layer of your own.
@@ -155,6 +163,12 @@ fn own_parts(e: &Entity) -> PartLook {
     }
 }
 
+/// The look parts set on a profile or section default layer (one field per part, as a layer of your own keeps them);
+/// all unset when none are.
+pub(crate) fn view_parts(doc: &Document, layer: Id) -> PartLook {
+    layer_entity(doc, layer).map_or_else(PartLook::default, own_parts)
+}
+
 /// The look of layer `layer` for display: a default layer's kind look under the cave's preset and Map Style, a layer
 /// of your own's fields over the plain look; `None` for media layers and for ids that are no layer. The full order
 /// (object, viewframe, layer) is resolved elsewhere.
@@ -179,15 +193,22 @@ pub(crate) fn look_of(doc: &Document, layer: Id, t: &Target, o: &Overrides) -> O
             if catalogue::kind_ref(k).is_some_and(|c| !c.has_look) {
                 return None;
             }
-            if let Some(fam) = cave_symbols::categories()
+            // a profile or section kind starts from its base kind's look under the cave's style (exactly as the plan
+            // layer of that kind), with the parts set on its own layer laid over it
+            let (plane, k) = split_kind(k);
+            let base = if let Some(fam) = cave_symbols::categories()
                 .into_iter()
-                .find(|f| family_key(f) == *k)
+                .find(|f| family_key(f) == k)
             {
-                let base = symbol_look(fam);
-                return Some(o.apply(k, p.look(base, symbol_ink(fam))));
-            }
-            let s = cave_style::style(k);
-            Some(o.apply(k, p.kind_look(k, default_look(s), s.ink)))
+                o.apply(k, p.look(symbol_look(fam), symbol_ink(fam)))
+            } else {
+                let s = cave_style::style(k);
+                o.apply(k, p.kind_look(k, default_look(s), s.ink))
+            };
+            Some(match plane {
+                Plane::Plan => base,
+                _ => view_parts(doc, layer).over(base),
+            })
         }
     }
 }
@@ -215,9 +236,27 @@ pub(crate) fn name_of(doc: &Document, layer: Id, t: &Target) -> String {
     }
     match t {
         Target::Default(k) => {
-            catalogue::kind_ref(k).map_or_else(|| unknown_name(k), |c| c.name.clone())
+            catalogue::kind_ref(k).map_or_else(|| unknown_name(split_kind(k).1), |c| c.name.clone())
         }
         Target::Own => String::new(),
+    }
+}
+
+/// The view of a layer: a layer of your own's `LayerPlane`, a default layer's kind's view; `None` for survey and media.
+pub(crate) fn plane_of_target(doc: &Document, layer: Id, t: &Target) -> Option<Plane> {
+    match t {
+        Target::Own => Some(own_plane(doc, layer)),
+        Target::Default(k) => kind_plane(k),
+    }
+}
+
+/// The full name of a layer called `name` (see [`LayerRow::full`]): a default drawn layer's view and name (`Profile
+/// wall`, also once renamed: `Profile upper walls`), a layer of your own's name as given, a survey or media layer's
+/// name.
+pub fn full_of(doc: &Document, layer: Id, t: &Target, name: &str) -> String {
+    match t {
+        Target::Own => name.to_string(),
+        Target::Default(_) => full_name(plane_of_target(doc, layer, t), name),
     }
 }
 
@@ -248,7 +287,8 @@ pub fn list(doc: &Document) -> Vec<LayerRow> {
 /// the scene's present types (`Scene::types`). Such a layer is listed with a count of 0; a kind that also has things
 /// (`centerline`, `wall`, ...) is listed once, with its own count. Closure and tie legs are counted on Centreline
 /// (the cave cannot tell a closing leg without solving the survey), so their rows read 0 too.
-/// A drawn type in `derived` stands for its layer kind: a symbol key (`sym-stalactite`) lists its family's layer.
+/// A drawn type in `derived` adds nothing: drawn things are counted from the cave, each on its own view's layer, so an
+/// unused view adds no rows.
 pub fn list_with(doc: &Document, derived: &[String]) -> Vec<LayerRow> {
     let mut used: BTreeMap<Id, (usize, Option<String>)> = BTreeMap::new();
     let mut kinds: BTreeMap<Id, BTreeSet<String>> = BTreeMap::new();
@@ -267,8 +307,13 @@ pub fn list_with(doc: &Document, derived: &[String]) -> Vec<LayerRow> {
         if k.trim().is_empty() {
             continue;
         }
-        // the scene lists drawn types as drawn (`sym-stalactite`): a symbol is on its family's layer
+        // the scene lists drawn types as drawn (`sym-stalactite`): a symbol is on its family's layer. Drawn things are
+        // counted from the cave itself, view by view, so only the survey's own drawings are taken from here (else a
+        // wall drawn only in a profile would list the plan Wall layer too)
         let k = type_kind(k);
+        if kind_plane(&k).is_some() {
+            continue;
+        }
         let entry = used.entry(default_layer_id(&k)).or_insert((0, None));
         if entry.1.is_none() {
             entry.1 = Some(k);
@@ -287,6 +332,8 @@ pub fn list_with(doc: &Document, derived: &[String]) -> Vec<LayerRow> {
             let name = name_of(doc, id, &t);
             let row = LayerRow {
                 id,
+                full: full_of(doc, id, &t, &name),
+                plane: plane_of_target(doc, id, &t),
                 kind: match &t {
                     Target::Default(k) => Some(k.clone()),
                     Target::Own => None,

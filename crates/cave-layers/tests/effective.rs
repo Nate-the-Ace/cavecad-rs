@@ -171,7 +171,12 @@ fn every_palette_key_has_a_catalogue_entry() {
             .iter()
             .find(|k| k.key == p.key)
             .unwrap_or_else(|| panic!("{} is missing", p.key));
-        assert_eq!(k.name, p.label);
+        if p.key == "profile-wall" {
+            // the drawn profile wall is "Profile wall"; the survey's is told apart
+            assert_eq!(k.name, "Profile walls (from survey)");
+        } else {
+            assert_eq!(k.name, p.label);
+        }
         assert!(!k.group.is_empty());
         assert!(
             cave_layers::catalogue::has_explicit_group(p.key),
@@ -181,8 +186,13 @@ fn every_palette_key_has_a_catalogue_entry() {
     }
     for fam in cave_symbols::categories() {
         let k = kind(&cave_style::family_key(fam)).expect(fam);
-        assert_eq!(k.group, vec!["Symbols".to_string(), fam.to_string()]);
+        assert_eq!(k.group, vec!["Plan".to_string(), "Symbols".to_string()]);
         assert!(k.movable && k.has_look);
+        for (view, group) in [("profile", "Profile"), ("section", "Sections")] {
+            let k = kind(&format!("{view}|{}", cave_style::family_key(fam))).expect(fam);
+            assert_eq!(k.group, vec![group.to_string(), "Symbols".to_string()]);
+            assert_eq!(k.name, fam.to_string());
+        }
     }
     for m in ["scan", "photo", "clip", "voice", "clip-points"] {
         let k = kind(m).expect(m);

@@ -4,6 +4,7 @@
 //! back. Its look stays in the cave's Map Style (`style.<kind>.<part>`), as before layers.
 
 use crate::list::look_of;
+use crate::plane::{Plane, kind_plane, own_plane};
 use crate::{LayerError, Target, effective_layer, kind, kind_of, layer_entity, target};
 use cave_doc::{Action, Document, Field, Kind, Value};
 use cave_id::Id;
@@ -82,9 +83,10 @@ pub fn set_note(doc: &Document, layer: Id, note: &str) -> Result<Vec<Action>, La
 
 /// Actions that set one look part (`cave_draw::map_style::LOOK_PARTS`: `color`, `weight` mm, `opacity`,
 /// `linetype`, `mask`, `maskscale`, `font`, `italic`, `case`, `spacing` em, `size` pt, `taper` mm) of layer `layer`.
-/// A default layer's look is its kind's Map Style (an empty `value` puts that part back to the preset's); a layer of
-/// your own keeps each part in a field of its own (so two devices changing two parts at once keep both), and an empty
-/// `value` clears that part back to the plain look.
+/// A plan default layer's look is its kind's Map Style (an empty `value` puts that part back to the preset's); a
+/// layer of your own, and a profile or section default layer, keeps each part in a field of its own (so two devices
+/// changing two parts at once keep both), and an empty `value` clears that part back (a profile or section default
+/// layer then follows its kind's look, as the plan layer of that kind has it).
 pub fn set_look(
     doc: &Document,
     layer: Id,
@@ -92,6 +94,9 @@ pub fn set_look(
     value: &str,
 ) -> Result<Vec<Action>, LayerError> {
     match target(doc, layer).ok_or(LayerError::NoSuchLayer)? {
+        Target::Default(k) if kind_plane(&k).is_some_and(|p| p != Plane::Plan) => {
+            parts_field(doc, layer, part, value)
+        }
         Target::Default(k) => {
             if kind(&k).is_some_and(|c| !c.has_look) {
                 return Err(LayerError::NoLook);
@@ -106,17 +111,26 @@ pub fn set_look(
             cave_draw::map_style::set_kind_look(doc, &k, part, value)
                 .map_err(|_| LayerError::BadLook)
         }
-        Target::Own => {
-            let field = part_field(part).ok_or(LayerError::BadLook)?;
-            let v = if value.trim().is_empty() {
-                field.default_value()
-            } else {
-                let v = cave_draw::map_style::look_value(part, value).ok_or(LayerError::BadLook)?;
-                part_value(field, &v)
-            };
-            Ok(layer_field(doc, layer, field, v))
-        }
+        Target::Own => parts_field(doc, layer, part, value),
     }
+}
+
+/// The action that sets look part `part` in its own field on `layer` (a layer of your own, or a profile or section
+/// default layer); empty `value` clears it.
+fn parts_field(
+    doc: &Document,
+    layer: Id,
+    part: &str,
+    value: &str,
+) -> Result<Vec<Action>, LayerError> {
+    let field = part_field(part).ok_or(LayerError::BadLook)?;
+    let v = if value.trim().is_empty() {
+        field.default_value()
+    } else {
+        let v = cave_draw::map_style::look_value(part, value).ok_or(LayerError::BadLook)?;
+        part_value(field, &v)
+    };
+    Ok(layer_field(doc, layer, field, v))
 }
 
 /// Use for layer: actions that make drawn thing `id`'s own look its layer's look (each part it sets, as
@@ -179,9 +193,9 @@ fn part_value(field: Field, v: &str) -> Value {
     }
 }
 
-/// The field a drawn thing's layer is kept in, and its kind; refused for survey and media things and for anything on
-/// no layer.
-fn movable(doc: &Document, id: Id) -> Result<(Field, String), LayerError> {
+/// The field a drawn thing's layer is kept in, its kind and the view it was drawn in; refused for survey and media
+/// things and for anything on no layer.
+fn movable(doc: &Document, id: Id) -> Result<(Field, String, Plane), LayerError> {
     let field = match doc.entity(id).map(|e| e.kind()) {
         Some(Kind::Feature) => Field::FeatureLayer,
         Some(Kind::Symbol) => Field::SymbolLayer,
@@ -192,7 +206,8 @@ fn movable(doc: &Document, id: Id) -> Result<(Field, String), LayerError> {
     if kind(&k).is_some_and(|c| !c.movable) {
         return Err(LayerError::NotMovable(id));
     }
-    Ok((field, k))
+    let plane = kind_plane(&k).ok_or(LayerError::NotMovable(id))?;
+    Ok((field, k, plane))
 }
 
 fn look_actions(layer: Id, look: &KindLook) -> Vec<Action> {
@@ -225,8 +240,9 @@ fn look_actions(layer: Id, look: &KindLook) -> Vec<Action> {
 }
 
 /// Actions that make a layer of your own called `name` with id `new_id` from the picked things `ids` (New layer from
-/// picked): it takes the look of the first thing's layer and the things move onto it. Refused for an empty pick, a
-/// survey or media thing, an empty name, or an id already in use.
+/// picked): it belongs to the view they were drawn in, takes the look of the first thing's layer and the things move
+/// onto it. Refused for an empty pick, a survey or media thing, things drawn in more than one view, an empty name, or
+/// an id already in use.
 pub fn new_from(
     doc: &Document,
     ids: &[Id],
@@ -235,9 +251,16 @@ pub fn new_from(
 ) -> Result<Vec<Action>, LayerError> {
     let first = *ids.first().ok_or(LayerError::NothingPicked)?;
     let mut moves = Vec::new();
+    let mut planes = BTreeSet::new();
     for &id in ids {
-        moves.push((id, movable(doc, id)?.0));
+        let (field, _, plane) = movable(doc, id)?;
+        planes.insert(plane);
+        moves.push((id, field));
     }
+    if planes.len() > 1 {
+        return Err(LayerError::MixedPlanes);
+    }
+    let plane = planes.into_iter().next().unwrap_or(Plane::Plan);
     let name = name.trim();
     if name.is_empty() {
         return Err(LayerError::EmptyName);
@@ -260,6 +283,11 @@ pub fn new_from(
             field: Field::LayerOwn,
             value: Value::Flag(true),
         },
+        Action::Set {
+            id: new_id,
+            field: Field::LayerPlane,
+            value: Value::Text(plane.key().into()),
+        },
     ];
     let from = effective_layer(doc, first).ok_or(LayerError::NotMovable(first))?;
     let o = cave_draw::map_style(doc);
@@ -277,15 +305,19 @@ pub fn new_from(
 }
 
 /// Actions that move the drawn things `ids` onto layer `layer`: a layer of your own, or back onto their own kind's
-/// default layer (which clears their layer field, also where it still names a layer of your own since deleted). Refused for survey and media things and for another kind's default
-/// layer.
+/// default layer (which clears their layer field, also where it still names a layer of your own since deleted).
+/// Refused for survey and media things, for another kind's default layer (another view's default layer of the same
+/// kind included) and for a layer of your own that holds another view's drawings.
 pub fn move_to(doc: &Document, ids: &[Id], layer: Id) -> Result<Vec<Action>, LayerError> {
     let t = target(doc, layer).ok_or(LayerError::NoSuchLayer)?;
     let mut out = Vec::new();
     let mut seen = BTreeSet::new();
     for &id in ids {
-        let (field, k) = movable(doc, id)?;
+        let (field, k, plane) = movable(doc, id)?;
         let want = match &t {
+            Target::Own if own_plane(doc, layer) != plane => {
+                return Err(LayerError::OtherPlane(id));
+            }
             Target::Own => Some(layer),
             Target::Default(dk) if *dk == k => None,
             Target::Default(_) => return Err(LayerError::NotItsKind(id)),
@@ -304,24 +336,33 @@ pub fn move_to(doc: &Document, ids: &[Id], layer: Id) -> Result<Vec<Action>, Lay
     Ok(out)
 }
 
-/// The layers [`move_to`] accepts for all of `ids`, as `(layer, name)`: every live layer of your own (by name), then
-/// the default layer of the kind they share, when they all share one. Empty when nothing is picked or any of them is a
-/// survey or media thing (those stay on their fixed layers).
+/// The layers [`move_to`] accepts for all of `ids`, as `(layer, name)`: every live layer of your own of the view they
+/// were all drawn in (by name), then the default layer of the kind they share, when they all share one. Empty when
+/// nothing is picked or any of them is a survey or media thing (those stay on their fixed layers); no layer of your
+/// own when they were drawn in more than one view.
 pub fn move_targets(doc: &Document, ids: &[Id]) -> Vec<(Id, String)> {
     if ids.is_empty() {
         return Vec::new();
     }
     let mut kinds = BTreeSet::new();
+    let mut planes = BTreeSet::new();
     for &id in ids {
         match movable(doc, id) {
-            Ok((_, k)) => kinds.insert(k),
+            Ok((_, k, p)) => {
+                kinds.insert(k);
+                planes.insert(p);
+            }
             Err(_) => return Vec::new(),
         };
     }
+    let plane = (planes.len() == 1)
+        .then(|| planes.into_iter().next())
+        .flatten();
     let mut own: Vec<(Id, String)> = doc
         .ids_of(Kind::Layer)
         .into_iter()
         .filter(|l| doc.entity(*l).is_some_and(|e| e.flag(Field::LayerOwn)))
+        .filter(|l| Some(own_plane(doc, *l)) == plane)
         .map(|l| (l, crate::list::name_of(doc, l, &Target::Own)))
         .collect();
     own.sort_by(|a, b| {

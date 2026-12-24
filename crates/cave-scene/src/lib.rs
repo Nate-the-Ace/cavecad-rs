@@ -233,9 +233,10 @@ fn shot_locked(doc: &Document, filter: &ViewFilter, shot: Id, key: &str) -> bool
     filter.shot_locked(doc, shot, key)
 }
 
-/// The layer of your own drawn thing `id` is on, as text; empty while it is on its kind's default layer.
+/// The layer drawn thing `id` is on, as text, unless it is its kind's plan default layer (a layer of your own, or the
+/// profile or section default layer of a thing drawn there: `cave_layers::view_layer`); empty on the plan default.
 pub(crate) fn own_layer_text(doc: &Document, id: Id) -> String {
-    cave_layers::own_layer(doc, id).map_or_else(String::new, |l| l.to_string())
+    cave_layers::view_layer(doc, id).map_or_else(String::new, |l| l.to_string())
 }
 
 /// The palette types the survey itself draws (walls, LRUD, centerline, splays, stations, labels, closures, ties):

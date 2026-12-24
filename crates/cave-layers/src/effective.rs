@@ -1,17 +1,19 @@
 //! Which layer each thing is on.
 
 use crate::default_layer_id;
+use crate::plane::{entity_plane, plane_kind};
 use cave_doc::{Document, Entity, Field, Kind};
 use cave_id::Id;
 
 /// The layer kind of thing `id` (the palette or catalogue key its default layer is made from): a drawn line's
-/// `FeatureType` (a placed symbol's `symfam-<family>`), `text` for words, `station`, `centerline` or a splay's own kind
+/// `FeatureType` (a placed symbol's `symfam-<family>`), behind its view's prefix when it was drawn in a profile or a
+/// cross section (`profile|wall`, `section|symfam-formations`: see [`crate::plane`]), `text` for words, `station`, `centerline` or a splay's own kind
 /// ([`splay_kind`]: `splay`, `sweep`, `splay-feature`, ...) for the survey, `scan`, `photo`, `clip` or `voice` for media. `None` for an id the cave does not have or a thing that is on
 /// no layer (a trip, a setting, a layer itself, ...).
 pub fn kind_of(doc: &Document, id: Id) -> Option<String> {
     let e = doc.entity(id)?;
     let k = match e.kind() {
-        Kind::Feature => type_kind(&e.text(Field::FeatureType)),
+        Kind::Feature => plane_kind(entity_plane(e), &type_kind(&e.text(Field::FeatureType))),
         Kind::Symbol => type_kind(&symbol_key(&e.text(Field::SymbolName))),
         Kind::Text => "text".into(),
         Kind::Station => "station".into(),

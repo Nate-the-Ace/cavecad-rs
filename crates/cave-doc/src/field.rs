@@ -591,6 +591,9 @@ pub enum Field {
     GroupGone,
     /// True when the layer is taken out of the group (a default layer out of the group the catalogue files it in).
     MemberOut,
+    /// The view a layer of your own belongs to: `plan` (or empty), `profile` or `section`. Only things drawn in that
+    /// view may be moved onto it (Nathan, 2026-12-23: Plan, Profile and Section drawings are on separate layers).
+    LayerPlane,
 }
 
 impl Field {
@@ -756,6 +759,7 @@ impl Field {
             LayerMaskScale | LayerSpacing | LayerSize | LayerTaper => (K::Layer, V::Number),
             GroupGone => (K::LayerGroup, V::Flag),
             MemberOut => (K::LayerGroupMember, V::Flag),
+            LayerPlane => (K::Layer, V::Text),
         }
     }
 

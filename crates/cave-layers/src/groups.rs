@@ -1,4 +1,4 @@
-//! Layer groups: the default groups of the catalogue (Plan › Passage, Control, Symbols › *family*, ...) and groups of
+//! Layer groups: the default groups of the catalogue (Plan › Passage, Profile › Symbols, Control, ...) and groups of
 //! your own, one level of nesting, a layer in any number of groups.
 //!
 //! - **A default group** exists without an entity. Its id is [`default_group_id`] of its path: the path's names joined
