@@ -40,6 +40,14 @@ async function notNowBanner(s, ms = 6000) {
   if (put) await s.hold(400); // the panels settle back
 }
 
+/**
+ * Keeps the "kept only in this browser" reminder out of a clip whose first edit is filmed: it would appear mid-clip
+ * over the panels' tops (setup, unfilmed). The reminder is not what any clip is about.
+ */
+async function noCopyNudge(s) {
+  await s.eval("document.head.appendChild(Object.assign(document.createElement('style'), { textContent: '.banner.mend { display: none !important; }' })) && true");
+}
+
 /** Picks a drawing tool on the Draw tab, opening its group's menu first when it has one. */
 async function pickTool(s, tool, menu) {
   await s.click('Draw');
@@ -63,7 +71,7 @@ async function damagedCave(s, how) {
   const ask = typeof how === 'number' ? `window.__damageSeed = ${how}` : `window.__damageNote = ${JSON.stringify(how)}`;
   await s.eval(`${ask}; window.__hbClip.showShelf()`);
   await s.click('css:[data-tour="shelf-sample-damaged"]', { hold: 300 });
-  await s.click('css:.foot .go', { hold: 300 }); // the Caves window's own Open, not the ribbon's
+  await s.click('css:[data-tour="shelf-open"]', { hold: 300 }); // the Caves window's own Open, not the ribbon's
   await s.until("!!document.querySelector('.damagebox .repair') && !!document.querySelector('.damagebox svg')", 40000);
 }
 
@@ -316,6 +324,7 @@ export default [
         return __sectionWalls().length >= 4;
       })()`);
       if (!ok) throw new Error('section-sketch: A7 is not a station with no sketches and its LRUD in the sample any more');
+      await noCopyNudge(s); // the wall drawn in the clip is the cave's first edit
     },
     async steps(s) {
       await s.film('Draw', { zoom: 1.8 });
