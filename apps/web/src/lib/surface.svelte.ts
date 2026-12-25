@@ -29,13 +29,15 @@ class SurfaceState {
   busy = $state(false);
   /** The Surface Data dialog is open. */
   dialog = $state(false);
+  /** Set with `dialog` by Locate entrance: opens straight at the location window. */
+  choosing = $state(false);
 }
 
 export const surface = new SurfaceState();
 
 /**
  * "Pick entrance on surface": the Map's pointer mode (wired in Viewport3D), what the last pick said,
- * whether that pick can still be undone from the message, and whether Locate entrance is waiting on the GPS.
+ * whether that pick can still be undone from the message, and whether the phone's Use Current Location is waiting on the GPS.
  */
 export const entrancePick = $state({ on: false, message: '', canUndo: false, locating: false });
 

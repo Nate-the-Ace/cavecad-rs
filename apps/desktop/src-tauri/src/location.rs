@@ -1,4 +1,4 @@
-//! Where this Mac is, for "Use my location" in the entrance picker. The Mac's web view has no location of its own (the
+//! Where this Mac is, for "Use Current Location" in the entrance picker, and only when that is pressed. The Mac's web view has no location of its own (the
 //! page's `navigator.geolocation` never answers there and macOS is never asked), so the app asks Core Location itself,
 //! which shows the system's own prompt the first time. Everywhere else the web view does it: `device_location` says
 //! `unsupported` and the page asks the web view. A position is handed to the page and nowhere else: never logged.

@@ -774,9 +774,10 @@
     const plan = footprint();
     // the survey tube's outline for the Source colour, made once per build
     const ghost = colour === 'source' ? engine.passageMesh(cave.adjusted, 'trip', fillGaps, filter, false) : null;
-    // the plain tube at once, while the worker builds (it sends the passage again as patches finish)
+    // the plain tube at once, while the void is built (the passage comes again as patches finish)
     const tube = engine.passageMesh(cave.adjusted, tubeColour, fillGaps, filter, false);
     view?.setPassage(tube, plan);
+    view?.setGhost(null); // drawn again if clips cut the passage back
     passageNotes.report(tube);
     buildVoid(cave.adjusted, filter, colour, (buffers) => {
       view?.setPassage(buffers, plan);
@@ -1032,7 +1033,6 @@
     mapCommands.look = (dir) => v.snapTo(dir);
     mapCommands.frame = (box, opts) => v.frame(box, opts);
     mapCommands.drawingSection = () => v.drawingSection();
-    mapCommands.locate = () => void locate();
     mapCommands.refresh = refresh;
     // the Map tab's View group (components/tabs/MapTab.svelte) switches the projection through the view
     const offCommands = offerCommands('map', { projection: () => projection, setProjection: (p) => v.setProjection(p) }); // Fit is mapCommands.fit
@@ -1087,7 +1087,7 @@
         <div class="pop mainpop" role="group" aria-label="Map menu" style="max-height: {Math.max(120, vpHeight - 64)}px">
           <div class="toprow">
             <PanelUndo scope="map" label="on the map" />
-            <button disabled={entrancePick.locating} title="Use this device's GPS as the cave's entrance (making station A1 in a new cave), download the ground there, and move the entrance to the lowest ground nearby" onclick={locate}><LocateFixed size={15} /> {entrancePick.locating ? 'Locating…' : 'Locate entrance'}</button>
+            <button disabled={entrancePick.locating} title="Use this device's GPS as the cave's entrance (making station A1 in a new cave), download the ground there, and move the entrance to the lowest ground nearby" onclick={locate}><LocateFixed size={15} /> {entrancePick.locating ? 'Locating…' : 'Use Current Location'}</button>
             <SnapButton toggleOnly />
           </div>
           <div class="showlist" role="group" aria-label="Show or hide">

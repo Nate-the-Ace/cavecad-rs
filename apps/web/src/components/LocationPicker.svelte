@@ -1,7 +1,7 @@
 <script lang="ts">
   // Where the cave is: find the area by a place's name, then click the entrance on the USGS aerial or topo map; or type its coordinate
   // (decimal or degrees, minutes and seconds); or take this device's own location (standing at or near the entrance).
-  // Nothing waits for the location permission. Says which station the entrance is; a cave with none gets A1. The coordinate is shown to the person
+  // The device is asked where it is (and the person for the permission) only when Use Current Location is pressed. Says which station the entrance is; a cave with none gets A1. The coordinate is shown to the person
   // only: it is never logged and never put in the app's address.
   import 'leaflet/dist/leaflet.css';
   import type * as Leaflet from 'leaflet';
@@ -234,7 +234,7 @@
           </div>
         {/if}
       </div>
-      <button class="me" onclick={locate} disabled={locating} title="Use where this device is now"><LocateFixed size={16} /> {locating ? 'Finding your location…' : 'Use my location'}</button>
+      <button class="me" onclick={locate} disabled={locating} title="Only if you are at the entrance: asks this device where it is"><LocateFixed size={16} /> {locating ? 'Finding your location…' : 'Use Current Location'}</button>
     </div>
     {#if accuracy !== null && source === 'device'}<div class="muted" title="CaveCAD looks for the likely entrance in the blue circle once the ground elevation is downloaded">Within about {formatLength(accuracy, cave.units, 0)}</div>{/if}
     {#if noFix}<div class="err" role="alert">{noFix.message} {#if noFix.settings}<button onclick={() => void openLocationSettingsNative()}>Open Location Settings</button>{/if}</div>{/if}

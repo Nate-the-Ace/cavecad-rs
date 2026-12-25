@@ -2,10 +2,9 @@
   // The Map panel's contextual tab (spec 2026-12-23-panel-tabs): what shows, clips, surface and the view. Passage,
   // 3D colour and Look are plain button groups (components/tabs/map-tab.ts).
   import { HOLDS, setViewHold, viewHold } from '../../lib/view-hold';
-  import { Box, Crosshair, LocateFixed, Square } from '@lucide/svelte';
+  import { Box, Crosshair, MapPin, Square } from '@lucide/svelte';
   import PanelUndo from '../PanelUndo.svelte';
   import SnapButton from '../SnapButton.svelte';
-  import { mapCommands } from '../../lib/map-commands';
   import { cave, option, setOption, setShowSections } from '../../lib/cave.svelte';
   import { panelCommands } from '../../lib/panel-commands.svelte';
   import { entrancePick, surface } from '../../lib/surface.svelte';
@@ -23,7 +22,7 @@
   <div class="col"><div class="row undo"><PanelUndo scope="map" label="on the map" /></div></div>
 {:else if part === 'tools'}
   <div class="col">
-    <div class="row"><button class="btn" disabled={entrancePick.locating} title="Use this device's GPS as the cave's entrance (making station A1 in a new cave), download the ground there, and move the entrance to the lowest ground nearby" onclick={() => mapCommands.locate?.()}><LocateFixed size={14} /> {entrancePick.locating ? 'Locating…' : 'Locate entrance'}</button></div>
+    <div class="row"><button class="btn" title="Say where the cave's entrance is: find it on a map, or type its coordinate" onclick={() => { surface.choosing = true; surface.dialog = true; }}><MapPin size={14} /> Locate entrance</button></div>
     <div class="row snap"><SnapButton toggleOnly /></div>
   </div>
 {:else if part === 'show'}

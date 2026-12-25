@@ -22,6 +22,9 @@
   let note = $state('');
   let picker = $state<{ start: { lat: number; lon: number } | null; station: string | null; thenDownload: boolean } | null>(null);
 
+  /** Opened by Locate entrance, straight at the location window: cancelling that closes this too. */
+  let direct = false;
+
   const defaultInterval = () => (cave.units === 'imperial' ? 10 * FOOT : 5);
 
   function refresh() {
@@ -39,6 +42,9 @@
       lines = [];
       note = '';
       picker = null;
+      direct = surface.choosing;
+      surface.choosing = false;
+      if (direct) changeLocation();
     });
   });
 
@@ -58,9 +64,9 @@
     else changed();
   }
 
-  function setLocation(l: { station: string; lat: number; lon: number; source: string }): boolean {
+  function setLocation(l: { station: string; lat: number; lon: number; source: string }, scope: 'map' | 'settings' = 'settings'): boolean {
     // a cave with no stations: its entrance, A1, is made with the location (on the Map's history, as the phone's button does)
-    const r = l.station ? engine.geoSetLocation(l) : engine.geoAddEntrance({ label: 'A1', lat: l.lat, lon: l.lon, source: l.source }, 'map');
+    const r = l.station ? engine.geoSetLocation(l, scope) : engine.geoAddEntrance({ label: 'A1', lat: l.lat, lon: l.lon, source: l.source }, 'map');
     if (r !== 'ok') {
       problem = r.replace(/^error: /, '');
       return false;
@@ -122,11 +128,13 @@
 
   async function picked(p: { lat: number; lon: number; station: string; source: 'map' | 'typed' | 'device'; accuracy?: number }) {
     const then = picker?.thenDownload;
+    const scope = direct ? 'map' : 'settings'; // the Map's button undoes in the Map
     picker = null;
+    direct = false;
     // From the device, the accuracy is kept with it (`device:18`), so the entrance can still be looked for later: GPS
     // works with no signal (at the cave), the ground download needs one (back out)
     const acc = p.source === 'device' ? Math.round(p.accuracy ?? 20) : null;
-    if (!setLocation({ ...p, source: acc !== null ? `device:${acc}` : p.source })) return;
+    if (!setLocation({ ...p, source: acc !== null ? `device:${acc}` : p.source }, scope)) return;
     if (acc !== null) return void findNear(acc);
     if (then) await download();
     else lines = ['The location changed. Download to fetch the surface for it.'];
@@ -210,7 +218,7 @@
     </div>
   </div>
   {#if picker && status}
-    <LocationPicker start={picker.start} station={picker.station} stations={status.stations} onpick={picked} oncancel={() => (picker = null)} />
+    <LocationPicker start={picker.start} station={picker.station} stations={status.stations} onpick={picked} oncancel={() => (direct ? close() : (picker = null))} />
   {/if}
 {/if}
 

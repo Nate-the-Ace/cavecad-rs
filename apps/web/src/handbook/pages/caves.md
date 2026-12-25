@@ -25,4 +25,4 @@ To say where the cave is, choose **Change location…**:
 2. Click the entrance on the map. Switch between **Aerial** and **Topo** at its corner.
 3. Check the **Entrance station** and choose **Use this location**. In a cave with no stations yet, the entrance is made as A1.
 
-You can also type a coordinate, in the search or in **Coordinate** ("36.99, -86.44" or degrees, minutes and seconds). At the entrance itself, **Use my location** puts it where your device is. None of the rest needs the location permission.
+You can also type a coordinate, in the search or in **Coordinate** ("36.99, -86.44" or degrees, minutes and seconds). If you are at the entrance itself, **Use Current Location** puts it where your device is; your device is asked for its location only when you press that.
