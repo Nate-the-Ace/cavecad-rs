@@ -24,6 +24,12 @@ async function send<T>(cmd: string, bytes: Uint8Array, headers: Record<string, s
   return (await f(cmd, bytes, { headers: escaped })) as T;
 }
 
+/** The installed desktop app's own version ("0.2.22"), or `null` in a browser, which has only its build. */
+export const appVersion = (): Promise<string | null> => (isDesktop() ? call<string>('plugin:app|version').catch(() => null) : Promise.resolve(null));
+
+/** What the footer calls the app: its name, with the version where it has one. Never the engine's own number. */
+export const appLabel = (version: string | null): string => (version ? `CaveCAD ${version}` : 'CaveCAD');
+
 /**
  * The desktop app asks the page to save before its window closes or the app quits (`save_before_closing` in the app's
  * lib.rs calls `window.__cavecadBeforeClose`): `save` runs, and the app is told it may go whether or not the save

@@ -4,14 +4,16 @@
   import { onMount } from 'svelte';
   import { MessageSquare } from '@lucide/svelte';
   import { engine, loadBuildInfo, loadEngine, type BuildInfo } from '../lib/engine';
-  import { isDesktop } from '../lib/desktop';
+  import { appVersion, isDesktop } from '../lib/desktop';
   import { openUserMenu } from '../lib/user-menu';
   import './settings.css';
 
   let info = $state<BuildInfo | null>(null);
+  let release = $state<string | null>(null);
   let engineVersion = $state('…');
   onMount(() => {
     void loadBuildInfo().then((i) => (info = i));
+    void appVersion().then((v) => (release = v));
     void loadEngine()
       .then(() => (engineVersion = engine.version()))
       .catch(() => (engineVersion = 'not loaded'));
@@ -20,6 +22,7 @@
   const build = $derived(info ? `${info.git}${info.dirty ? '+' : ''}` : 'unknown');
   const built = $derived(info?.builtAt ? new Date(info.builtAt).toLocaleString() : 'unknown');
   const rows = $derived<[string, string][]>([
+    ...(release ? [['Version', release] as [string, string]] : []),
     ['Build', build],
     ['Built', built],
     ['Engine', engineVersion],

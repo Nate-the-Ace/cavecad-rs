@@ -31,7 +31,7 @@
   import { copyNudgeDue, outsideCopyNeeded } from './lib/storage-guard';
   import { cave, setUnits, unsaved } from './lib/cave.svelte';
   import { guardUnload, saveCave } from './lib/files';
-  import { saveBeforeClose, isDesktop } from './lib/desktop';
+  import { appLabel, appVersion, saveBeforeClose, isDesktop } from './lib/desktop';
   import { installDiagnostics } from './lib/diagnostics';
   import { listenForHardwareKeys } from './lib/hardware-keys.svelte';
   import CaveShelf from './components/CaveShelf.svelte';
@@ -70,7 +70,8 @@
   import { runShot, shotPanel } from './lib/handbook-shot';
   import { clipMode, runClip } from './lib/handbook-clip';
 
-  let version = $state('loading engine…');
+  let version = $state(''); // the engine's; '' until it has loaded
+  let release = $state<string | null>(null); // the desktop app's own version
   let info = $state<BuildInfo | null>(null);
   let failed = $state<string | null>(null);
   // The engine stopped (a panic in the Rust code): the cave on screen can no longer be changed or saved, and the person
@@ -255,6 +256,7 @@
     const stopVoice = startVoice(); // the open cave's voice notes, their recordings and the on-device transcript
     const stopUploads = startUploads(); // photos and notes kept here for a server cave go up when the network is there
     const unguard = guardUnload();
+    void appVersion().then((v) => (release = v));
     saveBeforeClose(flush); // the desktop app: closing the window or quitting saves the last edit first
     document.addEventListener('visibilitychange', keepNow);
     window.addEventListener('pagehide', keepNow);
@@ -452,7 +454,7 @@
     </div>
   {/if}
   <footer class:gone={phone.on}>
-    <span>{version}</span>
+    <span title={version || undefined}>{version ? appLabel(release) : 'loading engine…'}</span>
     {#if dirty}<span class="unsaved" title="Changes since the cave was opened or last saved. Save with Ctrl/Cmd+S.">Unsaved changes</span>{/if}
     {#if info}<span>build {info.git}{info.dirty ? '+' : ''} · {built}</span>{/if}
     <button class="news" onclick={() => (whatsNew = [])} title="What changed in CaveCAD">What's new</button>
