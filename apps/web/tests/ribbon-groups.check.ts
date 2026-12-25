@@ -3,6 +3,7 @@
 import { actionsFor, tabTitle, whatName, type DrawnFacts, type PickFacts } from '../src/lib/ribbon-groups.ts';
 import { pressState } from '../src/lib/properties.ts';
 import { stationNoteChoices } from '../src/lib/note-prop.ts';
+import { extraThatFit } from '../src/lib/ribbon-fit.ts';
 import { letGo, pickStyle } from '../src/lib/live-style.ts';
 
 let bad = false;
@@ -111,6 +112,13 @@ ok(ids({ ...none, halo: 1 }) === 'undo-settings,done', 'the halo: Undo in Settin
 // layers picked in the Layers panel (spec 2026-12-23-layers-design)
 ok(tabTitle({ ...none, layers: 1 }) === 'Layer' && tabTitle({ ...none, layers: 3 }) === 'Layers (3)' && whatName({ ...none, layers: 2 }) === 'Layers', 'layers are named as layers');
 ok(ids({ ...none, layers: 2 }) === 'undo-layers,done', 'layers: Undo in Layers, Done');
+
+// the Panels group shows as many panels as the ribbon has room for (it kept them behind More on any width)
+ok(extraThatFit([70, 60, 80], 4, 58, 0) === 0, 'no room: all behind More');
+ok(extraThatFit([70, 60, 80], 4, 58, 73) === 0 && extraThatFit([70, 60, 80], 4, 58, 74) === 1, 'a button is shown once it and its gap fit');
+ok(extraThatFit([70, 60, 80], 4, 58, 138) === 2, 'then the next');
+ok(extraThatFit([70, 60, 80], 4, 58, 160) === 3, 'the last takes the place of the More button');
+ok(extraThatFit([Infinity, Infinity], 4, 58, 900) === 0, 'not measured yet: none');
 
 if (bad) process.exit(1);
 console.log('ribbon groups: ok');

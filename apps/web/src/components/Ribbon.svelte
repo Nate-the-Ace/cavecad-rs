@@ -26,6 +26,8 @@
     props?: Record<string, unknown>;
     /** Never folded when the ribbon is too narrow (a picked clip's or voice note's player). */
     keep?: boolean;
+    /** Shows more of itself when the ribbon has room: its component is given `spare`, the pixels left. One per tab. */
+    grows?: boolean;
   }
 </script>
 
@@ -134,7 +136,7 @@
     ...(showInstruments ? { Survey: surveyGroups({ inCave: surveyLayout }) } : {}),
     View: [
       { name: 'Units', items: [{ label: 'Metric', icon: Ruler, run: () => setUnits('metric'), pressed: () => cave.units === 'metric' }, { label: 'Imperial', icon: Footprints, run: () => setUnits('imperial'), pressed: () => cave.units === 'imperial' }] },
-      { name: 'Panels', items: [], custom: PanelsGroup },
+      { name: 'Panels', items: [], custom: PanelsGroup, grows: true },
       { name: 'Drawing scale', items: [], custom: DrawingScale },
       { name: 'Layout', items: [{ label: 'Reset', icon: LayoutDashboard, run: resetLayout }, ...(showInstruments ? [{ label: 'In-Cave Survey', icon: Tent, run: surveyLayout }] : []), { label: 'Scans', icon: ScanLine, run: workLayout }, { label: 'Aliases', icon: Keyboard, title: 'Aliases and shortcuts: give any function letters to type or keys to press', run: () => (aliases.open = true), pressed: () => aliases.open }] },
       { name: 'Saved layouts', items: [], custom: LayoutGroup },
@@ -365,6 +367,8 @@
     for (const i of chosen) out.add(i);
     return out;
   });
+  /** Pixels left when every group is shown in full: a group that can show more of itself (Panels) is given them. */
+  const spare = $derived(collapsed.size ? 0 : Math.max(0, barW - 20 - shownGroups.reduce((n, g) => n + (widths[groupKey(g)] ?? 0), 0)));
   // When even folding every group that can fold still leaves the bar too wide (a narrow window with many groups), the
   // rightmost groups that can fold go behind one More button, placed last: as few as needed, so the leftmost keep
   // their own buttons. A group that never folds (`keep`) never goes in. Its popup lists each group under its name.
@@ -453,7 +457,7 @@
 {#snippet full(g: Group)}
   <section>
     <div class="btns">
-      {#if g.custom}<g.custom {...(g.props ?? {})} />{/if}
+      {#if g.custom}<g.custom {...(g.props ?? {})} {...(g.grows ? { spare } : {})} />{/if}
       {#each g.items as item}
         <button class="tool" data-tour={`tool-${item.label}`} class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title} onclick={item.run}>
           <span class="ico"><item.icon size={22} strokeWidth={1.6} />{#if item.badge?.()}<b class="badge" aria-label="{item.badge?.()} new">{item.badge?.()}</b>{/if}</span>
