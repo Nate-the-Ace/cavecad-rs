@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask } from '../../lib/ask';
   import { ChevronLeft, ChevronRight, Plus } from '@lucide/svelte';
   import { numpad } from '../../lib/numpad';
   // Edits one fill: layers of hatch lines, dots and scattered motifs laid inside an outline. Each layer is a card with its own
@@ -110,9 +111,10 @@
       onsaved(work.name);
     }
   }
-  function remove() {
-    if (!confirm(`Delete the fill “${def.name}”? Areas that use it lose their pattern.`)) return;
-    const r = engine.removePattern('fill', def.name);
+  async function remove() {
+    const { name } = def;
+    if (!await ask(`Delete the fill “${def.name}”? Areas that use it lose their pattern.`)) return;
+    const r = engine.removePattern('fill', name);
     message = r === 'ok' ? '' : r.replace(/^error: /, '');
     if (r === 'ok') {
       changed();

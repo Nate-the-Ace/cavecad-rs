@@ -3,6 +3,7 @@
   // the picked room's guest list. Owners add, rename and remove rooms, add members as Editor or Watcher, change a
   // guest's seat and take guests off. Guests see the rooms they are in, read-only. The server enforces the rules
   // (lib/cave-rooms.svelte.ts says what it refused). People are managed, never their computers.
+  import { ask } from '../lib/ask';
   import { Lock, Users, Plus, Trash2, Pencil, X, UserPlus, RefreshCw } from '@lucide/svelte';
   import Avatar from '../components/Avatar.svelte';
   import { account, startSignIn } from '../lib/account.svelte';
@@ -53,9 +54,10 @@
   }
   async function remove() {
     if (!selected) return;
+    const { id } = selected;
     const n = selected.guests.length;
     const who = n === 0 ? '' : ` Its ${n} guest${n === 1 ? '' : 's'} stop getting new edits unless they are in another room of this cave.`;
-    if (window.confirm(`Remove the “${selected.name}” room?${who}`)) await removeRoom(selected.id);
+    if (await ask(`Remove the “${selected.name}” room?${who}`)) await removeRoom(id);
   }
 
   let typed = $state('');

@@ -93,7 +93,7 @@ export async function openKept(id: string): Promise<string | null> {
   // only a cave on this person's shelf (shelf-owner.ts): one kept for someone else cannot be opened by its id
   if (!shelf.records.some((x) => x.id === id)) return 'That cave is not on this shelf any more.';
   await flush(); // what is open is kept before it is replaced
-  if (!confirmDiscard()) return null;
+  if (!await confirmDiscard()) return null;
   const rec = shelf.records.find((x) => x.id === id);
   const home = rec ? await homeOf(rec) : null;
   let fileProblem: string | null = null; // why the folder's file could not be used, said if the shelf copy cannot be used either
@@ -246,7 +246,7 @@ export async function recoverKept(id: string, keep: KeepWhat, replaces = ''): Pr
   const rec = shelf.records.find((x) => x.id === id);
   if (!rec) return 'That cave is not on this shelf any more.';
   await flush(); // what is open is kept before it is replaced
-  if (!confirmDiscard()) return null;
+  if (!await confirmDiscard()) return null;
   let why = 'This browser keeps no copy of it.';
   for (const earlier of ['newest', ...COPIES] as const) {
     const bytes = await keptBytes(id, earlier);
@@ -299,7 +299,7 @@ const sha256 = async (s: string) =>
  */
 export async function openFromServer(roomId: string): Promise<'waiting' | string | null> {
   await flush();
-  if (!confirmDiscard()) return null;
+  if (!await confirmDiscard()) return null;
   const access = await serverAccess();
   if (!access) return "Can't reach the CaveCAD server. Check you are online and signed in, then try again.";
   let got;
@@ -400,7 +400,7 @@ export async function openAndRestore(h: CaveHistory, roomId: string, keep: numbe
  */
 export async function openEarlierCopy(roomId: string, keep: number): Promise<string | null> {
   await flush();
-  if (!confirmDiscard()) return 'Cancelled.';
+  if (!await confirmDiscard()) return 'Cancelled.';
   const access = await serverAccess();
   if (!access) return "Can't reach the CaveCAD server. Check you are online and signed in, then try again.";
   let got;
@@ -507,7 +507,7 @@ async function makeDamagedSample(json: string, name: string): Promise<string | n
 /** Opens one of the sample caves. Nothing is kept until it is changed: the first change makes it the person's own copy on the shelf. */
 export async function openSample(id: string): Promise<string | null> {
   await flush();
-  if (!confirmDiscard()) return null;
+  if (!await confirmDiscard()) return null;
   const d = DEMOS.find((x) => x.id === id);
   if (!d) return 'No such sample.';
   if (d.id === DAMAGED_SAMPLE) return makeDamagedSample(d.json, d.title);

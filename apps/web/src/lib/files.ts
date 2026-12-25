@@ -4,6 +4,7 @@
 // cave's folder), and so is the survey alone in one of the standard cave data formats (Compass, Walls,
 // Survex, Therion, CSV), which Open and Import also read. Where the File System Access API exists (Chromium) the open file is remembered so
 // Save writes back to it; elsewhere Open uses a file input and Save downloads a copy.
+import { ask } from './ask';
 import { decodeSurveyText } from './text-decode';
 import { engine } from './engine';
 import { cave, changed, markSaved, markUnsaved, option, unsaved } from './cave.svelte';
@@ -159,9 +160,9 @@ async function writeNew(name: string, data: Uint8Array | string, type: string, t
 }
 
 /** Asks before a cave on screen with unsaved changes is replaced. True means go ahead. */
-export function confirmDiscard(): boolean {
+export async function confirmDiscard(): Promise<boolean> {
   if (!unsaved()) return true;
-  return window.confirm('This cave has changes you have not saved. Replace it anyway?');
+  return await ask('This cave has changes you have not saved. Replace it anyway?');
 }
 
 /** Warns before the page is closed or reloaded with unsaved changes (the browser words the question). */
@@ -238,8 +239,8 @@ setHomeWriter(async (home) => writeHome(home, await caveBytes(option('saveScans'
  * Starts a brand new cave with one empty trip, replacing the one on screen (after asking, if it has
  * unsaved changes). Returns what to tell the person, or `null` if they declined.
  */
-export function startCave(name: string, unit: 'ft' | 'm', home: Home | null = null, asked = false): { ok: boolean; message: string } | null {
-  if (!asked && !confirmDiscard()) return null;
+export async function startCave(name: string, unit: 'ft' | 'm', home: Home | null = null, asked = false): Promise<{ ok: boolean; message: string } | null> {
+  if (!asked && !await confirmDiscard()) return null;
   const clean = name.trim() || 'New cave';
   const r = engine.newCave(clean, 'First trip', unit);
   if (r !== 'ok') return { ok: false, message: r.replace(/^error: /, '') };
@@ -265,13 +266,13 @@ export function startCave(name: string, unit: 'ft' | 'm', home: Home | null = nu
 export async function openCave(): Promise<{ ok: boolean; message: string } | null> {
   const picked = await chooseFile();
   if (!picked) return null;
-  if (!confirmDiscard()) return null;
+  if (!await confirmDiscard()) return null;
   return openPicked(picked, null);
 }
 
 /** Opens the cave file in a cave's folder (New cave found one there). The folder becomes the open cave's. */
 export async function openFromHome(home: Home, asked = false): Promise<{ ok: boolean; message: string } | null> {
-  if (!asked && !confirmDiscard()) return null;
+  if (!asked && !await confirmDiscard()) return null;
   let bytes: Uint8Array;
   try {
     bytes = await readHome(home);
@@ -407,7 +408,7 @@ export async function exportDxf(): Promise<string | null> {
 export async function importSurvey(): Promise<{ ok: boolean; message: string } | null> {
   const picked = await chooseSurveyFiles();
   if (!picked?.length) return null;
-  if (!confirmDiscard()) return null;
+  if (!await confirmDiscard()) return null;
   const archive = picked.find((f) => isArchiveFile(f.name));
   if (archive) return importArchive(archive.name, archive.bytes);
   const files = picked.map((f) => ({ name: f.name, text: decodeSurveyText(f.bytes) }));
@@ -515,7 +516,7 @@ export async function importSurveyFolder(): Promise<{ ok: boolean; message: stri
   const picked = await chooseFolder();
   if (!picked) return null;
   if (!Object.keys(picked.files).length) return { ok: false, message: `${picked.name} holds no survey data files.` };
-  if (!confirmDiscard()) return null;
+  if (!await confirmDiscard()) return null;
   const r = engine.importFolder(picked.files);
   if (!r.ok) return { ok: false, message: r.message };
   handle = null;
@@ -589,7 +590,7 @@ export async function caveFolder(): Promise<string | null> {
   const name = cave.name || stem(cave.fileName);
   const there = await look(place, name);
   if (there.place.kind === 'hasCave') return `${there.label} already holds a cave (${there.place.file}). Choose another place.`;
-  if (there.place.kind === 'notACave' && !window.confirm(`${there.label} already exists. Use it for this cave? Nothing in it will be changed; the missing folders are added.`)) return null;
+  if (there.place.kind === 'notACave' && !await ask(`${there.label} already exists. Use it for this cave? Nothing in it will be changed; the missing folders are added.`)) return null;
   const home = await make(place, name);
   setHome(home);
   cave.fileName = home.file;

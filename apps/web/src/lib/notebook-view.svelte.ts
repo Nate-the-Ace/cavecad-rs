@@ -26,6 +26,6 @@ export function newTrip(): string {
 }
 
 /** Deletes the trip on screen with everything it owns, after a confirm that says what goes. One undo step. `ok` or `error: ...`. */
-export function deleteTrip(): string {
-  return deleteTripAsked(cave.trip) || 'ok';
+export async function deleteTrip(): Promise<string> {
+  return (await deleteTripAsked(cave.trip)) || 'ok';
 }

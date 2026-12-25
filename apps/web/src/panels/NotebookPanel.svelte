@@ -203,9 +203,9 @@
   }
 
   /** Deletes the trip on screen with everything it owns, after a confirm that says what goes (the phone's More sheet; the tab on the desktop). */
-  function deleteTrip() {
+  async function deleteTrip() {
     sheet = null;
-    run(removeTrip());
+    run(await removeTrip());
   }
 
   /** The desktop trip list (the chip opens it). */

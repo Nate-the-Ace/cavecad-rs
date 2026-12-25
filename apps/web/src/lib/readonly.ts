@@ -476,8 +476,8 @@ function noteFault(target: object, e: unknown): void {
   if (fault.message) return;
   let said = '';
   try {
-    const ask = (target as { enginePanic?: () => string }).enginePanic;
-    said = typeof ask === 'function' ? ask() : '';
+    const words = (target as { enginePanic?: () => string }).enginePanic;
+    said = typeof words === 'function' ? words() : '';
   } catch {
     /* the engine cannot even say */
   }

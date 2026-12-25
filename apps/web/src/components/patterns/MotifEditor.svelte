@@ -2,6 +2,7 @@
   // Draws one motif: a small picture that repeats along a line or inside an area. Click corners for straight strokes, drag for
   // freehand or for a circle. The drawing is centred and sized to 1 by the engine, so it can be drawn anywhere on the pad. Under
   // the pad it is shown at four sizes and repeated along a line, the way a linetype would use it.
+  import { ask } from '../../lib/ask';
   import { changed } from '../../lib/cave.svelte';
   import { engine } from '../../lib/engine';
   import { drawMotif, plain, simplify, type Motif, type Prim } from '../../lib/patterns';
@@ -162,8 +163,8 @@
       edited = true;
     }
   }
-  function clearAll() {
-    if (!strokes.length || !confirm('Clear the whole drawing?')) return;
+  async function clearAll() {
+    if (!strokes.length || !await ask('Clear the whole drawing?')) return;
     strokes = [];
     live = null;
     edited = true;
@@ -271,9 +272,10 @@
       onsaved(result.name);
     }
   }
-  function remove() {
-    if (!confirm(`Delete the motif “${def.name}”?`)) return;
-    const r = engine.removePattern('motif', def.name);
+  async function remove() {
+    const { name } = def;
+    if (!await ask(`Delete the motif “${def.name}”?`)) return;
+    const r = engine.removePattern('motif', name);
     message = r === 'ok' ? '' : r.replace(/^error: /, '');
     if (r === 'ok') {
       changed();

@@ -1,6 +1,7 @@
 // Syncing a cave between devices with one file (spec 2026-12-11, Part B): writing the open cave as a sync file, and
 // bringing one in. The rules are in handoff.ts (browser-free, checked by tests/handoff.check.ts); this file does the work:
 // the zip, the shelf, the merge, the page store and the cave's folder.
+import { ask } from './ask';
 import { cave, changed } from './cave.svelte';
 import { me } from './me.svelte';
 import { engine } from './engine';
@@ -366,7 +367,7 @@ export async function syncFromBytes(name: string, bytes: Uint8Array, tail = ''):
     }
   } else {
     await flush();
-    if (!confirmDiscard()) return null;
+    if (!await confirmDiscard()) return null;
     // this device's own cave was brought into the one that came: after asking, it takes the own copy's place
     replaced = await askReplace(sync.bundle.image, from);
     if (replaced) caveName = replaced.name;
@@ -467,7 +468,7 @@ async function askReplace(image: string, from: string, except = ''): Promise<Rep
   if (!rec) return null;
   const got = await imageOf(rec.id, true).catch(() => null);
   if (!got || !('image' in got)) return null; // its own copy cannot be read: nothing could prove it is all in, so no offer
-  if (!window.confirm(replaceQuestion(rec.name, from || 'another device'))) return null;
+  if (!await ask(replaceQuestion(rec.name, from || 'another device'))) return null;
   return { id: rec.id, caveId: got.caveId, name: rec.name, image: got.image, added: 0, kept: '' };
 }
 
@@ -622,7 +623,7 @@ export async function clipsToFree(): Promise<{ clips: FreeableClip[]; offer: str
  */
 export async function freeClips(clips: FreeableClip[]): Promise<string | null> {
   if (!clips.length) return 'There are no clips to free.';
-  if (!window.confirm(freeQuestion(clips))) return null;
+  if (!await ask(freeQuestion(clips))) return null;
   const id = shelf.currentId;
   const caveId = engine.caveId();
   const done: FreeableClip[] = [];

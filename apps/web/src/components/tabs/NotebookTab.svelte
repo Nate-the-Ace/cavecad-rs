@@ -28,7 +28,7 @@
   <div class="col">
     <div class="row">
       <button class="btn" title="Start a new trip (a new page)" onclick={() => said(newTrip())}><Plus size={14} /> New trip</button>
-      <button class="btn" title={count < 2 ? 'A cave needs at least one trip' : 'Delete this trip, its shots and what is drawn on them (Undo brings it back)'} disabled={count < 2 || !cave.trip} onclick={() => said(deleteTrip())}><Trash2 size={14} /> Delete</button>
+      <button class="btn" title={count < 2 ? 'A cave needs at least one trip' : 'Delete this trip, its shots and what is drawn on them (Undo brings it back)'} disabled={count < 2 || !cave.trip} onclick={async () => said(await deleteTrip())}><Trash2 size={14} /> Delete</button>
     </div>
     <div class="row">
       <label class="row" title="Readings taken back from the far station; a trip that has any backsights shows them anyway"><input type="checkbox" checked={backsightsOn(cave.trip)} disabled={!cave.trip || tripHasBacksights(cave.trip)} onchange={(e) => (notebookView.backsightsSet[cave.trip] = e.currentTarget.checked)} /> Backsights</label>

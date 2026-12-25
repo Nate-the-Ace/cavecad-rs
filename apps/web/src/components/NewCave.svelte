@@ -140,7 +140,7 @@
 
   async function create(useExisting = false) {
     message = '';
-    if (!folders) return done(startCave(name, unit), true);
+    if (!folders) return done(await startCave(name, unit), true);
     let at = place;
     if (!at) {
       // a browser names no place until one is picked; its picker starts in Documents
@@ -164,12 +164,12 @@
         busy = false;
         return;
       }
-      if (!confirmDiscard()) {
+      if (!await confirmDiscard()) {
         busy = false;
         return;
       }
       const home = await make(at, typed());
-      done(startCave(name, unit, home, true), true);
+      done(await startCave(name, unit, home, true), true);
     } catch (e) {
       busy = false;
       message = `The cave's folder could not be made: ${e instanceof Error ? e.message : String(e)}`;
@@ -178,7 +178,7 @@
 
   async function openFound() {
     if (!place || found?.kind !== 'hasCave') return;
-    if (!confirmDiscard()) return;
+    if (!await confirmDiscard()) return;
     busy = true;
     try {
       const home = await make(place, typed(), found.file); // adds only the subfolders it is missing
@@ -234,7 +234,7 @@
       {#if found?.kind === 'noPlace'}
         <div class="found" role="alert">
           <p>No folder was chosen.</p>
-          <div class="row"><button onclick={choose}>Choose a folder…</button><button class="go" onclick={() => done(startCave(name, unit), true)}>Keep in this browser</button></div>
+          <div class="row"><button onclick={choose}>Choose a folder…</button><button class="go" onclick={async () => done(await startCave(name, unit), true)}>Keep in this browser</button></div>
         </div>
       {:else if found?.kind === 'hasCave'}
         <div class="found" role="alert">

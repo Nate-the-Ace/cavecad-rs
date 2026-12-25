@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json",
+    "test:ask": "node --experimental-strip-types tests/ask.check.ts",
     "test:units": "node --experimental-strip-types tests/units.check.ts",
     "test:aliases": "node --experimental-strip-types tests/aliases.check.ts",
     "test:join": "node --experimental-strip-types tests/join.check.ts",

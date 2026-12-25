@@ -7,6 +7,7 @@
   // other devices"; opening one fetches it and keeps it here (server-caves.svelte.ts).
   // `embedded` (the phone's Caves tab) draws the same shelf inline, filling its parent: no veil, no Close or Start
   // empty, Escape only cancels a removal, and no startup checkbox (the phone always starts here until a cave is open).
+  import { ask } from '../lib/ask';
   import { phone } from '../lib/phone.svelte';
   import { room } from '../lib/room.svelte';
   import { untrack } from 'svelte';
@@ -276,7 +277,7 @@
   }
 
   async function keepHere(rec: ShelfRecord) {
-    if (!window.confirm(`Keep “${rec.name}” in this browser only? Nothing more is written to ${rec.home?.label}; the folder itself is not touched.`)) return;
+    if (!await ask(`Keep “${rec.name}” in this browser only? Nothing more is written to ${rec.home?.label}; the folder itself is not touched.`)) return;
     await setRecordHome(rec.id, null);
     lost = false;
   }
@@ -473,7 +474,7 @@
   /** The shelf's Trash (a copy brought into another cave goes there): put back, or deleted for good after a confirm. */
   const trash = $derived(trashed(shelf.records));
   async function deleteForever(rec: ShelfRecord) {
-    if (!window.confirm(`Delete “${shownName(rec)}” forever? It is removed from this computer and cannot be undone. A file you saved is not touched.`)) return;
+    if (!await ask(`Delete “${shownName(rec)}” forever? It is removed from this computer and cannot be undone. A file you saved is not touched.`)) return;
     await forgetCave(rec.id);
     // an Undo bring-in that would bring this copy back ends with it (the caves it went into keep their earlier copies)
     for (const id of undoesOf(shelf.records, rec.id)) await setBringInUndo(id, null);

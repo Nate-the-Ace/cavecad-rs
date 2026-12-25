@@ -1,6 +1,7 @@
 <script lang="ts">
   // The pattern editor: linetypes (dashes, dots and motifs along a line), fills (hatches, dots and tiled motifs inside an area) and
   // the motifs they repeat. Patterns that come with CaveCAD are copied to change; the cave's own are kept in the cave file.
+  import { ask } from '../lib/ask';
   import { onMount } from 'svelte';
   import { Plus } from '@lucide/svelte';
   import { cave, changed } from '../lib/cave.svelte';
@@ -67,7 +68,7 @@
   async function importPat(input: HTMLInputElement) {
     const files = [...(input.files ?? [])];
     input.value = '';
-    if (!files.length || !mayLeave()) return;
+    if (!files.length || !await mayLeave()) return;
     let made = 0;
     const said: string[] = [];
     const taken = [...names];
@@ -104,33 +105,34 @@
     const seq = patternFocus.seq;
     if (seq === focusSeen) return;
     focusSeen = seq;
-    untrack(() => {
-      if (!mayLeave()) return;
+    const to = untrack(() => ({ kind: patternFocus.kind, name: patternFocus.name }));
+    void untrack(async () => {
+      if (!(await mayLeave())) return;
       pendingNew = null;
       message = '';
-      kind = patternFocus.kind;
-      picked = patternFocus.name ? { kind: patternFocus.kind, name: patternFocus.name } : null;
+      kind = to.kind;
+      picked = to.name ? { kind: to.kind, name: to.name } : null;
     });
   });
 
   /** The editor has changes not saved yet. */
   let dirty = $state(false);
   /** True when it is fine to leave what is in the editor (nothing unsaved, or the caver said to throw it away). */
-  function mayLeave(): boolean {
+  async function mayLeave(): Promise<boolean> {
     if (!dirty && !(pendingNew && !current)) return true;
     const what = shown?.name ?? 'this pattern';
-    if (!confirm(`“${what}” has changes that are not saved. Throw them away?`)) return false;
+    if (!await ask(`“${what}” has changes that are not saved. Throw them away?`)) return false;
     dirty = false;
     return true;
   }
-  function setKind(k: PatternKind) {
-    if (k === kind || !mayLeave()) return;
+  async function setKind(k: PatternKind) {
+    if (k === kind || !await mayLeave()) return;
     pendingNew = null;
     kind = k;
   }
 
-  function create() {
-    if (!mayLeave()) return;
+  async function create() {
+    if (!await mayLeave()) return;
     const def = blank();
     pendingNew = { ...def, own: true } as LineDef | FillDef | Motif;
     picked = { kind, name: def.name };
@@ -142,15 +144,15 @@
       (libPicked ? ({ ...(libPicked.def as object), name: libPicked.name, own: false } as LineDef | FillDef | Motif) : undefined),
   );
 
-  function duplicate() {
-    if (!shown || !mayLeave()) return;
+  async function duplicate() {
+    if (!shown || !await mayLeave()) return;
     const copy = { ...plain(shown), name: copyName(shown.name, names), own: true } as LineDef | FillDef | Motif;
     pendingNew = copy;
     picked = { kind, name: copy.name };
   }
-  function pick(name: string, from?: 'library') {
+  async function pick(name: string, from?: 'library') {
     if (picked?.kind === kind && picked.name === name && picked.from === from) return;
-    if (!mayLeave()) return;
+    if (!await mayLeave()) return;
     message = '';
     pendingNew = null;
     picked = from ? { kind, name, from } : { kind, name };
@@ -192,8 +194,10 @@
     message = `${copied ? 'Link copied' : 'Share link'}: ${link} — anyone signed in to CaveCAD who opens it can add a copy to their library.`;
   }
   async function removeFromLibrary() {
-    if (!libPicked || !confirm(`Take “${libPicked.name}” out of your library? Caves that use it keep their own copy.`)) return;
-    await dropFromLibrary(kind, libPicked.name);
+    const from = kind;
+    const name = libPicked?.name;
+    if (!name || !await ask(`Take “${name}” out of your library? Caves that use it keep their own copy.`)) return;
+    await dropFromLibrary(from, name);
     picked = null;
     message = library.problem || 'Taken out of your library.';
   }

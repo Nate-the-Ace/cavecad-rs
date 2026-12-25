@@ -233,7 +233,7 @@
     <button class="tool" title="Show the trip's scanned pages" onclick={() => openTrip(tripIds[0], 'scans')}><ScanLine size={22} strokeWidth={1.6} /><span>Scans</span></button>
   {/if}
   {#if acts.has('delete-trip')}
-    <button class="tool" title="Delete this trip, its shots and what is drawn on them (Undo brings it back)" onclick={() => run(deleteTripAsked(tripIds[0]))}><Trash2 size={22} strokeWidth={1.6} /><span>Delete trip</span></button>
+    <button class="tool" title="Delete this trip, its shots and what is drawn on them (Undo brings it back)" onclick={async () => run(await deleteTripAsked(tripIds[0]))}><Trash2 size={22} strokeWidth={1.6} /><span>Delete trip</span></button>
   {/if}
   {#if acts.has('cavers')}
     <button class="tool" title="Show this caver in the Cavers panel: their name, note and merging" onclick={() => ((caverFocus.id = members[0].data.caver), showPanel('cavers'))}><Users size={22} strokeWidth={1.6} /><span>Cavers</span></button>

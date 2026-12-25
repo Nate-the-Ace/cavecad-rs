@@ -6,6 +6,7 @@
   // stations its spots are matched to (`engine.scanPageTrips`, never stored); the Notebook and this panel share the
   // current trip, so turning to a trip brings up a page matched to it and picking a page of one trip turns the notebook
   // to it. A page's matches, outlines and looks are kept on one trip (`engine.scanHolder`): where, not which trips.
+  import { ask } from '../lib/ask';
   import { onDestroy, untrack } from 'svelte';
   import { ChevronDown, ChevronRight, ImagePlus, Folder, FolderOpen, Check, Scissors, X } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
@@ -420,10 +421,10 @@
   const onServer = (path: string) => pages.list.some((p) => p.path === path);
 
   /** Takes pages out of sight in CaveCAD (a page, the picked pages, or every page in a folder). Nothing is deleted: the Hidden list shows them again. */
-  function hideInCave(r: TreeRow) {
+  async function hideInCave(r: TreeRow) {
     menu = null;
     const paths = targets(r);
-    if (!paths.length || !window.confirm(paths.length === 1 ? 'Hide this page in CaveCAD? The file itself is not deleted.' : `Hide ${r.kind === 'file' ? `the ${paths.length} picked pages` : `the ${paths.length} pages in this folder`} in CaveCAD? The files themselves are not deleted.`)) return;
+    if (!paths.length || !await ask(paths.length === 1 ? 'Hide this page in CaveCAD? The file itself is not deleted.' : `Hide ${r.kind === 'file' ? `the ${paths.length} picked pages` : `the ${paths.length} pages in this folder`} in CaveCAD? The files themselves are not deleted.`)) return;
     through(writeById('scanpage.hidden', loadSubjects({ scanPages: paths }), true));
   }
 
@@ -434,7 +435,7 @@
   }
 
   /** Deletes pages for good, after saying where from (`which`: the words for them, such as "the 17 picked pages"). */
-  function deleteForGood(paths: string[], which: string) {
+  async function deleteForGood(paths: string[], which: string) {
     menu = hiddenMenu = null;
     if (!paths.length) return;
     const one = paths.length === 1;
@@ -448,7 +449,8 @@
       !placed ? '' : one ? 'It is matched to stations and will stop showing in the views.' : `${placed} of these pages ${placed === 1 ? 'is' : 'are'} matched to stations and will stop showing in the views.`,
       'Undo does not bring a deleted page back.',
     ];
-    if (window.confirm(say.filter(Boolean).join('\n\n'))) void deletePages(paths);
+    const opened = cave.opened;
+    if ((await ask(say.filter(Boolean).join('\n\n'))) && cave.opened === opened) void deletePages(paths);
   }
   const nameOf = (path: string) => `“${path.slice(path.lastIndexOf('/') + 1)}”`;
 

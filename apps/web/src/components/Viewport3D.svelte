@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask } from '../lib/ask';
   import { caveMode } from '../lib/cave-mode.svelte';
   import { HOLDS, setViewHold, viewHold } from '../lib/view-hold';
   import { LOOK_FROM, mapCommands } from '../lib/map-commands';
@@ -829,9 +830,9 @@
   /** Drawings nothing can show because the shot they hang on was deleted. */
   let hidden = $state(0);
 
-  function deleteHidden() {
+  async function deleteHidden() {
     const n = hidden;
-    if (!window.confirm(`${n} drawing${n === 1 ? '' : 's'} hang${n === 1 ? 's' : ''} on survey shots that were deleted, so ${n === 1 ? 'it' : 'they'} cannot be shown anywhere. Putting the shot back (Undo, or typing it again) brings ${n === 1 ? 'it' : 'them'} back.\n\nDelete ${n === 1 ? 'it' : 'them'}?`)) return;
+    if (!await ask(`${n} drawing${n === 1 ? '' : 's'} hang${n === 1 ? 's' : ''} on survey shots that were deleted, so ${n === 1 ? 'it' : 'they'} cannot be shown anywhere. Putting the shot back (Undo, or typing it again) brings ${n === 1 ? 'it' : 'them'} back.\n\nDelete ${n === 1 ? 'it' : 'them'}?`)) return;
     const r = engine.deleteHiddenDrawings(cave.adjusted);
     if (!r.startsWith('ok')) engine.log('warn', 'draw', r);
     changed();

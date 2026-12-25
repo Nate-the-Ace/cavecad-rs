@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ask } from '../../lib/ask';
   import { ChevronLeft, ChevronRight, Plus } from '@lucide/svelte';
   import { numpad } from '../../lib/numpad';
   // Edits one linetype: the lines, spaces, dots and motifs that repeat along a line. One repeat is shown as a strip of blocks
@@ -120,9 +121,10 @@
       onsaved(work.name);
     }
   }
-  function remove() {
-    if (!confirm(`Delete the linetype “${def.name}”? Lines that use it go back to their own look.`)) return;
-    const r = engine.removePattern('line', def.name);
+  async function remove() {
+    const { name } = def;
+    if (!await ask(`Delete the linetype “${def.name}”? Lines that use it go back to their own look.`)) return;
+    const r = engine.removePattern('line', name);
     message = r === 'ok' ? '' : r.replace(/^error: /, '');
     if (r === 'ok') {
       changed();
