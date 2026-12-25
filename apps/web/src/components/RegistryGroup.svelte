@@ -9,6 +9,7 @@
   import { changed } from '../lib/cave.svelte';
   import { clearLive, setLive } from '../lib/line-style.svelte';
   import { engine } from '../lib/engine';
+  import { letGo } from '../lib/live-style';
   import { applyAll, applyTick, disabledWhy, multiState, pressState, relative, sharedValue, shiftAll, type Prop, type Value } from '../lib/properties';
   import { deviceOffset, localInput, parseShift } from '../lib/media-time';
   import { clipTimeText, parseClipTime } from '../lib/media-span';
@@ -100,12 +101,14 @@
     if (Object.keys(drag).length) clearLive(subjects.map((s) => s.id));
   });
   const noteNow = $derived(noteChoices[noteAt] ?? noteChoices[0]);
-  /** The slider is let go: stop showing the dragged value (a release where it started fires no change). */
-  function release(id: string) {
-    if (!(id in drag)) return;
-    const { [id]: _, ...rest } = drag;
-    drag = rest;
+  /** The slider is let go: its value is saved, once, and the preview ends. */
+  function release(p: Prop) {
+    if (!(p.id in drag)) return;
+    const sv = sharedValue(subjects, p);
+    const r = letGo(drag, p.id, sv.various || typeof sv.value !== 'number' ? null : sv.value);
+    drag = r.drag;
     clearLive(subjects.map((s) => s.id));
+    if (r.save !== null) write(p, r.save);
   }
   /** While a slider is dragged: each picked line is drawn with the new value at once (nothing is saved yet). */
   function preview(p: Prop, v: number) {
@@ -296,14 +299,10 @@
               <label class="num"><span>{p.label} {#if byk}<b class="byk">By Kind</b>{:else}<b>{shown === null ? 'VARIOUS' : (p.format?.(shown) ?? String(shown))}</b>{/if}</span>
                 <input type="range" min={p.min ?? 0} max={p.max ?? 1} step={p.step ?? 0.05} value={shown ?? p.min ?? 0} aria-label={p.label}
                   oninput={(e) => preview(p, +e.currentTarget.value)}
-                  onpointerup={() => release(p.id)}
-                  onkeyup={() => release(p.id)}
-                  onblur={() => release(p.id)}
-                  onchange={(e) => {
-                    const v = +e.currentTarget.value;
-                    release(p.id);
-                    write(p, v);
-                  }} />
+                  onpointerup={() => release(p)}
+                  onkeyup={() => release(p)}
+                  onblur={() => release(p)}
+                  onchange={() => release(p)} />
                 {#if p.byKind}<button class="small ico" title="By Kind" aria-label={`${p.label}: By Kind`} disabled={byk} onclick={() => write(p, '')}><RotateCcw size={13} /></button>{/if}
               </label>
             {:else if p.control === 'color'}

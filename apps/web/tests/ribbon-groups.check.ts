@@ -3,7 +3,7 @@
 import { actionsFor, tabTitle, whatName, type DrawnFacts, type PickFacts } from '../src/lib/ribbon-groups.ts';
 import { pressState } from '../src/lib/properties.ts';
 import { stationNoteChoices } from '../src/lib/note-prop.ts';
-import { pickStyle } from '../src/lib/live-style.ts';
+import { letGo, pickStyle } from '../src/lib/live-style.ts';
 
 let bad = false;
 const ok = (c: boolean, m: string) => {
@@ -84,6 +84,13 @@ ok(pickStyle({ a: 'lt=dash' }, 'a', 'lt=solid') === 'lt=dash', 'a dragged line u
 ok(pickStyle({ a: 'lt=dash' }, 'b', 'lt=solid') === 'lt=solid', 'another line keeps its own');
 ok(pickStyle({ a: '' }, 'a', 'lt=solid') === '', 'a live empty style (reset) wins too');
 ok(pickStyle({}, undefined, undefined) === '', 'nothing stored: empty');
+// a slider let go saves what it was dragged to, without waiting for the browser's `change` (which never comes once the
+// slider is back on the stored value: every ribbon slider sprang back and saved nothing)
+const down = letGo({ size: 0.4, other: 2 }, 'size', 1);
+ok(down.save === 0.4 && !('size' in down.drag) && down.drag.other === 2, 'let go: the dragged value is saved, other sliders are left alone');
+ok(letGo(down.drag, 'size', 0.4).save === null, 'the change or blur that follows does not save again');
+ok(letGo({ size: 1 }, 'size', 1).save === null, 'let go where it started: nothing to save');
+ok(letGo({ size: 1 }, 'size', null).save === 1, 'things that differ (VARIOUS) all take the value');
 
 // spec 2026-12-14-sheets-frames-registry: viewframes, section cells, grids, sheets and the halo
 ok(tabTitle({ ...none, frames: 1 }) === 'Viewframe', 'one frame: Viewframe');
