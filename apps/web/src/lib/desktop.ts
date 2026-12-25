@@ -3,6 +3,8 @@
 // from it, and Reveal opens Finder or Explorer on the real file. In a browser none of this exists
 // and `isDesktop()` is false; every caller keeps its browser way of doing things.
 
+import type { VoidDoor } from './void-native';
+
 type Invoke = (cmd: string, args?: Record<string, unknown> | Uint8Array, options?: { headers: Record<string, string> }) => Promise<unknown>;
 
 const invoke = (): Invoke | undefined => (window as unknown as { __TAURI_INTERNALS__?: { invoke: Invoke } }).__TAURI_INTERNALS__?.invoke;
@@ -212,3 +214,16 @@ export const updateInstallNative = (): Promise<void> => call('update_install');
  * command), for the peer link test screen only (`lib/peer-spike/`). Fails off the phones.
  */
 export const peerLink = (action: 'startHub' | 'join' | 'stop' | 'send' | 'readRssi' | 'poll', args?: Record<string, unknown>): Promise<unknown> => call('peer', { action, args: args ?? null });
+
+/** The cave void built by the app itself (lib/void-native.ts). `null` in a browser; a phone's or tablet's app answers `unsupported`. */
+export const voidDoor = (): VoidDoor | null =>
+  isDesktop()
+    ? {
+        depth: (key, sha, bytes) => send('void_depth', bytes, { 'x-key': key, 'x-sha': sha }),
+        begin: (body) => send('void_begin', body, {}),
+        next: (run) => call<ArrayBuffer>('void_next', { run }),
+      }
+    : null;
+
+/** Ends the app's void build, if there is one. */
+export const voidStopNative = (): Promise<void> => (isDesktop() ? call<void>('void_stop').catch(() => {}) : Promise.resolve());

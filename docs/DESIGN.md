@@ -7,7 +7,7 @@ Recorded 2026-10-11. Update when a decision changes, with the date.
   working copy). Cloud providers (Drive, Dropbox, OneDrive, WebDAV) come later behind the same
   `cave-store::Store` trait. Tablets reach files through cloud APIs. Nothing uploads to our server.
 - **UI.** Modern ribbon on Tauri (decided 2026-10-11): one web front end serves the desktop app and
-  the hosted Chromium app, over the Rust engine (native in Tauri, WASM in the browser). Engine
+  the hosted Chromium app, over the Rust engine (native in Tauri, WASM in the browser; as of 2026-12-25 only the cave void is native in the desktop app, the rest still runs as WASM there). Engine
   crates stay UI-independent. Frontend framework: undecided.
 - **Console.** Read-only panel fed by `cave-log`; one log per cave file (`<cave>.log`).
 - **Co-editing later, planned now.** Stable ids, operation log, source/derived split, atomic

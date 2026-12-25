@@ -4,6 +4,7 @@
 
 pub mod build;
 pub mod classify;
+pub mod crew;
 pub mod extract;
 pub mod fuse;
 pub mod grid;

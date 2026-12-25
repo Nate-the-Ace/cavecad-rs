@@ -1,9 +1,12 @@
-// The cave void build, run in a worker with its own engine (lib/void.worker.ts) so the page never waits on it. This
-// side hands the worker the open cave (its ops) and the clips' depth files, keeps the numbers for the Map's status and
+// The cave void build, run apart from the page so it never waits on it: by the desktop app itself, on several cores
+// (lib/void-native.ts), else in a worker with its own engine (lib/void.worker.ts). This
+// side hands it the open cave (its ops) and the clips' depth files, keeps the numbers for the Map's status and
 // the Cave Shelf, and passes each finished passage (the void's patches with the tube elsewhere) to the Map to draw.
 import { engine, type PassageBuffers, type VoidStats } from './engine';
 import { phone } from './phone.svelte';
 import { depthBytes } from './photos.svelte';
+import { voidDoor, voidStopNative } from './desktop';
+import { buildNative } from './void-native';
 import type { VoidReply, VoidRequest } from './void.worker';
 
 export const voidState = $state({
@@ -19,35 +22,48 @@ export const voidState = $state({
 export const voidCell = (): number => (phone.on ? 0.1 : 0.05);
 
 let worker: Worker | null = null;
-let run = 0;
+/** The build that counts. From the clock, so a page loaded again never numbers one below what the app has already built. */
+let run = Date.now();
+/** The app builds it (until it says it cannot: then the worker does, for as long as this page is open). */
+let native = true;
+const held = new Map<string, string>();
 let draw: ((b: PassageBuffers) => void) | null = null;
+
+function take(m: VoidReply): void {
+  if (m.run !== run) return; // an older build
+  if (m.type === 'progress') {
+    voidState.progress = m.progress;
+    voidState.whole = JSON.parse(m.whole) as VoidStats;
+    voidState.shown = m.shown ? (JSON.parse(m.shown) as VoidStats) : null;
+    if (m.finished) voidState.building = false;
+  } else if (m.type === 'mesh') {
+    draw?.({ positions: m.positions, normals: m.normals, colors: m.colors, filled: m.filled, notes: JSON.parse(m.notes) as string[] });
+  } else {
+    voidState.building = false;
+    engine.log('warn', 'void', `The cave void could not be built: ${m.message}`);
+  }
+}
 
 function theWorker(): Worker {
   if (worker) return worker;
   worker = new Worker(new URL('./void.worker.ts', import.meta.url), { type: 'module' });
-  worker.onmessage = (e: MessageEvent<VoidReply>) => {
-    const m = e.data;
-    if (m.run !== run) return; // an older build
-    if (m.type === 'progress') {
-      voidState.progress = m.progress;
-      voidState.whole = JSON.parse(m.whole) as VoidStats;
-      voidState.shown = m.shown ? (JSON.parse(m.shown) as VoidStats) : null;
-      if (m.finished) voidState.building = false;
-    } else if (m.type === 'mesh') {
-      draw?.({ positions: m.positions, normals: m.normals, colors: m.colors, filled: m.filled, notes: JSON.parse(m.notes) as string[] });
-    } else {
-      voidState.building = false;
-      engine.log('warn', 'void', `The cave void could not be built: ${m.message}`);
-    }
-  };
+  worker.onmessage = (e: MessageEvent<VoidReply>) => take(e.data);
   return worker;
 }
 
-const send = (r: VoidRequest) => theWorker().postMessage(r);
+function send(r: VoidRequest): void {
+  const door = native ? voidDoor() : null;
+  if (!door) return theWorker().postMessage(r);
+  buildNative(door, r, held, () => run === r.run, take).catch((e) => {
+    native = false;
+    if (!String(e).includes('unsupported')) engine.log('warn', 'void', `The app could not build the cave void, so the page does: ${String(e)}`);
+    theWorker().postMessage(r);
+  });
+}
 
 /**
- * Builds the open cave's void in the worker: the whole cave, and the shown part when `filter` hides a trip. `onDraw`
- * gets the passage to draw (the tube at once, then again as patches finish); `mode` is the 3D colour.
+ * Builds the open cave's void: the whole cave, and the shown part when `filter` hides a trip. `onDraw`
+ * gets the passage to draw each time patches finish (never, when no clip changed it: the plain tube is right); `mode` is the 3D colour.
  */
 export function buildVoid(adjusted: boolean, filter: string, mode: string, onDraw: (b: PassageBuffers) => void): void {
   if (phone.on) return; // never on the phone (Nathan, 2026-12-23): no void volume, no 3D passage
@@ -65,6 +81,7 @@ export function stopVoid(): void {
   run += 1;
   draw = null;
   voidState.building = false;
+  if (native) void voidStopNative();
 }
 
 if (import.meta.env.DEV) (window as unknown as { __void: typeof voidState }).__void = voidState;

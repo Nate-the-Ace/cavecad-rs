@@ -156,3 +156,13 @@ of the same cell size.
 
 Formations, water and breakdown labels (they plug into the classifier registry); STL/OBJ export; volume between
 picked stations; a worker thread; the phone sketchpad using the void.
+
+## Built by the desktop app itself (2026-12-25)
+
+Nathan: the desktop app is meant to be native for speed, and its engine was still the WebAssembly one. The void is the first part moved, because it is the heaviest work and already ran apart from the page.
+
+- **Core:** `VoidBuild::step_with(max, crew)`. A `Crew` runs independent jobs; the core never starts a thread. Jobs are a batch of readings' rays, one chunk smoothed, one chunk built. Answers are put together in order, so the build is the same to the last bit on any number of cores (`tests/crew.rs`; also compared with the code before the change on Pitfall, Plumbline Pit and a cave with clips).
+- **App:** `voidbuild.rs` keeps one thread that owns an engine (its state is thread-local) and shares jobs out among all cores but two. Commands `void_depth`, `void_begin`, `void_next`, `void_stop`. The page asks for the next news and is answered when there is some: numbers at most every 100 ms; what there is to draw at most every 400 ms, less often when the page is slow to take it in. A message of 180 MB stopped the page for 2 s, so drawing goes in 4 MB pieces, and only what clips changed: the plain tube once, then a byte per tube triangle that is hidden and the patches (`cave_wasm::native::{tube, patches}`; joined, they are exactly `void_mesh`). A cave whose clips change nothing is sent nothing, in the app or from the worker: the page's own tube stays.
+- **Page:** `lib/void-native.ts` turns the app's answers into what the worker says. In a browser, on a phone or tablet, or when the app cannot, the worker builds it as before.
+- **Measured** (Mac with 10 cores; Pitfall copied 20 times, 1,420 stations, no clips): 29.7 s as WebAssembly in Node before; native 17.5 s on one core before, 13.9 s after no longer clearing a scratch buffer for points that do not need it, 3.2 s on 8 cores. In the desktop app itself, busy with other work: 30.1 s in the worker, 3.7 s built by the app, the page never held up for more than 32 ms.
+- **Still WebAssembly in the desktop app:** everything else in the engine.

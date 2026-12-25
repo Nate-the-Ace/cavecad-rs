@@ -19,6 +19,7 @@ mod update;
 #[cfg(mobile)]
 #[path = "update_mobile.rs"]
 mod update;
+mod voidbuild;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -599,6 +600,7 @@ pub fn run() {
         .manage(update::Pending::default())
         .manage(ble::Ble::default())
         .manage(bridge::Waiting::default())
+        .manage(voidbuild::Engine::default())
         .invoke_handler(tauri::generate_handler![
             pick_folder,
             list_scans,
@@ -651,7 +653,11 @@ pub fn run() {
             speech::speech_progress,
             speech::speech_transcribe,
             speech::speech_languages,
-            peer::peer
+            peer::peer,
+            voidbuild::void_depth,
+            voidbuild::void_begin,
+            voidbuild::void_next,
+            voidbuild::void_stop
         ])
         .build(tauri::generate_context!())
         .expect("the CaveCAD desktop app could not start")

@@ -11,6 +11,7 @@
 //! Readings nearer than [`MIN_RANGE_M`] are skipped. Weights: `(σ(2 m) / σ(d))²` capped at 1, times 1 for a card-placed
 //! clip, [`COMPASS_WEIGHT`] for a compass one.
 
+use crate::crew::{Crew, gather};
 use crate::grid::{CHUNK, ChunkKey, Lattice};
 use crate::survey::SurveyField;
 use cave_depth::{Source as DepthSource, sigma};
@@ -99,9 +100,119 @@ fn index_in(i: [i64; 3]) -> (ChunkKey, usize) {
 }
 
 enum Mark {
+    /// Distance to the reading.
     Surface(f64),
+    /// The same, already multiplied by its weight.
+    Weighted(f32),
     Void,
     Rock,
+}
+
+/// Follows each of `readings`' rays, in order, and hands every mark it makes to `put` (point, mark, weight, compass).
+fn trace(
+    lat: Lattice,
+    readings: &[Reading],
+    survey: &SurveyField,
+    put: &mut dyn FnMut([i64; 3], Mark, f64, bool),
+) {
+    let band = lat.band();
+    let step = lat.cell;
+    // only the survey slabs near these rays (out to the farthest a rock vote may reach) are ever asked
+    let reach = band + BEHIND_M;
+    let (mut lo, mut hi) = (
+        Vec3 {
+            x: f64::INFINITY,
+            y: f64::INFINITY,
+            z: f64::INFINITY,
+        },
+        Vec3 {
+            x: f64::NEG_INFINITY,
+            y: f64::NEG_INFINITY,
+            z: f64::NEG_INFINITY,
+        },
+    );
+    for r in readings {
+        for p in [r.camera, r.point] {
+            lo = Vec3 {
+                x: lo.x.min(p.x),
+                y: lo.y.min(p.y),
+                z: lo.z.min(p.z),
+            };
+            hi = Vec3 {
+                x: hi.x.max(p.x),
+                y: hi.y.max(p.y),
+                z: hi.z.max(p.z),
+            };
+        }
+    }
+    let near = if readings.is_empty() {
+        Vec::new()
+    } else {
+        survey.near(
+            Vec3 {
+                x: lo.x - reach,
+                y: lo.y - reach,
+                z: lo.z - reach,
+            },
+            Vec3 {
+                x: hi.x + reach,
+                y: hi.y + reach,
+                z: hi.z + reach,
+            },
+        )
+    };
+    for r in readings {
+        let ray = Vec3 {
+            x: r.point.x - r.camera.x,
+            y: r.point.y - r.camera.y,
+            z: r.point.z - r.camera.z,
+        };
+        let dist = (ray.x * ray.x + ray.y * ray.y + ray.z * ray.z).sqrt();
+        if dist < MIN_RANGE_M {
+            continue; // the caver, not the cave
+        }
+        let dir = Vec3 {
+            x: ray.x / dist,
+            y: ray.y / dist,
+            z: ray.z / dist,
+        };
+        let src = if r.lidar {
+            DepthSource::Lidar
+        } else {
+            DepthSource::Estimated
+        };
+        let w = ((sigma(src, 2.0) / sigma(src, dist)).powi(2)).min(1.0)
+            * if r.compass { COMPASS_WEIGHT } else { 1.0 };
+        let mut seen = BTreeSet::new();
+        let mut s = 0.0;
+        while s <= dist + band + BEHIND_M {
+            let p = Vec3 {
+                x: r.camera.x + dir.x * s,
+                y: r.camera.y + dir.y * s,
+                z: r.camera.z + dir.z * s,
+            };
+            s += step * 0.5;
+            let i = lat.nearest(p);
+            if !seen.insert(i) {
+                continue;
+            }
+            let q = lat.point(i);
+            let along = (q.x - r.camera.x) * dir.x
+                + (q.y - r.camera.y) * dir.y
+                + (q.z - r.camera.z) * dir.z;
+            let d = along - dist; // below zero: in front of the reading (void side)
+            if d.abs() <= band {
+                put(i, Mark::Surface(d), w, r.compass);
+            } else if d < -band {
+                put(i, Mark::Void, w * SPACE_SHARE, r.compass);
+            } else {
+                if d > band + BEHIND_M || survey.sample_near(&near, q).d >= 0.0 {
+                    break; // the survey already says rock here, or far enough
+                }
+                put(i, Mark::Rock, w * SPACE_SHARE, r.compass);
+            }
+        }
+    }
 }
 
 impl ClipGrid {
@@ -128,9 +239,14 @@ impl ClipGrid {
             bwr: Vec::new(),
         });
         match mark {
-            Mark::Surface(d) => {
-                c.sw[at] += (d * w) as f32;
+            Mark::Surface(_) | Mark::Weighted(_) => {
+                c.sw[at] += match mark {
+                    Mark::Surface(d) => (d * w) as f32,
+                    Mark::Weighted(dw) => dw,
+                    _ => 0.0,
+                };
                 c.ws[at] += w as f32;
+                self.hits.insert(k);
             }
             Mark::Void => c.wv[at] += w as f32,
             Mark::Rock => c.wr[at] += w as f32,
@@ -143,104 +259,39 @@ impl ClipGrid {
     /// Fuses `readings`, in order, using `survey` to know where rock behind a reading stops. Call [`Self::finish`] after
     /// the last clip.
     pub fn fuse(&mut self, readings: &[Reading], survey: &SurveyField) {
-        let band = self.lat.band();
-        let step = self.lat.cell;
-        // only the survey slabs near these rays (out to the farthest a rock vote may reach) are ever asked
-        let reach = band + BEHIND_M;
-        let (mut lo, mut hi) = (
-            Vec3 {
-                x: f64::INFINITY,
-                y: f64::INFINITY,
-                z: f64::INFINITY,
-            },
-            Vec3 {
-                x: f64::NEG_INFINITY,
-                y: f64::NEG_INFINITY,
-                z: f64::NEG_INFINITY,
-            },
-        );
-        for r in readings {
-            for p in [r.camera, r.point] {
-                lo = Vec3 {
-                    x: lo.x.min(p.x),
-                    y: lo.y.min(p.y),
-                    z: lo.z.min(p.z),
-                };
-                hi = Vec3 {
-                    x: hi.x.max(p.x),
-                    y: hi.y.max(p.y),
-                    z: hi.z.max(p.z),
-                };
+        trace(self.lat, readings, survey, &mut |i, mark, w, compass| {
+            self.add(i, mark, w, compass)
+        });
+    }
+
+    /// The same as fusing each of `batches` in turn, the rays followed by `crew` at once and their marks added in order.
+    pub(crate) fn fuse_with(
+        &mut self,
+        batches: &[&[Reading]],
+        survey: &SurveyField,
+        crew: &dyn Crew,
+    ) {
+        if crew.hands() <= 1 || batches.len() <= 1 {
+            for b in batches {
+                self.fuse(b, survey);
             }
+            return;
         }
-        let near = if readings.is_empty() {
-            Vec::new()
-        } else {
-            survey.near(
-                Vec3 {
-                    x: lo.x - reach,
-                    y: lo.y - reach,
-                    z: lo.z - reach,
-                },
-                Vec3 {
-                    x: hi.x + reach,
-                    y: hi.y + reach,
-                    z: hi.z + reach,
-                },
-            )
-        };
-        for r in readings {
-            let ray = Vec3 {
-                x: r.point.x - r.camera.x,
-                y: r.point.y - r.camera.y,
-                z: r.point.z - r.camera.z,
-            };
-            let dist = (ray.x * ray.x + ray.y * ray.y + ray.z * ray.z).sqrt();
-            if dist < MIN_RANGE_M {
-                continue; // the caver, not the cave
-            }
-            let dir = Vec3 {
-                x: ray.x / dist,
-                y: ray.y / dist,
-                z: ray.z / dist,
-            };
-            let src = if r.lidar {
-                DepthSource::Lidar
-            } else {
-                DepthSource::Estimated
-            };
-            let w = ((sigma(src, 2.0) / sigma(src, dist)).powi(2)).min(1.0)
-                * if r.compass { COMPASS_WEIGHT } else { 1.0 };
-            let mut seen = BTreeSet::new();
-            let mut s = 0.0;
-            while s <= dist + band + BEHIND_M {
-                let p = Vec3 {
-                    x: r.camera.x + dir.x * s,
-                    y: r.camera.y + dir.y * s,
-                    z: r.camera.z + dir.z * s,
+        let lat = self.lat;
+        let marks = gather(crew, batches.len(), |n| {
+            let mut out: Vec<([i32; 3], Mark, f32, bool)> = Vec::new();
+            trace(lat, batches[n], survey, &mut |i, mark, w, compass| {
+                // held as it will be added (weighted, single precision), so the sums are the same to the last bit
+                let mark = match mark {
+                    Mark::Surface(d) => Mark::Weighted((d * w) as f32),
+                    m => m,
                 };
-                s += step * 0.5;
-                let i = self.lat.nearest(p);
-                if !seen.insert(i) {
-                    continue;
-                }
-                let q = self.lat.point(i);
-                let along = (q.x - r.camera.x) * dir.x
-                    + (q.y - r.camera.y) * dir.y
-                    + (q.z - r.camera.z) * dir.z;
-                let d = along - dist; // below zero: in front of the reading (void side)
-                if d.abs() <= band {
-                    self.add(i, Mark::Surface(d), w, r.compass);
-                    self.hits.insert(ChunkKey::of_index(i));
-                } else if d < -band {
-                    self.add(i, Mark::Void, w * SPACE_SHARE, r.compass);
-                } else {
-                    if d > band + BEHIND_M || survey.sample_near(&near, q).d >= 0.0 {
-                        break; // the survey already says rock here, or far enough
-                    }
-                    self.add(i, Mark::Rock, w * SPACE_SHARE, r.compass);
-                }
-            }
+                out.push((i.map(|x| x as i32), mark, w as f32, compass));
+            });
+            out
+        });
+        for (i, mark, w, compass) in marks.into_iter().flatten() {
+            self.add(i.map(i64::from), mark, w as f64, compass);
         }
     }
 
@@ -255,6 +306,30 @@ impl ClipGrid {
     /// Smooths one chunk's surface evidence and votes (each chunk reads only the raw values, so the order chunks are
     /// smoothed in never changes the result): [`Self::finish`] a chunk at a time, so a page can keep responding.
     pub fn smooth_one(&mut self, k: ChunkKey) {
+        let b = self.smoothed(k);
+        self.keep_smoothed(k, b);
+    }
+
+    /// [`Self::smooth_one`] for each of `keys`, worked out by `crew` at once.
+    pub(crate) fn smooth_with(&mut self, keys: &[ChunkKey], crew: &dyn Crew) {
+        let all = gather(crew, keys.len(), |n| self.smoothed(keys[n]));
+        for (k, b) in keys.iter().zip(all) {
+            self.keep_smoothed(*k, b);
+        }
+    }
+
+    fn keep_smoothed(&mut self, k: ChunkKey, b: [Vec<f32>; 4]) {
+        let [bsw, bws, bwv, bwr] = b;
+        if let Some(cc) = self.chunks.get_mut(&k) {
+            cc.bsw = bsw;
+            cc.bws = bws;
+            cc.bwv = bwv;
+            cc.bwr = bwr;
+        }
+    }
+
+    /// One chunk's surface evidence and votes, smoothed (`bsw`, `bws`, `bwv`, `bwr`).
+    fn smoothed(&self, k: ChunkKey) -> [Vec<f32>; 4] {
         let c = CHUNK;
         let near: Vec<Option<&Cells>> = (0..27)
             .map(|n| {
@@ -304,13 +379,7 @@ impl ClipGrid {
                 }
             }
         }
-        let [bsw, bws, bwv, bwr] = b;
-        if let Some(cc) = self.chunks.get_mut(&k) {
-            cc.bsw = bsw;
-            cc.bws = bws;
-            cc.bwv = bwv;
-            cc.bwr = bwr;
-        }
+        b
     }
 
     /// What the clips say at lattice point `i`, or None when no clip saw it.

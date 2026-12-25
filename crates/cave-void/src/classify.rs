@@ -20,7 +20,7 @@ pub struct FaceContext {
 }
 
 /// One kind of face.
-pub trait Classifier {
+pub trait Classifier: Send + Sync {
     /// Permanent id (stored nowhere today, but shown and later keyed on).
     fn id(&self) -> &'static str;
     /// Name for people.

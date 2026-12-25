@@ -280,7 +280,6 @@ impl SurveyField {
             leg: 0,
         };
         let mut best_abs = f64::INFINITY;
-        let mut poly = [[0.0f64; 2]; MAX_RING];
         for si in slabs {
             let s = &self.slabs[si as usize];
             if p.x < s.min.x
@@ -323,6 +322,7 @@ impl SurveyField {
                 [dot(r, u), dot(r, w)]
             };
             let len = s.a.len().min(MAX_RING);
+            let mut poly = [[0.0f64; 2]; MAX_RING]; // here, not above: most points are turned away before they need it
             for (j, slot) in poly.iter_mut().enumerate().take(len) {
                 *slot = to2(at(j));
             }

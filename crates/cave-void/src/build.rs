@@ -8,9 +8,10 @@
 //!
 //! `new` takes the survey legs, the fine cell, each clip's readings and the previous build (whose chunks are reused
 //! where their inputs are unchanged). Steps first fuse one clip each, then build the fine chunks, then the coarse ones:
-//! sample → extract → simplify → label. Everything is derived; nothing here is stored in the cave.
+//! sample → extract → simplify → label. A native program may share the steps out among cores ([`crate::crew`]). Everything is derived; nothing here is stored in the cave.
 
 use crate::classify::{FaceContext, Registry};
+use crate::crew::{Alone, Crew, gather};
 use crate::extract::{ChunkMesh, extract_chunk_skip, normal, sample_chunk_skip};
 use crate::fuse::{ClipGrid, Reading};
 use crate::grid::{CHUNK, ChunkKey, Lattice};
@@ -438,17 +439,29 @@ impl VoidBuild {
         }
     }
 
-    /// Does up to `max` units of work (one clip fused, or one chunk built, per unit). Returns (done, total) units.
+    /// Does up to `max` units of work (a batch of readings fused, or one chunk smoothed or built, per unit). Returns
+    /// (done, total) chunks.
     pub fn step(&mut self, max: usize) -> (usize, usize) {
-        for _ in 0..max {
+        self.step_with(max, &Alone)
+    }
+
+    /// [`Self::step`] with the units shared out among `crew`. The build is the same whoever does it.
+    pub fn step_with(&mut self, max: usize, crew: &dyn Crew) -> (usize, usize) {
+        let mut left = max;
+        while left > 0 {
             if self.fusing.is_none() {
                 self.fusing = self.pending.pop().map(|r| (r, 0));
             }
             if let Some((r, at)) = &mut self.fusing {
-                let end = (*at + FUSE_BATCH).min(r.len());
-                self.clips.fuse(&r[*at..end], &self.field);
-                *at = end;
-                if end >= r.len() {
+                // a batch each at a time: the marks of a batch are held until they are added
+                let batches: Vec<&[Reading]> = r[*at..]
+                    .chunks(FUSE_BATCH)
+                    .take(left.min(crew.hands()))
+                    .collect();
+                self.clips.fuse_with(&batches, &self.field, crew);
+                left -= batches.len().max(1);
+                *at += batches.iter().map(|b| b.len()).sum::<usize>();
+                if *at >= r.len() {
                     self.fusing = None;
                 }
                 continue;
@@ -457,29 +470,49 @@ impl VoidBuild {
                 let list = self
                     .to_smooth
                     .get_or_insert_with(|| self.clips.chunks().into_iter().rev().collect());
-                if let Some(k) = list.pop() {
-                    self.clips.smooth_one(k);
+                let keys = list.split_off(list.len() - left.min(list.len()));
+                if !keys.is_empty() {
+                    self.clips.smooth_with(&keys, crew);
+                    left -= keys.len();
                     continue;
                 }
                 self.plan();
             }
-            let Some(slot) = self.order.get(self.next).copied() else {
+            let end = (self.next + left).min(self.order.len());
+            let slots = &self.order[self.next..end];
+            if slots.is_empty() {
                 break;
-            };
-            self.next += 1;
-            let hash = self.chunk_hash(slot);
-            let chunk = match self.old.remove(&slot).filter(|c| c.hash == hash) {
-                Some(c) => {
-                    self.reused += 1;
-                    c
-                }
-                None if slot.0 => self.build_fine(slot.1, hash),
-                None => self.build_coarse(slot.1, hash),
-            };
-            if chunk.drawn {
-                self.drawn_count += 1;
             }
-            self.built.insert(slot, chunk);
+            // each chunk reads only what is settled: the survey, the fused clips and the plan
+            let made = gather(crew, slots.len(), |n| {
+                let slot = slots[n];
+                let hash = self.chunk_hash(slot);
+                if self.old.get(&slot).is_some_and(|c| c.hash == hash) {
+                    None // unchanged: taken from the last build
+                } else if slot.0 {
+                    Some(self.build_fine(slot.1, hash))
+                } else {
+                    Some(self.build_coarse(slot.1, hash))
+                }
+            });
+            left -= made.len();
+            for made in made {
+                let slot = self.order[self.next];
+                self.next += 1;
+                let old = self.old.remove(&slot);
+                let chunk = match (made, old) {
+                    (Some(c), _) => c,
+                    (None, Some(c)) => {
+                        self.reused += 1;
+                        c
+                    }
+                    (None, None) => continue,
+                };
+                if chunk.drawn {
+                    self.drawn_count += 1;
+                }
+                self.built.insert(slot, chunk);
+            }
         }
         (self.next, self.order.len())
     }

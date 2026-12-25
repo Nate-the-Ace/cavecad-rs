@@ -44,8 +44,7 @@ async function begin(r: VoidRequest) {
   void_begin('all', r.adjusted, '{}', r.cell);
   if (r.filtered) void_begin('shown', r.adjusted, r.filter, r.cell);
   const scopes = r.filtered ? ['all', 'shown'] : ['all'];
-  sendMesh(r.run, false); // the tube at once
-  let drawnBefore = 0;
+  let drawnBefore = 0; // the page draws the plain tube itself until there are patches
   for (;;) {
     const t0 = performance.now();
     let done = 0;
@@ -61,13 +60,13 @@ async function begin(r: VoidRequest) {
         const x = JSON.parse(void_step(s, 1)) as { done: number; total: number; drawn: number; finished: boolean };
         done += x.done;
         total += x.total;
-        drawn += x.drawn;
+        drawn = x.drawn; // the last scope is the one drawn
         finished &&= x.finished;
       }
       if (finished) break;
     }
     post({ type: 'progress', run: r.run, progress: total ? done / total : 0, whole: void_stats('all'), shown: r.filtered ? void_stats('shown') : null, finished });
-    if (finished || drawn !== drawnBefore) {
+    if (drawn !== drawnBefore) {
       drawnBefore = drawn;
       sendMesh(r.run, finished);
     }

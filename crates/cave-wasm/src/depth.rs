@@ -889,6 +889,33 @@ mod tests {
         (pid, cave_depth::write_posed(&h, &frames))
     }
 
+    /// What the desktop app is sent (the tube, which triangles of it are hidden, the patches) is the passage the browser
+    /// draws, on a cave where a clip changed it.
+    #[test]
+    fn the_passage_in_parts_is_the_whole_passage() {
+        let sha = "cd".repeat(32);
+        let (pid, bytes) = lidar_clip(6, &sha);
+        assert!(!depth_load(&pid, &bytes, &sha).starts_with("error"));
+        crate::void::void_begin("all", true, "{}", 0.10);
+        while !crate::void::step_with("all", 64, &cave_void::crew::Alone).3 {}
+        for mode in ["surface", "source", "trip", "depth"] {
+            let whole = crate::void::void_mesh("all", mode);
+            let tube = crate::native::tube("all");
+            let (hidden, patches) = crate::native::patches("all", mode);
+            assert!(!patches[0].is_empty(), "the clip changed the passage");
+            assert!(hidden.contains(&1) && hidden.contains(&0));
+            assert_eq!(hidden.len() * 9, tube.buffers[0].len());
+            let join = |b: usize| -> Vec<f32> {
+                let kept = tube.buffers[b].chunks(9).zip(&hidden);
+                let kept = kept.filter(|(_, h)| **h == 0).flat_map(|(t, _)| t);
+                kept.chain(&patches[b]).copied().collect()
+            };
+            assert!(join(0) == whole.positions);
+            assert!(join(1) == whole.normals);
+            assert!(join(2) == whole.colors);
+        }
+    }
+
     /// Timings for a 30 s LiDAR clip (300 frames). `cargo test -p cave-wasm --release -- --ignored --nocapture clip_timings`.
     #[test]
     #[ignore]

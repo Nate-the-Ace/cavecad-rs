@@ -23,6 +23,8 @@ mod formats;
 mod fuzz_doors;
 mod geo;
 mod layers;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod native;
 mod photos;
 mod sheet_passage;
 mod sheets;

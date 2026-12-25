@@ -271,6 +271,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "block-buffer"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
+dependencies = [
+ "hybrid-array",
+]
+
+[[package]]
 name = "block2"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -482,10 +491,478 @@ dependencies = [
 ]
 
 [[package]]
+name = "cave-brush"
+version = "0.2.0"
+
+[[package]]
+name = "cave-cloudwalls"
+version = "0.2.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "cave-depth"
+version = "0.2.0"
+dependencies = [
+ "cave-survey",
+ "miniz_oxide 0.9.1",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "cave-doc"
+version = "0.2.0"
+dependencies = [
+ "cave-geom",
+ "cave-id",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "cave-draw"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-geom",
+ "cave-id",
+ "cave-pattern",
+ "cave-style",
+ "cave-survey",
+ "serde_json",
+]
+
+[[package]]
+name = "cave-dxf"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-draw",
+ "cave-fill",
+ "cave-geom",
+ "cave-id",
+ "cave-pattern",
+ "cave-scene",
+ "cave-shape",
+ "cave-style",
+ "cave-symbols",
+]
+
+[[package]]
+name = "cave-fill"
+version = "0.2.0"
+dependencies = [
+ "cave-symbols",
+ "serde",
+]
+
+[[package]]
+name = "cave-fixture"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-formats",
+ "cave-id",
+ "serde_json",
+]
+
+[[package]]
+name = "cave-fold"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-draw",
+ "cave-id",
+ "cave-photo",
+ "cave-survey",
+ "cave-team",
+ "cave-voice",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "cave-folder"
 version = "0.2.0"
 dependencies = [
  "serde",
+]
+
+[[package]]
+name = "cave-formats"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-geo",
+ "cave-geomag",
+ "cave-id",
+ "cave-team",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "cave-geo"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-geomag",
+ "cave-id",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "cave-geom"
+version = "0.2.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "cave-geomag"
+version = "0.2.0"
+
+[[package]]
+name = "cave-id"
+version = "0.2.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "cave-instrument"
+version = "0.2.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "cave-layers"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-draw",
+ "cave-id",
+ "cave-photo",
+ "cave-style",
+ "cave-symbols",
+ "serde_json",
+]
+
+[[package]]
+name = "cave-log"
+version = "0.2.0"
+dependencies = [
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "cave-mesh"
+version = "0.2.0"
+dependencies = [
+ "cave-id",
+ "cave-survey",
+ "cave-walls",
+]
+
+[[package]]
+name = "cave-notebook"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-draw",
+ "cave-id",
+ "cave-scans",
+ "cave-survey",
+ "cave-team",
+ "serde",
+]
+
+[[package]]
+name = "cave-oplog"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-id",
+ "cave-scans",
+ "cave-shield",
+ "cave-store",
+ "miniz_oxide 0.9.1",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+]
+
+[[package]]
+name = "cave-pattern"
+version = "0.2.0"
+dependencies = [
+ "cave-fill",
+ "cave-symbols",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "cave-photo"
+version = "0.2.0"
+dependencies = [
+ "cave-depth",
+ "cave-doc",
+ "cave-geom",
+ "cave-id",
+ "cave-survey",
+ "cave-team",
+ "serde",
+]
+
+[[package]]
+name = "cave-profile"
+version = "0.2.0"
+dependencies = [
+ "cave-id",
+ "cave-survey",
+]
+
+[[package]]
+name = "cave-samples"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-draw",
+ "cave-id",
+ "cave-scene",
+]
+
+[[package]]
+name = "cave-scans"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-id",
+ "serde",
+]
+
+[[package]]
+name = "cave-scene"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-draw",
+ "cave-geom",
+ "cave-id",
+ "cave-layers",
+ "cave-mesh",
+ "cave-profile",
+ "cave-survey",
+ "cave-walls",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "cave-session"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-draw",
+ "cave-id",
+ "cave-instrument",
+ "cave-notebook",
+ "cave-sweep",
+ "serde",
+]
+
+[[package]]
+name = "cave-shape"
+version = "0.2.0"
+dependencies = [
+ "cave-fill",
+ "cave-symbols",
+ "serde",
+]
+
+[[package]]
+name = "cave-sheet"
+version = "0.2.0"
+dependencies = [
+ "cave-id",
+ "cave-style",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "cave-shelf"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-id",
+ "cave-notebook",
+ "cave-scene",
+ "serde",
+]
+
+[[package]]
+name = "cave-shield"
+version = "0.2.0"
+
+[[package]]
+name = "cave-sketch"
+version = "0.2.0"
+dependencies = [
+ "cave-notebook",
+ "serde",
+]
+
+[[package]]
+name = "cave-snap"
+version = "0.2.0"
+dependencies = [
+ "cave-geom",
+ "serde",
+]
+
+[[package]]
+name = "cave-store"
+version = "0.2.0"
+
+[[package]]
+name = "cave-style"
+version = "0.2.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "cave-survey"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-id",
+ "cave-sweep",
+]
+
+[[package]]
+name = "cave-sweep"
+version = "0.2.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
+name = "cave-symbols"
+version = "0.2.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "cave-team"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-id",
+ "serde",
+]
+
+[[package]]
+name = "cave-th2"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-draw",
+ "cave-formats",
+ "cave-id",
+ "cave-scans",
+ "cave-scene",
+ "cave-symbols",
+ "serde",
+]
+
+[[package]]
+name = "cave-voice"
+version = "0.2.0"
+dependencies = [
+ "cave-doc",
+ "cave-id",
+ "cave-photo",
+ "cave-survey",
+ "cave-team",
+ "serde",
+]
+
+[[package]]
+name = "cave-void"
+version = "0.2.0"
+dependencies = [
+ "cave-depth",
+ "cave-id",
+ "cave-mesh",
+ "cave-survey",
+]
+
+[[package]]
+name = "cave-walls"
+version = "0.2.0"
+dependencies = [
+ "cave-id",
+ "cave-survey",
+]
+
+[[package]]
+name = "cave-wasm"
+version = "0.2.0"
+dependencies = [
+ "cave-brush",
+ "cave-cloudwalls",
+ "cave-depth",
+ "cave-doc",
+ "cave-draw",
+ "cave-dxf",
+ "cave-fill",
+ "cave-fixture",
+ "cave-fold",
+ "cave-folder",
+ "cave-formats",
+ "cave-geo",
+ "cave-geom",
+ "cave-id",
+ "cave-instrument",
+ "cave-layers",
+ "cave-log",
+ "cave-mesh",
+ "cave-notebook",
+ "cave-oplog",
+ "cave-pattern",
+ "cave-photo",
+ "cave-samples",
+ "cave-scans",
+ "cave-scene",
+ "cave-session",
+ "cave-shape",
+ "cave-sheet",
+ "cave-shelf",
+ "cave-sketch",
+ "cave-snap",
+ "cave-style",
+ "cave-survey",
+ "cave-symbols",
+ "cave-team",
+ "cave-th2",
+ "cave-voice",
+ "cave-void",
+ "js-sys",
+ "serde",
+ "serde_json",
+ "tracing",
+ "tracing-subscriber",
+ "wasm-bindgen",
 ]
 
 [[package]]
@@ -495,6 +972,7 @@ dependencies = [
  "block2 0.6.2",
  "btleplug",
  "cave-folder",
+ "cave-wasm",
  "futures",
  "jni 0.19.0",
  "jni-utils",
@@ -697,6 +1175,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "cpufeatures"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "792875f53bfca91efff5671af88fdc4e2522c9f2252002f23045316c3aaaba4f"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "crc32fast"
 version = "1.5.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -734,6 +1221,15 @@ checksum = "78c8292055d1c1df0cce5d180393dc8cce0abec0a7102adb6c7b1eef6016d60a"
 dependencies = [
  "generic-array",
  "typenum",
+]
+
+[[package]]
+name = "crypto-common"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
+dependencies = [
+ "hybrid-array",
 ]
 
 [[package]]
@@ -917,8 +1413,18 @@ version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9ed9a281f7bc9b7576e61468ba615a66a5c8cfdff42420a70aa82701a3b1e292"
 dependencies = [
- "block-buffer",
- "crypto-common",
+ "block-buffer 0.10.4",
+ "crypto-common 0.1.7",
+]
+
+[[package]]
+name = "digest"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f1dd6dbb5841937940781866fa1281a1ff7bd3bf827091440879f9994983d5c2"
+dependencies = [
+ "block-buffer 0.12.3",
+ "crypto-common 0.2.2",
 ]
 
 [[package]]
@@ -1734,6 +2240,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
 
 [[package]]
+name = "hybrid-array"
+version = "0.4.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bddab54b28b8a2c2c8b5c976a5a325b3f166910cf5b0f64f0a415e9317072a89"
+dependencies = [
+ "typenum",
+]
+
+[[package]]
 name = "hyper"
 version = "1.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2231,6 +2746,12 @@ dependencies = [
  "bitflags 2.13.2",
  "serde",
 ]
+
+[[package]]
+name = "lazy_static"
+version = "1.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "20870f649af7073d53e38067b2a84312175d56ea15217e1b15bc83506ec50afb"
 
 [[package]]
 name = "libappindicator"
@@ -3765,8 +4286,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283"
 dependencies = [
  "cfg-if",
- "cpufeatures",
- "digest",
+ "cpufeatures 0.2.17",
+ "digest 0.10.7",
+]
+
+[[package]]
+name = "sha2"
+version = "0.11.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
+dependencies = [
+ "cfg-if",
+ "cpufeatures 0.3.2",
+ "digest 0.11.3",
+]
+
+[[package]]
+name = "sharded-slab"
+version = "0.1.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f40ca3c46823713e0d4209592e8d6e826aa57e928f09752619fc696c499637f6"
+dependencies = [
+ "lazy_static",
 ]
 
 [[package]]
@@ -4185,7 +4726,7 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
- "sha2",
+ "sha2 0.10.9",
  "syn 2.0.119",
  "tauri-utils",
  "thiserror 2.0.21",
@@ -4554,6 +5095,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "thread_local"
+version = "1.1.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1ad99c4c6d32803332c548b1af0540b357b3f5fc0be8f6c6bfe8b2e6ae784070"
+dependencies = [
+ "cfg-if",
+]
+
+[[package]]
 name = "time"
 version = "0.3.55"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4827,6 +5377,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "db97caf9d906fbde555dd62fa95ddba9eecfd14cb388e4f491a66d74cd5fb79a"
 dependencies = [
  "once_cell",
+]
+
+[[package]]
+name = "tracing-subscriber"
+version = "0.3.23"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cb7f578e5945fb242538965c2d0b04418d38ec25c79d160cd279bf0731c8d319"
+dependencies = [
+ "sharded-slab",
+ "thread_local",
+ "tracing-core",
 ]
 
 [[package]]
@@ -5779,7 +6340,7 @@ dependencies = [
  "once_cell",
  "percent-encoding",
  "raw-window-handle",
- "sha2",
+ "sha2 0.10.9",
  "soup3",
  "tao-macros",
  "thiserror 2.0.21",
