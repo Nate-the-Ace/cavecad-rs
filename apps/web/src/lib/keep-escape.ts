@@ -1,20 +1,18 @@
-// Escape belongs to CaveCAD in the desktop app. macOS takes a window out of full screen when Escape comes back from
-// the page unused, and most of what Escape does here (let go of the selection, end a command, close a menu) never
-// said it had used the key. It is claimed once, before anything else hears it, whether or not there was something to
-// end: leaving full screen is the green button's and Ctrl+Cmd+F's.
-import { isDesktop } from './desktop.ts';
+// Escape belongs to CaveCAD, in the desktop app and in a browser. macOS (the app) and Safari take a window out of full
+// screen when Escape comes back from the page unused, and most of what Escape does here (let go of the selection, end
+// a command, close a menu) never said it had used the key. It is claimed once, before anything else hears it, whether
+// or not there was something to end: leaving full screen is the green button's and Ctrl+Cmd+F's.
 
 type Keys = Pick<EventTarget, 'addEventListener' | 'removeEventListener'>;
 
-/** A search box with words in it empties itself on Escape: that is the web view's own doing, and it uses the key. */
+/** A search box with words in it empties itself on Escape: that is the browser's own doing, and it uses the key. */
 const clearsItself = (t: EventTarget | null): boolean => {
   const box = t as Partial<HTMLInputElement> | null;
   return box?.type === 'search' && !!box.value;
 };
 
-/** Claims Escape from the window (desktop app only). Returns how to stop. Call once, before the app is drawn. */
+/** Claims Escape from the window. Returns how to stop. Call once, before the app is drawn. */
 export function keepEscape(on: Keys = window): () => void {
-  if (!isDesktop()) return () => {};
   const claim = (event: Event) => {
     const e = event as KeyboardEvent;
     if (e.key !== 'Escape' || e.isComposing || clearsItself(e.target)) return;

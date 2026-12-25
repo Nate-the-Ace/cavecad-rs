@@ -1,5 +1,5 @@
-// Escape never reaches macOS (which would leave full screen), and the app's own listeners still see it as unused (lib/desktop-escape.ts).
-import { keepEscape } from '../src/lib/desktop-escape.ts';
+// Escape never goes back unused to Safari or macOS (which would leave full screen), and the app's own listeners still see it as unused (lib/keep-escape.ts).
+import { keepEscape } from '../src/lib/keep-escape.ts';
 
 let bad = false;
 const ok = (c: boolean, m: string) => {
@@ -8,16 +8,14 @@ const ok = (c: boolean, m: string) => {
     console.error('FAIL:', m);
   }
 };
-const w = ((globalThis as { window?: unknown }).window = new EventTarget() as EventTarget & { __TAURI_INTERNALS__?: unknown });
+const w = ((globalThis as { window?: unknown }).window = new EventTarget() as EventTarget);
 const press = (key: string, more: object = {}) => Object.defineProperties(new Event('keydown', { cancelable: true }), Object.fromEntries(Object.entries({ key, isComposing: false, ...more }).map(([k, value]) => [k, { value }])));
 /** Whether the page really kept the key: the event's own flag, which the web view goes by, not what our listeners are told. */
 const flag = Object.getOwnPropertyDescriptor(Event.prototype, 'defaultPrevented')!.get!;
 const kept = (e: Event) => (w.dispatchEvent(e), flag.call(e) as boolean);
 
-keepEscape();
-ok(!kept(press('Escape')), 'a browser is left alone');
+ok(!kept(press('Escape')), 'nothing claims it before');
 
-w.__TAURI_INTERNALS__ = { invoke: async () => null };
 const stop = keepEscape();
 const seen: boolean[] = [];
 const first = (e: Event) => (seen.push(e.defaultPrevented), e.preventDefault());
@@ -44,4 +42,4 @@ stop();
 ok(!kept(press('Escape')), 'stopped');
 
 if (bad) process.exit(1);
-console.log('desktop-escape: ok');
+console.log('keep-escape: ok');
