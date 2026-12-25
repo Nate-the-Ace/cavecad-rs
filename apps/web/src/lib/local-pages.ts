@@ -320,8 +320,10 @@ function insideOf(root: string, path: string): string | null {
 /**
  * The folder path pages added from `source` are filed under: the picked folder's own name, but for the cave's own
  * `scans/` (`homeScans`) or a folder in it the path they already have there, so the same page is never listed twice.
+ * A cave that already keeps pages (`kept`) under the folder's name goes on doing so: adding it again must not file them twice.
  */
-export function addPrefix(homeScans: string, source: string, name: string): string {
+export function addPrefix(homeScans: string, source: string, name: string, kept: Iterable<string> = []): string {
+  for (const p of kept) if (p.startsWith(`${name}/`)) return name;
   return (homeScans && source ? insideOf(homeScans, source) : null) ?? name;
 }
 

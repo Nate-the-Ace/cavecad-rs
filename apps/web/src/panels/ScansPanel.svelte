@@ -565,7 +565,7 @@
 <div class="panel" class:over role="region" aria-label="Scans" tabindex="-1" onkeydown={onKey} ondragover={(e) => { e.preventDefault(); over = true; }} ondragleave={() => (over = false)} ondrop={drop}>
   <div class="bar">
     <PanelUndo scope="scans" label="in the scans" />
-    {#if scans.message}<span class="msg" role="status">{scans.message}</span>{/if}
+    {#if scans.message}<span class="msg" role="status">{scans.message}<button class="dismiss" aria-label="Dismiss this message" title="Dismiss" onclick={() => (scans.message = '')}><X size={12} /></button></span>{/if}
   </div>
 
   {#if asking}
@@ -649,7 +649,7 @@
       {#if isDesktop() && scans.root && !scans.loading}<div class="kept" role="status" title={scans.root}><FolderOpen size={12} /> {scans.folder}</div>{/if}
       <div class="head">This cave’s scans {#if scans.shown.length}<span class="n">{scans.shown.length}</span>{/if}</div>
       {#if pages.total}<div class="kept" role="status">Uploading scans: {pages.sent} of {pages.total}</div>{/if}
-      {#if pages.problem}<div class="kept err" role="alert">{pages.problem}</div>{/if}
+      {#if pages.problem}<div class="kept err" role="alert"><span>{pages.problem}</span><button class="dismiss" aria-label="Dismiss this message" title="Dismiss" onclick={() => (pages.problem = '')}><X size={12} /></button></div>{/if}
       {#if localOnly.length && room.role !== 'watcher'}
         <div class="kept" title={caveOnServer() ? 'These pages were read from a folder on this computer and are not kept with the cave yet, so your other devices and people you share the cave with do not see them.' : 'These pages were read from a folder on this computer and are not kept with the cave yet. Keep them to have them in this browser with the cave and inside its file.'}>
           {localOnly.length} page{localOnly.length === 1 ? ' is' : 's are'} only on this computer.
@@ -740,7 +740,10 @@
   .menu button:hover { background: var(--accent-bg); }
   .menu button.danger { color: var(--danger); }
   .kept { font-size: 11px; color: var(--muted); padding: 0 4px 4px; }
-  .kept.err { color: var(--danger); }
+  .kept.err { color: var(--danger); display: flex; align-items: flex-start; gap: 4px; }
+  .kept.err span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .dismiss { flex: none; border: none; background: none; color: inherit; padding: 2px; }
+  .msg .dismiss { margin-left: 4px; vertical-align: middle; }
   .hiddenlist { margin-top: auto; padding: 6px 4px 2px; font-size: 11px; color: var(--muted); }
   .hiddenlist summary { cursor: pointer; }
   .hid { display: flex; align-items: center; gap: 6px; padding: 2px 0 2px 12px; }

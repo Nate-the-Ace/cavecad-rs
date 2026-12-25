@@ -62,6 +62,7 @@ const H = '/c/Truitt/scans';
 ok(addPrefix(H, '/elsewhere/2025 Scans', '2025 Scans') === '2025 Scans', 'a folder from elsewhere keeps its name');
 ok(addPrefix(H, H, 'scans') === '' && addPrefix(H, `${H}/2025 Scans/May`, 'May') === '2025 Scans/May', "the cave's own scans folder, or one inside it: pages keep the paths they have there");
 ok(addPrefix('', '/x/scans', 'scans') === 'scans' && addPrefix(H, '', 'scans') === 'scans' && addPrefix(H, `${H}2`, 'scans2') === 'scans2', 'no cave folder, no known source, or only a similar name');
+ok(addPrefix(H, H, 'scans', ['scans/2024/p.jpg']) === 'scans' && addPrefix(H, H, 'scans', ['2024/p.jpg']) === '', 'a cave that already files them under the name goes on doing so');
 ok(addPrefix('C:\\T\\scans', 'C:\\T\\scans\\A', 'A') === 'A', 'Windows paths');
 
 // where Reveal looks, in order

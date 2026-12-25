@@ -525,7 +525,7 @@ async function addToCave(folder: string, found: Map<string, File>, source = '') 
   const from = folder;
   if (source) {
     const home = currentHome();
-    folder = addPrefix(home ? homeScansPath(home) : '', source, folder);
+    folder = addPrefix(home ? homeScansPath(home) : '', source, folder, [...pages.list.map((p) => p.path), ...fromLocal, ...pendingLocal.keys()]);
   }
   const picked = new Map<string, File>();
   for (const [p, f] of found) if (scanKind(p) && !isDerived(p)) picked.set(folder ? `${folder}/${p}` : p, f);
