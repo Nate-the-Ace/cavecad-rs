@@ -4,7 +4,7 @@
 import { engine, SCAN_LOOK_DEFAULT, type ScanAlignment, type ScanLook, type ShotDetail, type ShotEdit, type StationDetail, type PhotoInfo, type VoiceNoteInfo, type MeasureInfo, type CaverRow, type LayerRow, type Scope, type TypeStyle } from './engine';
 import { caverNameProp, noteByProp, photoByProp } from './caver-props';
 import { photoStationProp } from './photo-props';
-import { stationProps } from './station-props';
+import { nearProps, stationProps } from './station-props';
 import { shotProps } from './shot-props';
 import { straightProp, symbolKindProp, type LineData } from './line-props';
 import { formatLength } from './units';
@@ -202,24 +202,6 @@ function openProp(edge: Edge): Prop {
     applies: (s) => s.type === 'station' && !!station(s).walls,
     read: (s) => station(s).walls![`${edge}_open` as const],
     write: (s, v) => editWalls(station(s), { [`${edge}_open`]: !!v }),
-  };
-}
-/** The near reading of a side read twice (`2.5/10`), kept under All fields…: offered once the side has its full extent. */
-function nearProp(edge: Edge): Prop {
-  return {
-    id: `station.${edge}_near`,
-    label: `${EDGE_LABEL[edge]} ledge`,
-    group: 'Dimensions',
-    control: 'length',
-    min: 0,
-    more: true,
-    applies: (s) => s.type === 'station' && !!station(s).walls?.[edge],
-    read: (s) => station(s).walls![`${edge}_near` as const] ?? null,
-    write: (s, v) => {
-      const far = station(s).walls![edge];
-      if (typeof v === 'number' && far !== null && v >= far) return 'error: The ledge must be nearer than the full dimension.';
-      return editWalls(station(s), { [`${edge}_near`]: v as number | null });
-    },
   };
 }
 function editWalls(d: StationDetail, patch: Record<string, number | boolean | null>): string {
@@ -598,7 +580,7 @@ export const PROPERTIES: Prop[] = [
   ),
   ...EDGES.map(wallProp),
   ...EDGES.map(openProp),
-  ...EDGES.map(nearProp),
+  ...nearProps((s) => station(s).walls, (s, patch) => editWalls(station(s), patch)),
   shotNumber('distance', 'Tape', 'length'),
   shotNumber('azimuth', 'Azimuth', 'angle'),
   shotNumber('inclination', 'Inclination', 'angle'),

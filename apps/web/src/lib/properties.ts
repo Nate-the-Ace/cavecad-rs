@@ -84,6 +84,8 @@ export interface Prop<S extends Subject = Subject> {
   disabled?(s: S): string | null;
   /** Kept under its group's All fields… on the desktop ribbon (a title block's less used fields); the phone lists it. */
   more?: true;
+  /** Emptying the length field takes the value away (otherwise an emptied length field changes nothing). */
+  clears?: true;
   /** What an empty text field follows, shown in its place (a linked title field: the notebook's words), or ''. */
   placeholder?(subjects: S[]): string;
   /** Several picked: one call that writes `v` to all of them (one engine call for every picked page). `writeAll` uses it when present. */

@@ -386,9 +386,11 @@ import { planFrame } from '../lib/snap-types';
     g.setLineDash([5, 4]);
     g.globalAlpha = 0.5 * (wallLook?.opacity ?? 1);
     for (const line of [...band.ceiling, ...band.floor]) stroke(g, line, null, wallLook?.color ?? c.muted, wallLook ? Math.max(0.75, wallLook.weight * 0.6) : 1.1);
-    // ledges (a side read 2.5/10): the Map's ledge colour, with a short mark at each station that read one
+    // ledges and overhangs (a side read 2.5/10): dashed in the Map's ledge colour, with a short mark at each station that read one
     g.globalAlpha = 1;
+    g.setLineDash([6, 4]);
     for (const line of band.ledges ?? []) stroke(g, line, null, c.warn, 1.6);
+    g.setLineDash([5, 4]);
     g.fillStyle = c.warn;
     for (const [s, z] of band.ledge_marks ?? []) {
       const [x, y] = toScreen(s, z);

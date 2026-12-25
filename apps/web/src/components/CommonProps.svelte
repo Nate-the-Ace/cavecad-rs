@@ -67,8 +67,9 @@
       for (const p of shared) {
         if (p.control !== 'length') continue;
         const v = now[p.id];
-        if (v === null || v === undefined) continue;
+        if (v === undefined) continue;
         const sv = sharedValue(subjects, p);
+        if (v === null && (!p.clears || sv.various)) continue;
         if (sv.various || sv.value !== v) write(p, v);
       }
     });

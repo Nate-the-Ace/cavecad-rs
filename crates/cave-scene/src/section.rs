@@ -108,15 +108,16 @@ fn dot(a: Vec3, b: Vec3) -> f64 {
 /// Cuts a station's ledges into its section `outline` (angle order): `(stepped outline, ledge strokes)`.
 ///
 /// A left or right side read `2.5/10` is taken as a ledge level with the station: the outline runs from the far wall
-/// in along the ledge's top to the near rock, then down to the floor. The notes give no height for the ledge, so
-/// station height, where the tape was held, is the one used. An up or down pair says how far but not on which side, and
-/// in a shaft (`level`: the section lies flat) no side is below, so those get a bar at the near reading and no step.
+/// in along the ledge's top to the near rock, then down to the floor (station height is Nathan's rule, 2026-12-25). An
+/// up or down pair is an overhang: it says how far but not on which side, so it gets a bar at the near reading and no
+/// step. So does any pair in a shaft (`level`: the section lies flat), where no side is below.
 fn cut_ledges(
     outline: &[[f64; 2]],
     lrud: &StationLrud,
     level: bool,
 ) -> (Vec<[f64; 2]>, Vec<[[f64; 2]; 2]>) {
-    let half = cave_walls::LEDGE_MARK / 2.0;
+    // twice the Map's mark, so its dashes read as a line
+    let half = cave_walls::LEDGE_MARK;
     let mut stepped = outline.to_vec();
     let mut strokes = Vec::new();
     let mut cut = false;
@@ -651,7 +652,7 @@ mod tests {
         ledge(&mut d, "A3", &[(Field::ShotDownNear, 1.0)]);
         let s = at(&d, "A3");
         assert!(s.stepped.is_empty());
-        assert_eq!(s.ledges, vec![[[-0.25, -1.0], [0.25, -1.0]]]);
+        assert_eq!(s.ledges, vec![[[-0.5, -1.0], [0.5, -1.0]]]);
     }
 
     #[test]

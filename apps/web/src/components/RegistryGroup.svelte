@@ -146,9 +146,10 @@
   });
   function setLength(p: Prop, v: number | null) {
     lens[p.id] = v;
-    if (v === null) return;
     const sv = sharedValue(subjects, p);
-    if (sv.various || sv.value !== v) write(p, v);
+    // a field left empty: VARIOUS and most lengths stay as they are
+    if (v === null && (!p.clears || sv.various)) return;
+    if ((sv.various || sv.value !== v) && !write(p, v)) lens[p.id] = sv.value as number | null;
   }
   const angleText = (p: Prop): string => {
     const sv = sharedValue(subjects, p);
@@ -362,12 +363,16 @@
       {#each moreList as p (p.id)}
         {@const off = why(p)}
         <fieldset class="dis" disabled={!!off} title={off ?? undefined}>
+          {#if p.control === 'length'}
+            <LengthField id={`more-${p.id}`} label={p.label} min={p.min} placeholder={sharedValue(subjects, p).various ? 'VARIOUS' : ''} bind:value={() => lens[p.id] ?? null, (v) => setLength(p, v)} />
+          {:else}
           <label class="num"><span>{p.label}</span><input class="txt" type="text" maxlength="200" value={textOf(p)} placeholder={hintOf(p)} class:linked={follows(p)} aria-label={p.label}
             onchange={(e) => {
               const box = e.currentTarget;
               if (!write(p, box.value)) box.value = textOf(p);
             }}
             onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
+          {/if}
         </fieldset>
       {/each}
       <button class="small" onclick={() => (moreAt = null)}>Close</button>

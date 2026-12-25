@@ -373,16 +373,18 @@ import { planFrame } from '../lib/snap-types';
       g.globalAlpha = 1;
       g.setLineDash([]);
     }
-    // ledges (a side read 2.5/10): the same colour as on the Map and Profile
+    // ledges and overhangs (a side read 2.5/10): dashed in the same colour as on the Map and Profile
     g.strokeStyle = c.warn;
     g.lineWidth = 2.4;
-    g.lineCap = 'round';
+    g.lineCap = 'butt';
+    g.setLineDash([6, 4]);
     for (const [a, b] of s.ledges ?? []) {
       g.beginPath();
       g.moveTo(...toScreen(a[0], a[1]));
       g.lineTo(...toScreen(b[0], b[1]));
       g.stroke();
     }
+    g.setLineDash([]);
     g.fillStyle = pointLook?.color ?? c.muted;
     g.globalAlpha = pointLook?.opacity ?? 1;
     for (const p of s.measured) {
