@@ -59,7 +59,7 @@ export function setWall(label: string, side: Side, value: number | null): void {
   if (!k) return;
   const st = stationOf(label);
   if (st?.walls) {
-    const r = engine.setStationWalls(st.id, { ...st.walls, [side]: value });
+    const r = engine.setStationWalls(st.id, { ...st.walls, [side]: value, [`${side}_near`]: null });
     if (!r.startsWith('error')) {
       const wait = pendingWalls.by[k];
       if (wait && side in wait) {
@@ -81,7 +81,9 @@ export function flushWalls(): boolean {
   for (const [k, wait] of Object.entries(pendingWalls.by)) {
     const st = stationOf(k);
     if (!st?.walls) continue;
-    const r = engine.setStationWalls(st.id, { ...st.walls, ...wait });
+    // a new reading of a side replaces both of an old `2.5/10`
+    const near = Object.fromEntries(Object.keys(wait).map((s) => [`${s}_near`, null]));
+    const r = engine.setStationWalls(st.id, { ...st.walls, ...wait, ...near });
     if (r.startsWith('error')) continue;
     delete pendingWalls.by[k];
     wrote = true;

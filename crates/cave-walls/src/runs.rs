@@ -57,11 +57,23 @@ struct Buf {
     names: Vec<Id>,
     seen: HashSet<Id>,
     runs: Vec<Run>,
+    /// A station with no point ends the run (a ledge), instead of being passed over (a wall).
+    strict: bool,
 }
 
 impl Buf {
+    fn new(strict: bool) -> Self {
+        Buf {
+            strict,
+            ..Default::default()
+        }
+    }
+
     fn append(&mut self, pts: Vec<Vec3>, station: Id) {
         if pts.is_empty() {
+            if self.strict {
+                self.flush();
+            }
             return;
         }
         self.points.extend(pts);
@@ -85,6 +97,17 @@ impl Buf {
 
 /// Builds the wall runs for both sides.
 pub fn wall_runs(input: &WallInput) -> Walls {
+    walk(input, false)
+}
+
+/// Builds the ledge lines: the near readings (`2.5/10`) joined from station to station. They break wherever a wall
+/// would, and also at a station with no near reading on that side: a ledge is never carried past where it was seen.
+/// Splays take no part (a splay hits the wall or the ledge, and nothing says which).
+pub fn ledge_runs(input: &WallInput) -> Walls {
+    walk(input, true)
+}
+
+fn walk(input: &WallInput, ledges: bool) -> Walls {
     let axes = stations_axes(input.stations, input.legs, AXIS_TOLERANCE_DEG);
     let mut counts: HashMap<Id, usize> = HashMap::new();
     for l in input.legs {
@@ -105,10 +128,19 @@ pub fn wall_runs(input: &WallInput) -> Walls {
     };
     let arrival_az = |leg: &LegResult| input.readings.get(&leg.shot).and_then(effective_azimuth);
 
-    let (mut left, mut right) = (Buf::default(), Buf::default());
+    let (mut left, mut right) = (Buf::new(ledges), Buf::new(ledges));
     let points_for =
         |name: Id, side: Side, lrud: Option<&StationLrud>, passage: Option<f64>| -> Vec<Vec3> {
             match input.stations.get(&name) {
+                Some(&st) if ledges => {
+                    let near = lrud.and_then(|l| match side {
+                        Side::Left => l.left_near,
+                        Side::Right => l.right_near,
+                    });
+                    tick_end(st, tick_azimuth(lrud, passage), side, near)
+                        .into_iter()
+                        .collect()
+                }
                 Some(&st) => station_wall_points(
                     st,
                     passage,
@@ -230,11 +262,16 @@ pub struct LrudTick {
     pub to: Vec3,
 }
 
-/// Every station's measured LRUD dimensions as segments, in station order. Left and right end at
-/// the same points the wall lines use (same bearing rules: the caver's, else the passage's, else
-/// none, so a pitch gets no invented direction); up and down are plumb. A length of 0 or an open
-/// side draws nothing.
-pub fn lrud_ticks(input: &WallInput) -> Vec<LrudTick> {
+/// A station's LRUD as it is drawn: where the station is, what was read, and the bearing its sides are drawn along.
+struct Faced {
+    name: Id,
+    at: Vec3,
+    lrud: StationLrud,
+    bearing: Option<f64>,
+}
+
+/// Every station with LRUD, in station order, each with its bearing (the caver's, else the passage's, else none).
+fn faced(input: &WallInput) -> Vec<Faced> {
     let axes = stations_axes(input.stations, input.legs, AXIS_TOLERANCE_DEG);
     let arrival_az = |leg: &LegResult| input.readings.get(&leg.shot).and_then(effective_azimuth);
     // The leg the station's walls are faced along: the first one arriving (as `lruds` keeps), else (a trip's opening
@@ -270,7 +307,29 @@ pub fn lrud_ticks(input: &WallInput) -> Vec<LrudTick> {
             (None, None) => continue,
         };
         let passage = passage_azimuth_at(&axes, name, leg.and_then(arrival_az));
-        let bearing = tick_azimuth(Some(&lrud), passage);
+        out.push(Faced {
+            name,
+            at: st,
+            lrud,
+            bearing: tick_azimuth(Some(&lrud), passage),
+        });
+    }
+    out
+}
+
+/// Every station's measured LRUD dimensions as segments, in station order. Left and right end at
+/// the same points the wall lines use (same bearing rules: the caver's, else the passage's, else
+/// none, so a pitch gets no invented direction); up and down are plumb. A length of 0 or an open
+/// side draws nothing.
+pub fn lrud_ticks(input: &WallInput) -> Vec<LrudTick> {
+    let mut out = Vec::new();
+    for Faced {
+        name,
+        at: st,
+        lrud,
+        bearing,
+    } in faced(input)
+    {
         let mut push = |side: TickSide, to: Option<Vec3>| {
             if let Some(to) = to.filter(|p| *p != st) {
                 out.push(LrudTick {
@@ -292,6 +351,35 @@ pub fn lrud_ticks(input: &WallInput) -> Vec<LrudTick> {
         };
         push(TickSide::Up, plumb(lrud.up));
         push(TickSide::Down, plumb(lrud.down.map(|d| -d)));
+    }
+    out
+}
+
+/// How long the mark across a near reading is, in metres.
+pub const LEDGE_MARK: f64 = 0.5;
+
+/// A short mark across each left and right near reading (`2.5/10`: at 2.5), along the passage, in station order. The
+/// near reading lies on the full tick, so without a mark a ledge read at one station alone would not show at all. A
+/// side with no bearing gets none.
+pub fn ledge_marks(input: &WallInput) -> Vec<[Vec3; 2]> {
+    let mut out = Vec::new();
+    for f in faced(input) {
+        let Some(bearing) = f.bearing else { continue };
+        let (dx, dy) = (
+            bearing.to_radians().sin() * LEDGE_MARK / 2.0,
+            bearing.to_radians().cos() * LEDGE_MARK / 2.0,
+        );
+        for (side, near) in [
+            (Side::Left, f.lrud.left_near),
+            (Side::Right, f.lrud.right_near),
+        ] {
+            if let Some(p) = tick_end(f.at, Some(bearing), side, near) {
+                out.push([
+                    Vec3::new(p.x - dx, p.y - dy, p.z),
+                    Vec3::new(p.x + dx, p.y + dy, p.z),
+                ]);
+            }
+        }
     }
     out
 }

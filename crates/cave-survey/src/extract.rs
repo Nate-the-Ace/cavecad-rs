@@ -113,8 +113,23 @@ pub struct StationLrud {
     pub up_open: bool,
     /// Open below.
     pub down_open: bool,
+    /// Near reading to the left: a ledge short of the full extent.
+    pub left_near: Option<f64>,
+    /// Near reading to the right: a ledge short of the full extent.
+    pub right_near: Option<f64>,
+    /// Near reading above: a ledge short of the full extent.
+    pub up_near: Option<f64>,
+    /// Near reading below: a ledge short of the full extent.
+    pub down_near: Option<f64>,
     /// The bearing the caver faced when pulling the tapes; `None` for a pitch (no bearing).
     pub azimuth: Option<f64>,
+}
+
+/// The near reading of a two-reading side (`2.5/10`), or `None` when it is not one: a near reading only means a ledge
+/// when there is a full extent beyond it. 0 is a real near reading (the ledge starts at the station).
+pub fn ledge_near(near: Option<f64>, far: Option<f64>) -> Option<f64> {
+    near.zip(far)
+        .and_then(|(n, f)| (n >= 0.0 && n < f).then_some(n))
 }
 
 impl StationLrud {
@@ -255,6 +270,8 @@ pub fn extract(doc: &Document) -> Extracted {
         }
         if let Some(t) = to_station {
             arrived.insert(t);
+            let near =
+                |n: Field, far: Field| ledge_near(e.number(n), e.number(far)).map(|v| v * factor);
             first_arrival_lruds.entry(t).or_insert_with(|| StationLrud {
                 left: e.number(Field::ShotLeft).map(|v| v * factor),
                 right: e.number(Field::ShotRight).map(|v| v * factor),
@@ -264,6 +281,10 @@ pub fn extract(doc: &Document) -> Extracted {
                 right_open: e.flag(Field::ShotRightOpen),
                 up_open: e.flag(Field::ShotUpOpen),
                 down_open: e.flag(Field::ShotDownOpen),
+                left_near: near(Field::ShotLeftNear, Field::ShotLeft),
+                right_near: near(Field::ShotRightNear, Field::ShotRight),
+                up_near: near(Field::ShotUpNear, Field::ShotUp),
+                down_near: near(Field::ShotDownNear, Field::ShotDown),
                 azimuth: None,
             });
             let lrud = StationLrud {
@@ -275,6 +296,10 @@ pub fn extract(doc: &Document) -> Extracted {
                 right_open: e.flag(Field::ShotRightOpen),
                 up_open: e.flag(Field::ShotUpOpen),
                 down_open: e.flag(Field::ShotDownOpen),
+                left_near: near(Field::ShotLeftNear, Field::ShotLeft),
+                right_near: near(Field::ShotRightNear, Field::ShotRight),
+                up_near: near(Field::ShotUpNear, Field::ShotUp),
+                down_near: near(Field::ShotDownNear, Field::ShotDown),
                 azimuth: if reading.azimuth_omitted || is_plumb(&reading) {
                     None
                 } else {
@@ -395,6 +420,7 @@ pub fn extract(doc: &Document) -> Extracted {
         } else {
             1.0
         };
+        let near = |n: Field, far: Field| ledge_near(e.number(n), e.number(far)).map(|v| v * f);
         let l = StationLrud {
             left: e.number(Field::TripStartLeft).map(|v| v * f),
             right: e.number(Field::TripStartRight).map(|v| v * f),
@@ -404,6 +430,10 @@ pub fn extract(doc: &Document) -> Extracted {
             right_open: e.flag(Field::TripStartRightOpen),
             up_open: e.flag(Field::TripStartUpOpen),
             down_open: e.flag(Field::TripStartDownOpen),
+            left_near: near(Field::TripStartLeftNear, Field::TripStartLeft),
+            right_near: near(Field::TripStartRightNear, Field::TripStartRight),
+            up_near: near(Field::TripStartUpNear, Field::TripStartUp),
+            down_near: near(Field::TripStartDownNear, Field::TripStartDown),
             azimuth: None,
         };
         l.has_evidence().then_some(l)

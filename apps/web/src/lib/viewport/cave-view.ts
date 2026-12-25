@@ -3104,6 +3104,22 @@ export class CaveView {
       mat.userData.under = under;
       this.materials.push(mat);
     };
+    // A ledge lies inside the passage at station height, so it is drawn over the 3D walls (which would hide it) and in
+    // a colour of its own: in the walls' colour it reads as another wall.
+    const ledge = (segs: number[][], dashed: boolean) => {
+      if (segs.length === 0) return;
+      const geo = new LineSegmentsGeometry();
+      geo.setPositions(segs.flat());
+      const mat = new LineMaterial({ color: t.warn, linewidth: dashed ? 1.6 : 2.4, dashed, dashSize: 1, gapSize: 0.6, depthTest: false, depthWrite: false, transparent: true });
+      mat.resolution.set(this.width, this.height);
+      const mesh = new LineSegments2(geo, mat);
+      mesh.computeLineDistances();
+      mesh.renderOrder = 5;
+      this.content.add(mesh);
+      mat.userData.pattern = [];
+      mat.userData.under = dashed;
+      this.materials.push(mat);
+    };
     const legs = (style: string) => s.legs.filter((l) => l.style === style).map((l) => [...l.from, ...l.to]);
     const walls = this.showWalls && s.walls.length > 0;
     // Walls are the drawing; once they are there the surveyed centreline steps back.
@@ -3129,6 +3145,9 @@ export class CaveView {
     }
     // each station's measured LRUD dimensions: light and dashed like the walls they are read from
     lines((s.lrud ?? []).map((t) => [...t.from, ...t.to]), 'lrud');
+    // a side read twice (2.5/10): the ledge, dashed inside the wall, with a mark at each station that read it
+    if (walls) ledge((s.ledges ?? []).flatMap((run) => run.slice(1).map((p, i) => [...run[i], ...p])), true);
+    ledge((s.ledge_marks ?? []).map(([a, b]) => [...a, ...b]), false);
     lines(legs('tie'), 'tie');
     lines(legs('closure'), 'closure');
 

@@ -2,7 +2,7 @@
 //!
 //! Into the document: one Trip per survey trip, one Station per name, one Shot per shot, distances
 //! kept in the survey's unit (the trip records it) and fixed coordinates converted to metres. What the
-//! document has no field for (an LRUD side's several readings) is kept as the primary reading only.
+//! document has no field for is left out: of an LRUD side's several readings, the nearest and the farthest are kept.
 //!
 //! Out of it: trips and shots in their own order, every distance in trip 0's unit (other trips are
 //! converted), fixed coordinates back from metres, and a horizontal-tape trip's distances turned into
@@ -21,6 +21,23 @@ const FEET_TO_METRES: f64 = 0.3048;
 /// A number the document can hold (it refuses NaN and infinities): `None` otherwise.
 fn finite(v: Option<f64>) -> Value {
     Value::Number(v.filter(|x| x.is_finite()))
+}
+
+/// The near reading of a side read several times (`2.5/10`), or `None` when there is no ledge short of `far`.
+fn nearest(all: &Option<Vec<f64>>, far: Option<f64>) -> Option<f64> {
+    let near = all.as_ref()?.iter().copied().reduce(f64::min);
+    cave_survey::ledge_near(near, far)
+}
+
+/// A side's readings, near then far, when the document holds two.
+fn both(
+    e: &cave_doc::Entity,
+    near: Field,
+    far: Field,
+    length: &impl Fn(Option<f64>) -> Option<f64>,
+) -> Option<Vec<f64>> {
+    let (near, far) = (length(e.number(near)), length(e.number(far)));
+    Some(vec![cave_survey::ledge_near(near, far)?, far?])
 }
 
 /// [`to_document_with`] from a fixed id sequence (same survey, same ids): for tests and fixtures, never Import.
@@ -93,6 +110,10 @@ pub fn to_document_with(
                 (l.right, Field::TripStartRight),
                 (l.up, Field::TripStartUp),
                 (l.down, Field::TripStartDown),
+                (nearest(&l.left_all, l.left), Field::TripStartLeftNear),
+                (nearest(&l.right_all, l.right), Field::TripStartRightNear),
+                (nearest(&l.up_all, l.up), Field::TripStartUpNear),
+                (nearest(&l.down_all, l.down), Field::TripStartDownNear),
             ] {
                 if v.is_some_and(f64::is_finite) {
                     actions.push(set(field, finite(v)));
@@ -192,6 +213,10 @@ pub fn to_document_with(
             (s.right, Field::ShotRight),
             (s.up, Field::ShotUp),
             (s.down, Field::ShotDown),
+            (nearest(&s.left_all, s.left), Field::ShotLeftNear),
+            (nearest(&s.right_all, s.right), Field::ShotRightNear),
+            (nearest(&s.up_all, s.up), Field::ShotUpNear),
+            (nearest(&s.down_all, s.down), Field::ShotDownNear),
         ] {
             if v.is_some_and(f64::is_finite) {
                 actions.push(set(field, finite(v)));
@@ -318,7 +343,10 @@ pub fn from_document(doc: &Document) -> Survey {
             right_open: t.flag(Field::TripStartRightOpen),
             up_open: t.flag(Field::TripStartUpOpen),
             down_open: t.flag(Field::TripStartDownOpen),
-            ..Lrud::default()
+            left_all: both(t, Field::TripStartLeftNear, Field::TripStartLeft, &d),
+            right_all: both(t, Field::TripStartRightNear, Field::TripStartRight, &d),
+            up_all: both(t, Field::TripStartUpNear, Field::TripStartUp, &d),
+            down_all: both(t, Field::TripStartDownNear, Field::TripStartDown, &d),
         };
         let has_start =
             start.any() || start.left_open || start.right_open || start.up_open || start.down_open;
@@ -387,6 +415,10 @@ pub fn from_document(doc: &Document) -> Survey {
             right_open: e.flag(Field::ShotRightOpen),
             up_open: e.flag(Field::ShotUpOpen),
             down_open: e.flag(Field::ShotDownOpen),
+            left_all: both(e, Field::ShotLeftNear, Field::ShotLeft, &d),
+            right_all: both(e, Field::ShotRightNear, Field::ShotRight, &d),
+            up_all: both(e, Field::ShotUpNear, Field::ShotUp, &d),
+            down_all: both(e, Field::ShotDownNear, Field::ShotDown, &d),
             splay: e.flag(Field::ShotSplay),
             exclude_from_plot: e.flag(Field::ShotExcludeFromPlot),
             exclude_from_all: e.flag(Field::ShotExcludeFromAll),
@@ -395,7 +427,6 @@ pub fn from_document(doc: &Document) -> Survey {
             notes: e.text(Field::ShotNote),
             trip: trip.and_then(|t| rank.get(&t).copied()).unwrap_or(0),
             declination: e.number(Field::ShotDeclination),
-            ..Shot::default()
         });
     }
 
@@ -473,6 +504,26 @@ mod tests {
             distance: 10.0,
             ..Shot::default()
         });
+    }
+
+    #[test]
+    fn a_ledge_goes_in_and_out_as_near_and_far() {
+        let mut survey = Survey::default();
+        one_shot(&mut survey);
+        let s = &mut survey.shots[0];
+        (s.left, s.left_all) = (Some(10.0), Some(vec![2.5, 10.0]));
+        (s.right, s.right_all) = (Some(8.3), Some(vec![0.0, 8.3]));
+        (s.up, s.up_all) = (Some(3.0), Some(vec![3.0]));
+        let doc = to_document(&survey, ActorId(1)).unwrap();
+        let shot = doc.entity(doc.ids_of(Kind::Shot)[0]).unwrap();
+        assert_eq!(shot.number(Field::ShotLeft), Some(10.0));
+        assert_eq!(shot.number(Field::ShotLeftNear), Some(2.5));
+        assert_eq!(shot.number(Field::ShotRightNear), Some(0.0));
+        assert_eq!(shot.number(Field::ShotUpNear), None, "one reading");
+        let back = from_document(&doc);
+        assert_eq!(back.shots[0].left_all, Some(vec![2.5, 10.0]));
+        assert_eq!(back.shots[0].right_all, Some(vec![0.0, 8.3]));
+        assert_eq!(back.shots[0].up_all, None);
     }
 
     #[test]

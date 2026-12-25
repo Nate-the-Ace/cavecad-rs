@@ -204,9 +204,27 @@ function openProp(edge: Edge): Prop {
     write: (s, v) => editWalls(station(s), { [`${edge}_open`]: !!v }),
   };
 }
+/** The near reading of a side read twice (`2.5/10`), kept under All fields…: offered once the side has its full extent. */
+function nearProp(edge: Edge): Prop {
+  return {
+    id: `station.${edge}_near`,
+    label: `${EDGE_LABEL[edge]} ledge`,
+    group: 'Dimensions',
+    control: 'length',
+    min: 0,
+    more: true,
+    applies: (s) => s.type === 'station' && !!station(s).walls?.[edge],
+    read: (s) => station(s).walls![`${edge}_near` as const] ?? null,
+    write: (s, v) => {
+      const far = station(s).walls![edge];
+      if (typeof v === 'number' && far !== null && v >= far) return 'error: The ledge must be nearer than the full dimension.';
+      return editWalls(station(s), { [`${edge}_near`]: v as number | null });
+    },
+  };
+}
 function editWalls(d: StationDetail, patch: Record<string, number | boolean | null>): string {
   const w = d.walls!;
-  return engine.setStationWalls(d.id, { left: w.left, right: w.right, up: w.up, down: w.down, left_open: w.left_open, right_open: w.right_open, up_open: w.up_open, down_open: w.down_open, ...patch });
+  return engine.setStationWalls(d.id, { left: w.left, right: w.right, up: w.up, down: w.down, left_open: w.left_open, right_open: w.right_open, up_open: w.up_open, down_open: w.down_open, left_near: w.left_near, right_near: w.right_near, up_near: w.up_near, down_near: w.down_near, ...patch });
 }
 
 type ShotNumber = 'distance' | 'azimuth' | 'inclination' | 'back_azimuth' | 'back_inclination';
@@ -580,6 +598,7 @@ export const PROPERTIES: Prop[] = [
   ),
   ...EDGES.map(wallProp),
   ...EDGES.map(openProp),
+  ...EDGES.map(nearProp),
   shotNumber('distance', 'Tape', 'length'),
   shotNumber('azimuth', 'Azimuth', 'angle'),
   shotNumber('inclination', 'Inclination', 'angle'),

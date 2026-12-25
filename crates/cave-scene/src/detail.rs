@@ -40,6 +40,14 @@ pub struct WallsOut {
     pub up_open: bool,
     /// Open down.
     pub down_open: bool,
+    /// Near reading to the left: a ledge short of the full extent.
+    pub left_near: Option<f64>,
+    /// Near reading to the right: a ledge short of the full extent.
+    pub right_near: Option<f64>,
+    /// Near reading above: a ledge short of the full extent.
+    pub up_near: Option<f64>,
+    /// Near reading below: a ledge short of the full extent.
+    pub down_near: Option<f64>,
     /// Where they are kept: `shot A4 -> A5` or `trip opening row`.
     pub on: String,
 }
@@ -112,6 +120,10 @@ pub fn station_detail(doc: &Document, use_adjustment: bool, station: Id) -> Opti
             right_open: w.right_open,
             up_open: w.up_open,
             down_open: w.down_open,
+            left_near: w.left_near,
+            right_near: w.right_near,
+            up_near: w.up_near,
+            down_near: w.down_near,
             on: if src.trip {
                 "trip opening row".to_string()
             } else {

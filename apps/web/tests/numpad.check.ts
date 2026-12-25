@@ -27,6 +27,8 @@ ok(touchKeys({ signed: true, keys: ['P'] }, true).join() === '±,P', 'extra keys
 ok(keyText('', 'P') === 'P' && keyText('3.2', 'P') === 'P', 'an extra key puts its text in');
 ok(keyText('P', 'P') === '' && keyText(' p ', 'P') === '', 'pressing it again clears it');
 
+ok(keyText('2.5', '/') === '2.5/' && keyText('2.5/', '/') === '2.5/' && keyText('', '/') === '', 'the / key joins a second reading on, once');
+
 if (bad) { console.log(`${bad} failed`); process.exit(1); }
 console.log('numpad: all good');
 

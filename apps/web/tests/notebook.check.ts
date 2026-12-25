@@ -8,6 +8,15 @@ ok(parseLrud('P', 'metric')?.open === true && parseLrud('p', 'imperial')?.value 
 ok(parseLrud('0', 'metric')?.value === 0, 'zero is a wall at the station');
 ok(Math.abs((parseLrud('10', 'imperial')?.value ?? 0) - 3.048) < 1e-9, 'a bare number is in the display unit');
 ok(Math.abs((parseLrud('30 cm', 'imperial')?.value ?? 0) - 0.3) < 1e-9, 'an explicit unit wins');
+const ledge = parseLrud('2.5/10', 'metric');
+ok(ledge?.value === 10 && ledge.near === 2.5 && !ledge.open, 'two readings: the far one is the dimension, the near one the ledge');
+ok(parseLrud('0/8.3', 'metric')?.near === 0 && parseLrud('0/8.3', 'metric')?.value === 8.3, 'a ledge can start at the station');
+ok(parseLrud('10 / 2.5', 'metric')?.near === 2.5, 'either order is read');
+ok(parseLrud('4/4', 'metric')?.value === 4 && parseLrud('4/4', 'metric')?.near === undefined, 'two the same are one reading');
+ok(Math.abs((parseLrud('2.5/10 ft', 'metric')?.near ?? 0) - 0.762) < 1e-9, 'a unit written once is both numbers');
+ok(['1/2/3', '/5', '5/', '2/P', '-1/4'].every((t) => parseLrud(t, 'metric') === undefined), 'half a pair is refused');
+ok(lrudText(10, false, 'metric', 2.5) === '2.5/10' && lrudText(8.3, false, 'metric', 0) === '0/8.3', 'a ledge shows near then far');
+ok(withSide(withSide(null, 'left', 10, false, 2.5), 'left', 9, false).left_near === null, 'a single reading replaces both');
 ok(parseLrud('abc', 'metric') === undefined && parseLrud('-2', 'metric') === undefined, 'junk and negatives are refused');
 ok(lrudText(null, true, 'metric') === 'P' && lrudText(null, false, 'metric') === '' && lrudText(3.048, false, 'imperial') === '10', 'cells show what they hold');
 ok(parseAngle('', 'compass') === null && parseAngle('--', 'clino') === null, 'blank is not read');

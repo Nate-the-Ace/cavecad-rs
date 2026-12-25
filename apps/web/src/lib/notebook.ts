@@ -13,6 +13,11 @@ export interface Lrud {
   right_open: boolean;
   up_open: boolean;
   down_open: boolean;
+  /** The near reading of a side read twice (`2.5/10`: a ledge at 2.5, the full extent at 10); the side holds the far one. */
+  left_near?: number | null;
+  right_near?: number | null;
+  up_near?: number | null;
+  down_near?: number | null;
 }
 export type RowKind = 'station' | 'shot' | 'splay' | 'gap';
 export interface NotebookRow {
@@ -99,20 +104,33 @@ export type Side = 'left' | 'right' | 'up' | 'down';
 export const SIDES: Side[] = ['left', 'right', 'up', 'down'];
 export const SIDE_LETTER: Record<Side, string> = { left: 'L', right: 'R', up: 'U', down: 'D' };
 
-/** A passage dimension as the cell shows it: the number in the display unit, `P` for open passage. */
-export function lrudText(value: number | null, open: boolean, u: Units): string {
+/** A passage dimension as the cell shows it: the number in the display unit, `2.5/10` for a ledge and the full extent
+ * past it, `P` for open passage. */
+export function lrudText(value: number | null, open: boolean, u: Units, near: number | null = null): string {
+  if (value !== null && near !== null) return `${lengthText(near, u)}/${lengthText(value, u)}`;
   if (value !== null) return lengthText(value, u);
   return open ? 'P' : '';
 }
 
 /**
  * Reads a passage-dimension cell. Blank is not measured, `P` is open passage (looked, no wall),
+ * `2.5/10` is a ledge and the full extent past it (either order; the larger is the extent, and two the same are one),
  * anything else is a length in the display unit. `undefined` means it is not understood.
  */
-export function parseLrud(text: string, u: Units): { value: number | null; open: boolean } | undefined {
+export function parseLrud(text: string, u: Units): { value: number | null; open: boolean; near?: number } | undefined {
   const t = text.trim();
   if (t === '') return { value: null, open: false };
   if (/^p$/i.test(t)) return { value: null, open: true };
+  if (t.includes('/')) {
+    const parts = t.split('/').map((p) => p.trim());
+    if (parts.length !== 2) return undefined;
+    // `2.5/10 ft`: a unit written once, at the end, is both numbers'
+    const unit = /^[\d.]+\s*([a-z]+|'|")$/i.exec(parts[1])?.[1];
+    if (unit && /^[\d.]+$/.test(parts[0])) parts[0] += unit;
+    const [a, b] = parts.map((p) => parseLength(p, u));
+    if (a === null || b === null || a < 0 || b < 0) return undefined;
+    return a === b ? { value: a, open: false } : { value: Math.max(a, b), open: false, near: Math.min(a, b) };
+  }
   const m = parseLength(t, u);
   return m === null || m < 0 ? undefined : { value: m, open: false };
 }
@@ -132,10 +150,10 @@ export function parseAngle(text: string, kind: 'compass' | 'clino'): number | nu
   return v >= 0 && v <= 360 ? v % 360 : undefined;
 }
 
-/** A station's dimensions with one side replaced. */
-export function withSide(l: Lrud | null, side: Side, value: number | null, open: boolean): Lrud {
+/** A station's dimensions with one side replaced, its near reading with it (none unless given). */
+export function withSide(l: Lrud | null, side: Side, value: number | null, open: boolean, near: number | null = null): Lrud {
   const base: Lrud = l ?? { left: null, right: null, up: null, down: null, left_open: false, right_open: false, up_open: false, down_open: false };
-  return { ...base, [side]: value, [`${side}_open`]: open };
+  return { ...base, [side]: value, [`${side}_open`]: open, [`${side}_near`]: near };
 }
 
 /**

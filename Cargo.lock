@@ -146,6 +146,7 @@ dependencies = [
  "cave-scene",
  "cave-shape",
  "cave-style",
+ "cave-survey",
  "cave-symbols",
 ]
 
