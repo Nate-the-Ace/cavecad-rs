@@ -828,6 +828,13 @@ Nathan: a Delete in the right-click menu, for cleanup and space on the server. H
 - **Hidden list**: `listedHidden` leaves out a hidden page the app has nowhere, and one whose file was in the cave's `scans/` and is gone (`folderRead`; the paths seen there are kept per folder in localStorage, looked at when the cave opens and when the window comes to the front). The first look has no record, so there every hidden page with no file counts as gone. The marks stay in the cave.
 - **Reveal**: Add scans no longer makes the picked folder the cave's scans folder (its pages are filed under its name, so every path was wrong); `revealPlaces` tries the cave's `scans/`, then where the page was added from. A folder picked from inside the cave's own `scans/` keeps the paths it has there (`addPrefix`).
 
+**Scan folders (Nathan, 2026-12-25; mockup `docs/prototypes/scan-folders-mockup.html`).** A folder is taken out of Scans for
+everyone with one setting, `scan-folder-off:<path>` (`cave_scans::set_folders_off`, undo scope `scans`): every page under it,
+later ones too, counts as hidden, a page's own hidden mark is left alone, and pages added there by hand bring the folder back.
+Pictures are always copied into the cave, never read from where they are. The window (`components/ScanFolders.svelte`) is not on
+the phone. A file in the cave's own `scans/` is one page whether the cave calls it `scans/x` or `x` (`homeNames`), and Delete
+leaves a file another page still uses.
+
 ## 2026-12-03: Section grid sheets
 
 - A viewframe can show a station's cross section (`Viewframe.shows = "section:<station id>"`; its

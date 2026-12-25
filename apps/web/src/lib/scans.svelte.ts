@@ -8,7 +8,7 @@
 // a page by its path. Opening, starting or closing a cave lets go of every page of the last one (`clearScans`).
 import { untrack } from 'svelte';
 import { baseName, isDesktop, listScansNative, pickFolderNative, readScanNative, revealNative, trashScanNative, typeOf, writeScanNative } from './desktop';
-import { isDerived, isHiddenPage, pageKey, scanKind, shownPages, type ScanKind } from './scan-tree';
+import { folderOff, isDerived, isHiddenPage, pageKey, type HeldPage, scanKind, shownPages, type ScanKind } from './scan-tree';
 import { cleanPixels, inkOf } from './scan-clean';
 import { insidePolygon, scanOutline } from './scan-draw';
 import { parseScanRef, piecePath, scanRefId } from './scan-ref';
@@ -40,6 +40,8 @@ export const scans = $state({
   shown: [] as string[],
   /** Pages hidden in CaveCAD (kept in the cave), for the Scans panel's Hidden list. */
   hidden: [] as string[],
+  /** Folders taken out of Scans (kept in the cave), for the Scan folders window. */
+  off: [] as string[],
   /** The scan on show, or empty. */
   selected: '',
   /** Object URL of the scan on show. */
@@ -89,7 +91,10 @@ function syncPaths() {
   if (!same(shown, scans.shown)) scans.shown = shown;
   // a hidden page the app has nowhere, or whose file was deleted from the cave's folder, is not listed (its mark stays)
   const kept = new Set(pages.list.map((pg) => pageKey(pg.path)));
-  const list = listedHidden(hid, paths.map(pageKey), new Set([...goneFiles].filter((p) => !kept.has(p))));
+  const off = [...hid].filter((p) => p.endsWith('/')).map((p) => p.slice(0, -1));
+  if (!same(off, scans.off)) scans.off = off;
+  const alone = [...hid].filter((p) => !p.endsWith('/') && !folderOff(p, hid)); // a page in a removed folder is that folder's
+  const list = listedHidden(alone, paths.map(pageKey), new Set([...goneFiles].filter((p) => !kept.has(p))));
   if (!same(list, scans.hidden)) scans.hidden = list;
   if (scans.selected && isHiddenPage(scans.selected, hid)) forgetSelection();
   // a hidden page picked in a view is let go of too
@@ -117,7 +122,8 @@ function hiddenNow(): ReadonlySet<string> {
   if (key !== hiddenFor) {
     hiddenFor = key;
     try {
-      const list = engine.scanHidden();
+      // a folder taken out of Scans hides every page under it: kept in the same set, as `<folder>/`
+      const list = [...engine.scanHidden(), ...engine.scanFoldersOff().map((f) => `${f}/`)];
       hiddenSet = list.length ? new Set(list) : NONE;
     } catch {
       hiddenSet = NONE;
@@ -137,6 +143,23 @@ export function setHidden(paths: string[], hide: boolean): string {
   changed();
   syncPaths();
   return '';
+}
+
+/** Takes folders out of Scans or puts them back (one step in the Scans history). The problem, or ''. */
+export function setFoldersOff(folders: string[], off: boolean): string {
+  if (!folders.length) return '';
+  const r = engine.scanSetFoldersOff(folders, off);
+  if (r.startsWith('error')) return r.replace(/^error: /, '');
+  changed();
+  syncPaths();
+  if (off && cave.picks.some((p) => p.kind === 'scanpage' && isHidden(p.id))) setPicks(cave.picks.filter((p) => p.kind !== 'scanpage' || !isHidden(p.id)));
+  return '';
+}
+
+/** Every page of the cave with its size and where it is kept, for the Scan folders window. */
+export function heldPages(): HeldPage[] {
+  const kept = new Map(pages.list.map((pg) => [pg.path, pg.size] as const));
+  return scans.paths.map((path) => ({ path, size: files.get(path)?.size ?? kept.get(path) ?? 0, here: files.has(path) && !fromServer.has(path), server: kept.has(path) }));
 }
 
 /** Hidden or not, pages whose file was in the cave's own scans folder and is not there any more (desktop app). */
@@ -163,7 +186,7 @@ const bothNames = (p: string): string[] => [homeRel(p), `scans/${homeRel(p)}`];
 
 /** Notes what the cave's scans folder holds now, so a page deleted from it leaves the Hidden list. */
 function noteFolder(root: string, onDisk: string[]) {
-  const r = folderRead(readSeen(root), onDisk.map(pageKey).flatMap(bothNames), hiddenNow());
+  const r = folderRead(readSeen(root), onDisk.map(pageKey).flatMap(bothNames), [...hiddenNow()].filter((p) => !p.endsWith('/')));
   writeSeen(root, r.seen);
   goneFiles = r.gone;
   syncPaths();
@@ -194,7 +217,11 @@ function noteAdded(paths: Iterable<string>) {
 
 /** Pages added again at a path the cave hides come back into sight. */
 function showAgain(paths: Iterable<string>) {
-  const back = [...paths].filter((p) => isHiddenPage(p, hiddenNow()));
+  const all = [...paths];
+  // pages added by hand to a folder taken out of Scans bring the folder back: they were asked for
+  const folders = [...new Set(all.map((p) => folderOff(pageKey(p), hiddenNow())).filter(Boolean))];
+  if (folders.length) setFoldersOff(folders, false);
+  const back = all.filter((p) => isHiddenPage(p, hiddenNow()));
   if (back.length) setHidden(back, false);
 }
 
@@ -1364,6 +1391,7 @@ export function clearScans() {
   scans.root = '';
   scans.paths = [];
   scans.shown = [];
+  scans.off = [];
   scans.hidden = [];
   scans.folder = '';
   scans.message = '';

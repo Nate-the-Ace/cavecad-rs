@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scan folders mockup</title>
+<style>
+  :root { --bg: #161e25; --panel: #1e2730; --panel-2: #263340; --line: #3b4a5a; --text: #dbe3ea; --text-strong: #fff; --muted: #a3b1bf; --accent: #4590ff; --danger: #ff8272; --hover: #2c3b4c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 20px 24px 60px; }
+  h1 { font-size: 18px; margin: 0 0 4px; color: var(--text-strong); } h2 { font-size: 14px; margin: 26px 0 8px; color: var(--text-strong); }
+  p { margin: 0 0 14px; color: var(--muted); max-width: 78ch; }
+  svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: -2px; }
+  button { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+  button:hover { background: var(--hover); } button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .danger { color: var(--danger); } .go { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .stage { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-start; }
+  .panel, .win { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .panel { width: 290px; padding: 10px; } .win { flex: 1 1 560px; max-width: 760px; box-shadow: 0 10px 34px rgb(0 0 0 / .45); }
+  .title { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--text-strong); font-weight: 600; }
+  .plain { border: 0; background: none; padding: 3px 5px; }
+  .where { display: flex; align-items: center; gap: 8px; padding: 10px 14px; color: var(--muted); } .where code { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .scroll { overflow-x: auto; } table { width: 100%; border-collapse: collapse; } th { text-align: left; font-size: 11px; font-weight: 600; color: var(--muted); padding: 4px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 5px 8px; border-bottom: 1px solid #2b3845; white-space: nowrap; } td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.sel td { background: #2b4263; } tbody tr { cursor: pointer; } tr.off td { color: var(--muted); }
+  .foot { display: flex; gap: 8px; padding: 10px 14px; align-items: center; flex-wrap: wrap; } .foot .sp { flex: 1; }
+  .head { font-weight: 600; margin: 8px 0 4px; } .tree div { padding: 2px 0; } .linkline { width: 100%; justify-content: flex-start; }
+  .ask { margin: 0 14px 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); } .ask p { color: var(--text); margin-bottom: 8px; }
+  ol { max-width: 80ch; padding-left: 20px; } li { margin: 7px 0; } [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<svg style="display:none"><symbol id="f" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol><symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol><symbol id="t" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol><symbol id="m" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M8 12h8"/></symbol><symbol id="p" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></symbol><symbol id="s" viewBox="0 0 24 24"><path d="M20 7h-9M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol></svg>
+<h1>Scan folders</h1>
+<p>Working mockup with made-up counts. Click rows (Shift or Cmd for several) and use the buttons. The tree on the left follows.</p>
+<div class="stage">
+  <div class="panel">
+    <button class="linkline" id="open" title="Choose which folders the Scans list shows"><svg><use href="#s"/></svg> Scan folders…</button>
+    <div class="head">This cave’s scans <span id="total"></span></div>
+    <div class="tree" id="tree"></div>
+  </div>
+  <div class="win" id="win" role="dialog" aria-label="Scan folders">
+    <div class="title">Scan folders <button class="plain" id="close" aria-label="Close"><svg><use href="#x"/></svg></button></div>
+    <div class="where"><svg><use href="#f"/></svg><code>Truitt Cave/scans</code><button>Reveal in Finder</button></div>
+    <div class="scroll"><table><thead><tr><th>Folder</th><th class="num">Pages</th><th class="num">Size</th><th>On this Mac</th><th>On the server</th><th>In Scans</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <div class="foot"><button id="add"><svg><use href="#p"/></svg> Add folder…</button><span class="sp"></span><button id="off"><svg><use href="#m"/></svg> <span>Remove from Scans</span></button><button id="trash" class="danger"><svg><use href="#t"/></svg> Delete…</button></div>
+    <div class="ask" id="ask" hidden><p id="q"></p><button id="yes" class="danger">Delete</button> <button id="no">Cancel</button></div>
+  </div>
+</div>
+<h2>What each button does</h2>
+<ol>
+  <li><b>Remove from Scans</b>: the folder leaves the tree. Files on the Mac and the server stay. <b>Show in Scans</b> brings it back.</li>
+  <li><b>Delete…</b>: asks first, then moves the Mac’s files to the Trash and takes the server copies away for everyone.</li>
+  <li>Right-clicking a folder in the tree gets the same two choices.</li>
+</ol>
+<h2>Open questions</h2>
+<ol>
+  <li>Remove from Scans: for everyone who shares the cave (and undoable), or only on this computer?</li>
+  <li>If new pictures later appear in a removed folder, should they stay out of Scans too?</li>
+  <li>Add folder…: copy the pictures into the cave’s scans folder as now, or also allow reading a folder where it is?</li>
+  <li>Phone: leave this out (phones have no such folders), or offer Remove from Scans there too?</li>
+</ol>
+<script>
+  let rows = [['2024 Scans/4-6-24 Survey Scans', 21, 46, 1, 1], ['2024 Scans/6-2-2024', 9, 18, 1, 1], ['2024 Scans/7-7-24 Survey notes', 21, 39, 1, 1], ['2025 Scans/05-04-2025', 6, 9, 1, 0], ['2025 Scans/2-2-25 Survey Scans', 8, 12, 0, 1], ['2026 Scans/2026-01-04 Scans', 6, 11, 1, 1]].map(([n, c, mb, mac, srv]) => ({ n, c, mb, mac, srv, on: true, sel: false }));
+  const $ = (id) => document.getElementById(id); let last = 0;
+  const picked = () => rows.filter((r) => r.sel);
+  function draw() {
+    $('rows').innerHTML = rows.map((r, i) => `<tr data-i="${i}" class="${r.sel ? 'sel' : ''} ${r.on ? '' : 'off'}"><td><svg><use href="#f"/></svg> ${r.n}</td><td class="num">${r.c}</td><td class="num">${r.mb} MB</td><td>${r.mac ? 'Yes' : 'No'}</td><td>${r.srv ? 'Yes' : 'No'}</td><td>${r.on ? 'Shown' : 'Removed'}</td></tr>`).join('');
+    const on = rows.filter((r) => r.on); let top = '';
+    $('tree').innerHTML = on.map((r) => { const [a, b] = r.n.split('/'); const h = a !== top ? `<div><svg><use href="#f"/></svg> ${a}</div>` : ''; top = a; return `${h}<div style="padding-left:18px"><svg><use href="#f"/></svg> ${b} <span style="color:var(--muted)">${r.c}</span></div>`; }).join('');
+    $('total').textContent = on.reduce((s, r) => s + r.c, 0);
+    const p = picked(); $('off').disabled = $('trash').disabled = !p.length;
+    $('off').querySelector('span').textContent = p.length && p.every((r) => !r.on) ? 'Show in Scans' : 'Remove from Scans';
+  }
+  $('rows').onclick = (e) => { const tr = e.target.closest('tr'); if (!tr) return; const i = +tr.dataset.i;
+    if (e.shiftKey) rows.forEach((r, k) => (r.sel = k >= Math.min(i, last) && k <= Math.max(i, last)));
+    else if (e.metaKey || e.ctrlKey) { rows[i].sel = !rows[i].sel; last = i; } else { rows.forEach((r, k) => (r.sel = k === i)); last = i; } $('ask').hidden = true; draw(); };
+  $('off').onclick = () => { const p = picked(); const to = p.every((r) => !r.on); p.forEach((r) => (r.on = to)); draw(); };
+  $('trash').onclick = () => { const p = picked(); const n = p.reduce((s, r) => s + r.c, 0); $('q').textContent = `Delete ${p.length === 1 ? `“${p[0].n}”` : `${p.length} folders`} (${n} pages)?${p.some((r) => r.mac) ? ' Files on this Mac go to the Trash.' : ''}${p.some((r) => r.srv) ? ' Server copies are removed for everyone, and Undo does not bring them back.' : ''}`; $('ask').hidden = false; $('no').focus(); };
+  $('no').onclick = () => ($('ask').hidden = true);
+  $('yes').onclick = () => { rows = rows.filter((r) => !r.sel); $('ask').hidden = true; draw(); };
+  $('add').onclick = () => { rows.push({ n: '2026 Scans/New folder', c: 4, mb: 7, mac: 1, srv: 0, on: true, sel: false }); draw(); };
+  $('close').onclick = () => ($('win').hidden = true); $('open').onclick = () => ($('win').hidden = false);
+  rows[3].sel = true; last = 3; draw();
+</script>
+</body>
+</html>

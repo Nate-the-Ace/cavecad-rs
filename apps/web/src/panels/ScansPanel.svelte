@@ -8,7 +8,7 @@
   // to it. A page's matches, outlines and looks are kept on one trip (`engine.scanHolder`): where, not which trips.
   import { ask } from '../lib/ask';
   import { onDestroy, untrack } from 'svelte';
-  import { ChevronDown, ChevronRight, ImagePlus, Folder, FolderOpen, Check, Scissors, X } from '@lucide/svelte';
+  import { ChevronDown, ChevronRight, ImagePlus, Folder, FolderCog, Check, Scissors, X } from '@lucide/svelte';
   import PanelUndo from '../components/PanelUndo.svelte';
   import ScanViewer from '../components/ScanViewer.svelte';
   import { cave, changed, clearPick, setPicks, type PickKind } from '../lib/cave.svelte';
@@ -19,13 +19,13 @@
   import { formatLength } from '../lib/units';
   import type { TripChoice } from '../lib/notebook';
   import { countDone, filesUnder, foldersOf, treeRows, withoutComplete, type TreeRow } from '../lib/scan-tree';
-  import { addFiles, addScans, align, deletePages, dropItems, trimming, checkRemembered, have, isHidden, notUploaded, refreshCavePages, revealReal, realPlaces, realRoot, setRealRoot, scans, select, setFolders, toggleFolder } from '../lib/scans.svelte';
+  import { addFiles, addScans, align, dropItems, trimming, checkRemembered, have, isHidden, notUploaded, refreshCavePages, revealReal, realPlaces, realRoot, setRealRoot, scans, select, setFolders, toggleFolder } from '../lib/scans.svelte';
   import { onServer as caveOnServer, pages } from '../lib/cave-pages.svelte';
   import { room } from '../lib/room.svelte';
   import { MAX_PIECES, scansView, stopTrim } from '../lib/scans-view.svelte';
   import { isDesktop } from '../lib/desktop';
-  import { isMobile } from '../lib/deliver-file';
-  import { currentHome } from '../lib/cavefolder.svelte';
+  import { phone } from '../lib/phone.svelte';
+  import { deleteAsked, scanFoldersWindow, takeOut } from '../lib/scan-folders.svelte';
   import { cleanRoot, copyPathHint, fullPath, osOf, revealHint, revealLabel } from '../lib/scan-location';
 
   let ready = $state(false);
@@ -435,22 +435,9 @@
   }
 
   /** Deletes pages for good, after saying where from (`which`: the words for them, such as "the 17 picked pages"). */
-  async function deleteForGood(paths: string[], which: string) {
+  function deleteForGood(paths: string[], which: string) {
     menu = hiddenMenu = null;
-    if (!paths.length) return;
-    const one = paths.length === 1;
-    const it = one ? 'it' : 'them';
-    const placed = paths.filter(hasMatches).length;
-    const home = currentHome();
-    const say = [
-      `Delete ${which}?`,
-      caveOnServer() ? `This takes ${it} off the CaveCAD server for everyone the cave is shared with.` : `This takes ${it} out of the cave on this device.`,
-      home && isDesktop() ? (isMobile() ? `${one ? 'Its file' : 'Their files'} in the cave’s scans folder ${one ? 'is' : 'are'} deleted too.` : `${one ? 'Its file' : 'Their files'} in the cave’s scans folder ${one ? 'goes' : 'go'} to the ${os === 'windows' ? 'Recycle Bin' : 'Trash'}.`) : home ? `${one ? 'Its file' : 'Their files'} in the cave’s scans folder ${one ? 'stays' : 'stay'}: delete ${it} there too, or ${one ? 'it comes' : 'they come'} back when the folder is read.` : '',
-      !placed ? '' : one ? 'It is matched to stations and will stop showing in the views.' : `${placed} of these pages ${placed === 1 ? 'is' : 'are'} matched to stations and will stop showing in the views.`,
-      'Undo does not bring a deleted page back.',
-    ];
-    const opened = cave.opened;
-    if ((await ask(say.filter(Boolean).join('\n\n'))) && cave.opened === opened) void deletePages(paths);
+    void deleteAsked(paths, which);
   }
   const nameOf = (path: string) => `“${path.slice(path.lastIndexOf('/') + 1)}”`;
 
@@ -532,6 +519,10 @@
       <button role="menuitem" onclick={() => menu && mark(menu.row as TreeRow, false)}>{menuPages.length > 1 ? `Mark ${menuPages.length} pages incomplete` : 'Mark incomplete'}</button>
     {:else}
       <button role="menuitem" onclick={() => menu && mark(menu.row as TreeRow, true)}>{menuPages.length > 1 ? `Mark ${menuPages.length} pages complete` : 'Mark complete'}</button>
+    {/if}
+    {#if menu.row.kind === 'folder' && room.role !== 'watcher' && !phone.on}
+      <hr />
+      <button role="menuitem" title="Takes this folder out of Scans for everyone, with any pictures added to it later. No file is deleted: Scan folders… shows it again." onclick={() => { if (menu) takeOut([menu.row.path], true); menu = null; }}>Remove from Scans</button>
     {/if}
     {#if menu.row.kind === 'file' && room.role !== 'watcher'}
       <hr />
@@ -648,7 +639,7 @@
         {/each}
       {/if}
       {#if scans.loading}<div class="kept" role="status">{scans.loading}</div>{/if}
-      {#if isDesktop() && scans.root && !scans.loading}<div class="kept" role="status" title={scans.root}><FolderOpen size={12} /> {scans.folder}</div>{/if}
+      {#if !phone.on && (scans.paths.length || scans.off.length)}<button class="folders" title={scans.root || 'Choose which folders the Scans list shows'} onclick={() => (scanFoldersWindow.open = true)}><FolderCog size={13} /> Scan folders…</button>{/if}
       <div class="head">This cave’s scans {#if scans.shown.length}<span class="n">{scans.shown.length}</span>{/if}</div>
       {#if pages.total}<div class="kept" role="status">Uploading scans: {pages.sent} of {pages.total}</div>{/if}
       {#if pages.problem}<div class="kept err" role="alert"><span>{pages.problem}</span><button class="dismiss" aria-label="Dismiss this message" title="Dismiss" onclick={() => (pages.problem = '')}><X size={12} /></button></div>{/if}
@@ -757,4 +748,5 @@
   .none { color: var(--muted); font-size: 12px; padding: 8px 4px; }
   .tree > .add { margin: 8px 4px; display: inline-flex; align-items: center; gap: 4px; }
   .empty { flex: 1; display: grid; place-items: center; color: var(--muted); }
+  .folders { display: flex; align-items: center; gap: 6px; width: 100%; margin-bottom: 6px; padding: 4px 8px; font-size: 12px; }
 </style>

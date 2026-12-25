@@ -13,6 +13,7 @@
   import NewCave from './components/NewCave.svelte';
   import SurfaceData from './components/SurfaceData.svelte';
   import AliasEditor from './components/AliasEditor.svelte';
+  import ScanFolders from './components/ScanFolders.svelte';
   import BringInWindow from './components/BringInWindow.svelte';
   import DynamicInput from './components/DynamicInput.svelte';
   import GripMenu from './components/GripMenu.svelte';
@@ -403,7 +404,7 @@
   <SnapMenu />
   <NewCave />
   <SurfaceData />
-  {#if !phone.on}<AliasEditor /><DynamicInput /><GripMenu />{/if}<!-- a keyboard's window and typed aliases: the phone layout has neither -->
+  {#if !phone.on}<AliasEditor /><ScanFolders /><DynamicInput /><GripMenu />{/if}<!-- a keyboard's window and typed aliases: the phone layout has neither -->
   {#if !phone.on}<CaveShelf />{/if}<!-- the phone shows it as its Caves tab -->
   {#if !phone.on}<BringInWindow />{/if}<!-- bringing one cave into another: desktop and web only -->
   <TripSheet /><!-- one trip sheet for the phone and the desktop -->

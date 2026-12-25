@@ -2751,6 +2751,11 @@ mod tests {
         assert_eq!(scan_set_hidden(r#"["book/p1.png"]"#, false), "ok");
         assert_eq!(scan_hidden(), r#"["book/p2.png"]"#);
         assert!(scan_set_hidden("nope", true).starts_with("error"));
+        assert_eq!(scan_set_folders_off(r#"["book"]"#, true), "ok");
+        assert_eq!(scan_folders_off(), r#"["book"]"#);
+        assert_eq!(scan_set_folders_off(r#"["book"]"#, false), "ok");
+        assert_eq!(scan_folders_off(), "[]");
+        assert!(scan_set_folders_off("nope", true).starts_with("error"));
         assert!(scan_set_hidden(r#"["../x.png"]"#, true).starts_with("error"));
     }
 
@@ -4263,6 +4268,31 @@ pub fn scan_set_hidden(paths: &str, hidden: bool) -> String {
         return "error: unreadable list of pages".into();
     };
     scoped_edit("scans", |doc| cave_scans::set_hidden(doc, &paths, hidden))
+}
+
+/// Every folder taken out of Scans (JSON array of paths). Its pages, and any that turn up in it later, are out of sight.
+#[wasm_bindgen]
+pub fn scan_folders_off() -> String {
+    DOC.with(|d| {
+        let v = d
+            .borrow()
+            .as_ref()
+            .map(cave_scans::folders_off)
+            .unwrap_or_default();
+        serde_json::to_string(&v).unwrap_or_else(|_| "[]".into())
+    })
+}
+
+/// Takes folders (JSON array of paths) out of Scans, or puts them back: one undoable edit in the Scans history. No page
+/// or file is touched. Returns `ok` or `error: ...`.
+#[wasm_bindgen]
+pub fn scan_set_folders_off(paths: &str, off: bool) -> String {
+    let Ok(paths) = serde_json::from_str::<Vec<String>>(paths) else {
+        return "error: unreadable list of folders".into();
+    };
+    scoped_edit("scans", |doc| {
+        cave_scans::set_folders_off(doc, &paths, off)
+    })
 }
 
 // ---- Cave Shelf -----------------------------------------------------------------------------

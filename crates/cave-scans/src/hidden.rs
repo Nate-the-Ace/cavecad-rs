@@ -5,6 +5,9 @@
 //! Each hidden page is one drawing-wide setting, `scan-hidden:<path>` = `1` (or `0` once shown again), so the mark
 //! travels with the cave like any other edit, two people hiding the same page write to the same record, and a CaveCAD
 //! that knows nothing of hiding reads the cave unchanged (a setting it does not know is just kept).
+//!
+//! A folder can be taken out of Scans as a whole the same way (`scan-folder-off:<path>` = `1`): every page under it is
+//! out of sight, pages that turn up in it later too, and a page's own hidden mark is left alone.
 
 use crate::{MAX_MARKS, ScanError, clean_path};
 use cave_doc::{Action, Document, Field, Kind, Value};
@@ -13,17 +16,19 @@ use cave_id::Id;
 /// What every hidden page's setting key starts with: `scan-hidden:<path>`.
 pub const HIDDEN_KEY: &str = "scan-hidden:";
 
-/// The id of the setting that says whether a page is hidden (same rule as every named setting:
-/// `setting:<key>`), or `None` for a path that is not a plain relative path.
-pub fn hidden_id(path: &str) -> Option<Id> {
+/// What the setting key of every folder taken out of Scans starts with: `scan-folder-off:<path>`.
+pub const FOLDER_OFF_KEY: &str = "scan-folder-off:";
+
+/// The id of the mark `<prefix><path>` (same rule as every named setting: `setting:<key>`).
+fn mark_id(prefix: &str, path: &str) -> Option<Id> {
     Some(Id::from_name(&format!(
-        "setting:{HIDDEN_KEY}{}",
+        "setting:{prefix}{}",
         clean_path(path)?
     )))
 }
 
-/// Every page hidden in the app, as paths, in path order.
-pub fn hidden(doc: &Document) -> Vec<String> {
+/// Every path marked with `prefix`, in path order.
+fn marked(doc: &Document, prefix: &str) -> Vec<String> {
     let mut out: Vec<String> = doc
         .ids_of(Kind::Setting)
         .into_iter()
@@ -31,13 +36,29 @@ pub fn hidden(doc: &Document) -> Vec<String> {
         .filter(|e| e.text(Field::SettingValue).trim() == "1")
         .filter_map(|e| {
             e.text(Field::SettingKey)
-                .strip_prefix(HIDDEN_KEY)
+                .strip_prefix(prefix)
                 .and_then(clean_path)
         })
         .collect();
     out.sort();
     out.dedup();
     out
+}
+
+/// The id of the setting that says whether a page is hidden (same rule as every named setting:
+/// `setting:<key>`), or `None` for a path that is not a plain relative path.
+pub fn hidden_id(path: &str) -> Option<Id> {
+    mark_id(HIDDEN_KEY, path)
+}
+
+/// Every page hidden in the app, as paths, in path order.
+pub fn hidden(doc: &Document) -> Vec<String> {
+    marked(doc, HIDDEN_KEY)
+}
+
+/// Every folder taken out of Scans, as paths, in path order.
+pub fn folders_off(doc: &Document) -> Vec<String> {
+    marked(doc, FOLDER_OFF_KEY)
 }
 
 /// True when the page is hidden in the app.
@@ -50,6 +71,25 @@ pub fn is_hidden(doc: &Document, path: &str) -> bool {
 /// Hides pages in the app, or shows them again (only what changes is written). Nothing about the page itself is
 /// touched: its links, placements, outlines and looks stay as they are.
 pub fn set_hidden(doc: &Document, paths: &[String], hide: bool) -> Result<Vec<Action>, ScanError> {
+    set_marks(doc, HIDDEN_KEY, paths, hide)
+}
+
+/// Takes folders out of Scans, or puts them back (only what changes is written). No page or file is touched.
+pub fn set_folders_off(
+    doc: &Document,
+    paths: &[String],
+    off: bool,
+) -> Result<Vec<Action>, ScanError> {
+    set_marks(doc, FOLDER_OFF_KEY, paths, off)
+}
+
+/// Sets or clears the mark `<prefix><path>` of each path.
+fn set_marks(
+    doc: &Document,
+    prefix: &str,
+    paths: &[String],
+    hide: bool,
+) -> Result<Vec<Action>, ScanError> {
     if paths.len() > MAX_MARKS {
         return Err(ScanError::BadPath);
     }
@@ -60,7 +100,7 @@ pub fn set_hidden(doc: &Document, paths: &[String], hide: bool) -> Result<Vec<Ac
         if !seen.insert(path.clone()) {
             continue;
         }
-        let id = hidden_id(&path).ok_or(ScanError::BadPath)?;
+        let id = mark_id(prefix, &path).ok_or(ScanError::BadPath)?;
         let now = doc.entity(id);
         if now.is_none() && !hide {
             continue; // never hidden: already showing
@@ -71,7 +111,7 @@ pub fn set_hidden(doc: &Document, paths: &[String], hide: bool) -> Result<Vec<Ac
                 kind: Kind::Setting,
             });
         }
-        let key = format!("{HIDDEN_KEY}{path}");
+        let key = format!("{prefix}{path}");
         if now.is_none_or(|e| e.text(Field::SettingKey) != key) {
             actions.push(Action::Set {
                 id,
@@ -224,6 +264,34 @@ mod tests {
         assert_eq!(hidden(&a), hidden(&b));
         assert_eq!(hidden(&a), hidden(&a2));
         assert_eq!(hidden(&a2), hidden(&b2));
+    }
+
+    #[test]
+    fn a_folder_out_of_scans_is_its_own_mark_and_everyone_agrees() {
+        let off = |d: &mut Document, f: &str, on: bool| {
+            let a = set_folders_off(d, &[p(f)], on).unwrap();
+            if !a.is_empty() {
+                d.edit(a).unwrap();
+            }
+        };
+        let (mut a, mut b) = (Document::new(ActorId(1)), Document::new(ActorId(2)));
+        hide(&mut a, &["2024/p.png"], true);
+        off(&mut a, "2024", true);
+        off(&mut b, "2024", true);
+        off(&mut b, "2025/Team A", true);
+        off(&mut b, "2024", false);
+        let (mut a2, mut b2) = (a.clone(), b.clone());
+        swap(&mut a, &mut b);
+        swap(&mut b2, &mut a2);
+        assert_eq!(folders_off(&a), folders_off(&b));
+        assert_eq!(folders_off(&a), folders_off(&a2));
+        assert_eq!(folders_off(&a2), folders_off(&b2));
+        assert!(folders_off(&a).contains(&p("2025/Team A")));
+        assert_eq!(hidden(&a), ["2024/p.png"], "a page keeps its own mark");
+        assert_eq!(
+            set_folders_off(&a, &[p("../x")], true),
+            Err(ScanError::BadPath)
+        );
     }
 
     #[test]

@@ -17,7 +17,10 @@ pub use align::{
     Alignment, Anchor, Fit, FitMode, Pair, Placed, Positions, Target, Tps, add_anchor, alignment,
     fit, keep_matches, placements, remove_anchor, rubber, set_alignment, set_mode,
 };
-pub use hidden::{HIDDEN_KEY, hidden, hidden_id, is_hidden, set_hidden};
+pub use hidden::{
+    FOLDER_OFF_KEY, HIDDEN_KEY, folders_off, hidden, hidden_id, is_hidden, set_folders_off,
+    set_hidden,
+};
 pub use look::{LOOK_MARK, Look, MIN_OPACITY, look, set_look};
 pub use marks::{MAX_MARKS, MAX_NOTE, completed, note, scan_id, set_complete, set_note};
 pub use trim::{Outline, set_trim, simplify, trim, trim_id};

@@ -78,6 +78,15 @@ With matches made, **Fit** chooses how the page is fitted: **Rigid** keeps the s
 - In a cave on the CaveCAD server, a hidden page is hidden on your other devices and for everyone the cave is shared with. It stays on the server.
 :::
 
+### Choose which folders Scans shows
+
+On a computer, **Scan folders…** above the scan list shows every folder with its pages, their size, and whether they are on this computer and on the server.
+
+- Pick a folder (Shift or Ctrl/Cmd for several) and click **Remove from Scans**. It leaves the list for everyone who shares the cave, and pictures that turn up in it later stay out too. No file is deleted. **Undo**, or **Show in Scans**, brings it back.
+- **Delete…** deletes the pages in the picked folders, as below.
+- **Add folder…** copies pictures into the cave. Adding pictures to a folder you removed shows that folder again.
+- Right-clicking a folder in the scan list has **Remove from Scans** and **Delete all…** too.
+
 ### Delete a page
 
 - Right-click a page, one of several picked pages, a folder, or **Hidden**, and choose **Delete…**. CaveCAD says what goes and asks first. **Undo** does not bring a deleted page back.

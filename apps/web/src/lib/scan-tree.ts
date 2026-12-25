@@ -117,7 +117,57 @@ export function pageOf(path: string): string {
  * trip links, matches, outline and look are all kept, and showing it again brings it back as it was.
  */
 export function isHiddenPage(path: string, hidden: ReadonlySet<string>): boolean {
-  return hidden.size > 0 && hidden.has(pageKey(pageOf(path)));
+  if (!hidden.size) return false;
+  const k = pageKey(pageOf(path));
+  return hidden.has(k) || folderOff(k, hidden) !== '';
+}
+
+/** The outermost folder over a page that was taken out of Scans (kept in the hidden set as `<folder>/`), or ''. */
+export function folderOff(path: string, hidden: ReadonlySet<string>): string {
+  for (let i = path.indexOf('/'); i >= 0; i = path.indexOf('/', i + 1)) if (hidden.has(path.slice(0, i + 1))) return path.slice(0, i);
+  return '';
+}
+
+/** A page as the Scan folders window counts it. */
+export interface HeldPage {
+  path: string;
+  size: number;
+  /** Its file is on this computer. */
+  here: boolean;
+  server: boolean;
+}
+
+/** One line of the Scan folders window: a folder that holds pages, or one taken out of Scans (with all that is in it). */
+export interface ScanFolder {
+  /** '' for pages in no folder. */
+  path: string;
+  pages: string[];
+  size: number;
+  here: number;
+  server: number;
+  off: boolean;
+}
+
+/** The folders pages are in, in reading order. A folder taken out of Scans is one line, whatever is inside it, and stays listed when empty. */
+export function scanFolders(pages: readonly HeldPage[], off: readonly string[]): ScanFolder[] {
+  const marks = new Set(off.map((f) => `${f}/`));
+  const out = new Map<string, ScanFolder>();
+  const at = (path: string, isOff: boolean): ScanFolder => {
+    let f = out.get(path);
+    if (!f) out.set(path, (f = { path, pages: [], size: 0, here: 0, server: 0, off: isOff }));
+    return f;
+  };
+  for (const f of off) if (!folderOff(f, marks)) at(f, true);
+  for (const p of pages) {
+    const k = pageKey(p.path);
+    const over = folderOff(k, marks);
+    const f = at(over || k.slice(0, Math.max(0, k.lastIndexOf('/'))), !!over);
+    f.pages.push(p.path);
+    f.size += p.size;
+    if (p.here) f.here += 1;
+    if (p.server) f.server += 1;
+  }
+  return [...out.values()].sort((a, b) => natural(a.path, b.path));
 }
 
 /** The pages that are not hidden, in the order given. */
