@@ -5,6 +5,7 @@
 //
 // Two ways to reach a folder: the desktop app by its real path, a Chromium browser by a directory
 // handle. Safari and Firefox have neither (`canMakeFolders()` is false), and keep the shelf only.
+import { homeRel } from './local-pages';
 import { engine } from './engine';
 import { EXT } from './cavefile';
 import { PHOTO_DIR } from './photo-files';
@@ -183,7 +184,7 @@ export async function writeScans(home: Home, found: Map<string, Blob>): Promise<
   try {
     if (!(await allowed(home.handle, true))) return `The scans are kept with the cave in this browser, but were not written to ${home.label}/scans because the browser was not allowed to change that folder.`;
     const dir = await scansIn(home.handle, plan);
-    for (const [path, blob] of found) await writeAt(dir, path, new Uint8Array(await blob.arrayBuffer()));
+    for (const [path, blob] of found) await writeAt(dir, homeRel(path), new Uint8Array(await blob.arrayBuffer()));
     return '';
   } catch (e) {
     return `The scans are kept with the cave in this browser, but could not be written to ${home.label}/scans: ${e instanceof Error ? e.message : String(e)}`;

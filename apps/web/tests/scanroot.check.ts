@@ -1,6 +1,6 @@
 // The scans folder the desktop app remembers for each cave (lib/local-pages.ts: rootKey, readRoot, writeRoot,
 // forgetRoot), run against a fake storage, and which folder added pages are written into (scanWriteRoot). The desktop wiring in scans.svelte.ts is a thin layer over these.
-import { LEGACY_ROOT_KEY, addPrefix, caveKeyOf, folderRead, forgetRoot, listedHidden, readRoot, revealPlaces, rootKey, scanWriteRoot, writeRoot, type KeyValueStorage } from '../src/lib/local-pages.ts';
+import { LEGACY_ROOT_KEY, addPrefix, caveKeyOf, fileStillUsed, folderRead, homeNames, homeRel, forgetRoot, listedHidden, readRoot, revealPlaces, rootKey, scanWriteRoot, writeRoot, type KeyValueStorage } from '../src/lib/local-pages.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => {
@@ -63,6 +63,14 @@ ok(addPrefix(H, '/elsewhere/2025 Scans', '2025 Scans') === '2025 Scans', 'a fold
 ok(addPrefix(H, H, 'scans') === '' && addPrefix(H, `${H}/2025 Scans/May`, 'May') === '2025 Scans/May', "the cave's own scans folder, or one inside it: pages keep the paths they have there");
 ok(addPrefix('', '/x/scans', 'scans') === 'scans' && addPrefix(H, '', 'scans') === 'scans' && addPrefix(H, `${H}2`, 'scans2') === 'scans2', 'no cave folder, no known source, or only a similar name');
 ok(addPrefix(H, H, 'scans', ['scans/2024/p.jpg']) === 'scans' && addPrefix(H, H, 'scans', ['2024/p.jpg']) === '', 'a cave that already files them under the name goes on doing so');
+const named = (disk: string[], kept: string[]) => [...homeNames(disk, kept)].map((x) => x.join('>')).join();
+ok(named(['24/a.jpg', '24/b.jpg'], ['scans/24/a.jpg']) === '24/a.jpg>scans/24/a.jpg,24/b.jpg>scans/24/b.jpg', 'a cave that files pages under scans/ lists each file once, new files beside them');
+ok(named(['24/a.jpg'], ['24/a.jpg']) === '' && named(['24/a.jpg'], []) === '', 'a cave that does not keeps the plain names');
+ok(named(['a.jpg', 'b.jpg', 'c.jpg'], ['scans/a.jpg', 'b.jpg']) === 'a.jpg>scans/a.jpg', 'a cave with both: each by the name it is kept by');
+ok(homeRel('scans/24/a.jpg') === '24/a.jpg' && homeRel('24/scans/a.jpg') === '24/scans/a.jpg', 'a page’s place in the folder');
+ok(fileStillUsed('24/a.jpg', ['24/a.jpg', 'scans/24/a.jpg'], new Set(['24/a.jpg'])), 'the file stays while its other page does');
+ok(!fileStillUsed('24/a.jpg', ['24/a.jpg', 'scans/24/a.jpg'], new Set(['24/a.jpg', 'scans/24/a.jpg'])), 'and goes when both go');
+ok(!fileStillUsed('24/a.jpg', ['24/a.jpg', '25/a.jpg'], new Set(['24/a.jpg'])), 'another folder’s page of the same name is another file');
 ok(addPrefix('C:\\T\\scans', 'C:\\T\\scans\\A', 'A') === 'A', 'Windows paths');
 
 // where Reveal looks, in order

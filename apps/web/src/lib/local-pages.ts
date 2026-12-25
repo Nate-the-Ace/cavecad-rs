@@ -350,6 +350,28 @@ export function revealPlaces(rel: string, at: { root: string; home: string; adde
   return out;
 }
 
+/** A page's place inside the cave's own `scans/` folder, whether or not the cave files it under that folder's name. */
+export function homeRel(path: string): string {
+  return path.startsWith('scans/') ? path.slice(6) : path;
+}
+/**
+ * What the pages read from the cave's own `scans/` folder are called in the cave. A cave may keep its pages under the folder's
+ * name (`scans/2024/p.jpg`) while the folder itself says `2024/p.jpg`: one file, which must be one page. `kept`: the paths the
+ * cave keeps. Gives back only the names that change.
+ */
+export function homeNames(onDisk: Iterable<string>, kept: Iterable<string>): Map<string, string> {
+  const have = new Set(kept);
+  const under = [...have].some((p) => p.startsWith('scans/')) && ![...have].some((p) => !p.startsWith('scans/'));
+  const out = new Map<string, string>();
+  for (const p of onDisk) if (!p.startsWith('scans/') && !have.has(p) && (under || have.has(`scans/${p}`))) out.set(p, `scans/${p}`);
+  return out;
+}
+/** Whether a page not being deleted is the same real file as `path`, so the file must stay. */
+export function fileStillUsed(path: string, listed: Iterable<string>, deleting: ReadonlySet<string>): boolean {
+  for (const p of listed) if (p !== path && !deleting.has(p) && homeRel(p) === homeRel(path)) return true;
+  return false;
+}
+
 /**
  * After the cave's scans folder was read: every page ever seen in it (`seen`, null when it was never noted) and those
  * whose file is gone. The first time, a hidden page with no file counts as gone; later only a file that was there. A

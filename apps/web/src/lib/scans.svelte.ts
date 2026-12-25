@@ -19,7 +19,7 @@ import { room } from './room.svelte';
 import { readOnly } from './readonly';
 import { shelf } from './shelf.svelte';
 import { currentHome, homeScansPath, writeScans } from './cavefolder.svelte';
-import { LEGACY_ROOT_KEY, addPrefix, caveKeyOf, cleanPath, folderRead, listedHidden, mergeAction, planAdd, readRoot, revealPlaces, scanPathOfKey, scanStoreKey, scanWriteRoot, storageMessage, writeRoot, type KeyValueStorage } from './local-pages';
+import { LEGACY_ROOT_KEY, addPrefix, caveKeyOf, cleanPath, fileStillUsed, folderRead, homeNames, homeRel, listedHidden, mergeAction, planAdd, readRoot, revealPlaces, scanPathOfKey, scanStoreKey, scanWriteRoot, storageMessage, writeRoot, type KeyValueStorage } from './local-pages';
 import { allPages, idbPages, scansDb } from './local-pages-idb';
 
 interface DirHandle {
@@ -62,8 +62,23 @@ export const scans = $state({
   fetched: 0,
 });
 
+/** A page read from the cave's own folder takes the name the cave keeps it by, so one file is never listed as two pages. */
+function nameHomePages() {
+  if (!fromHome.size) return;
+  const kept = [...pages.list.map((pg) => pg.path), ...fromLocal, ...pendingLocal.keys()];
+  for (const [from, to] of homeNames(fromHome, kept)) {
+    const f = files.get(from);
+    files.delete(from);
+    fromHome.delete(from);
+    fromHome.add(to);
+    if (f && !files.has(to)) files.set(to, f);
+    if (scans.selected === from) scans.selected = to;
+  }
+}
+
 /** Lists the cave's own pages and this machine's together (each path once); what is shown leaves out hidden pages. */
 function syncPaths() {
+  nameHomePages();
   const all = new Set([...files.keys()].filter((p) => !isDerived(p)));
   for (const pg of pages.list) all.add(pg.path);
   const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -143,9 +158,12 @@ const writeSeen = (root: string, seen: string[]) => {
   }
 };
 
+/** The two names the cave may keep a file of its own `scans/` folder by. */
+const bothNames = (p: string): string[] => [homeRel(p), `scans/${homeRel(p)}`];
+
 /** Notes what the cave's scans folder holds now, so a page deleted from it leaves the Hidden list. */
 function noteFolder(root: string, onDisk: string[]) {
-  const r = folderRead(readSeen(root), onDisk.map(pageKey), hiddenNow());
+  const r = folderRead(readSeen(root), onDisk.map(pageKey).flatMap(bothNames), hiddenNow());
   writeSeen(root, r.seen);
   goneFiles = r.gone;
   syncPaths();
@@ -166,7 +184,7 @@ export async function lookAtFolder(): Promise<void> {
 
 /** Pages just added are not gone, whatever was noted before; the next look at the folder notes the ones written there. */
 function noteAdded(paths: Iterable<string>) {
-  const fresh = new Set([...paths].map(pageKey));
+  const fresh = new Set([...paths].map(pageKey).flatMap(bothNames));
   if (goneFiles.size) goneFiles = new Set([...goneFiles].filter((p) => !fresh.has(p)));
   const home = currentHome();
   const root = isDesktop() && home ? homeScansPath(home) : '';
@@ -286,7 +304,9 @@ async function writeToFolder(found: Map<string, Blob>, source: string): Promise<
   if (!root) return '';
   let failed = 0;
   const wrote: string[] = [];
-  for (const [path, blob] of found) {
+  const own = !!home && root === homeScansPath(home);
+  for (const [page, blob] of found) {
+    const path = own ? homeRel(page) : page; // never a scans/ inside the cave's own scans/
     try {
       if ((await writeScanNative(root, path, new Uint8Array(await blob.arrayBuffer()))) === path) wrote.push(path);
     } catch {
@@ -295,7 +315,7 @@ async function writeToFolder(found: Map<string, Blob>, source: string): Promise<
   }
   // these files are in the folder now: one deleted from it later is known to be gone
   const seen = readSeen(root);
-  if (seen) writeSeen(root, [...new Set([...seen, ...wrote.map(pageKey)])]);
+  if (seen) writeSeen(root, [...new Set([...seen, ...wrote.map(pageKey).flatMap(bothNames)])]);
   if (!failed) return '';
   return failed === 1 && found.size === 1 ? 'The page was kept, but could not be written to the scans folder.' : `The pages were kept, but ${failed === found.size ? 'they' : `${failed} of them`} could not be written to the scans folder.`;
 }
@@ -611,11 +631,13 @@ export async function deletePages(paths: string[]): Promise<void> {
       if (problem) said.push(problem);
     }
   }
+  const going = new Set(todo);
   const done: string[] = [];
   let stuck = 0;
   for (const p of todo) {
     try {
-      if (root) await trashScanNative(root, p);
+      // the real file goes only when no page that stays is the same file
+      if (root && !fileStillUsed(p, scans.paths, going) && !(await trashScanNative(root, p)) && homeRel(p) !== p) await trashScanNative(root, homeRel(p));
       if (key) await idbPages.remove(key, scanStoreKey(p));
       done.push(p);
     } catch {
