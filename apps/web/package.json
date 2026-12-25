@@ -9,6 +9,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "test:ask": "node --experimental-strip-types tests/ask.check.ts",
     "test:app-version": "node --experimental-strip-types tests/app-version.check.ts",
+    "test:desktop-escape": "node --experimental-strip-types tests/desktop-escape.check.ts",
     "test:units": "node --experimental-strip-types tests/units.check.ts",
     "test:aliases": "node --experimental-strip-types tests/aliases.check.ts",
     "test:join": "node --experimental-strip-types tests/join.check.ts",

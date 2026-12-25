@@ -3,6 +3,7 @@ import App from './App.svelte';
 import './app.css';
 import { startTheme } from './lib/theme';
 import { startDebugBridge } from './lib/debug-bridge';
+import { keepEscape } from './lib/desktop-escape';
 import { installNativeBluetooth } from './lib/native-bluetooth';
 
 // A service worker from an earlier experiment would serve stale files; never keep one in dev.
@@ -17,6 +18,9 @@ if (import.meta.env.DEV) void import('./lib/sync-dev').then((m) => m.installSync
 
 // Test builds of the desktop app: the page half of the debug bridge, started first so it hears the whole log.
 if (import.meta.env.VITE_UPDATE_CHANNEL === 'dev' && '__TAURI_INTERNALS__' in window) startDebugBridge();
+
+// The desktop app: Escape ends things in CaveCAD and never takes the window out of full screen. Before anything listens for keys.
+keepEscape();
 
 // The desktop app has no Web Bluetooth: give the page the app's own (instrument code is the same as in Chrome).
 installNativeBluetooth();
