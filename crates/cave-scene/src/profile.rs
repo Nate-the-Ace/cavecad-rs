@@ -581,6 +581,8 @@ pub struct BandAxis {
     /// The plan direction `[east, north]` (unit) in which `s` grows at this station: the mean of
     /// its band legs' directions; a pitch takes the nearest band leg that has one, else north.
     pub along: [f64; 2],
+    /// Where the station is in the cave: east, north, up in metres.
+    pub at: [f64; 3],
 }
 
 /// Every station of a run's band with its band position and ground direction (see [`BandAxis`]),
@@ -634,6 +636,10 @@ pub fn profile_axes(doc: &Document, key: &str, use_adjustment: bool) -> Option<V
                     label: x.label.clone(),
                     s: x.s,
                     z: x.z,
+                    at: s
+                        .positions
+                        .get(&x.id)
+                        .map_or([0.0, 0.0, x.z], |p| [p.x, p.y, p.z]),
                     along: if l > 1e-6 {
                         [sum[0] / l, sum[1] / l]
                     } else {
@@ -776,6 +782,15 @@ mod tests {
         let scene = profile_scene(&cave(), "A", false).unwrap();
         for (a, d) in ax.iter().zip(&scene.stations) {
             assert_eq!((a.s, a.z), (d.s, d.z), "the band's own positions");
+            assert!(
+                (a.at[2] - a.z).abs() < 1e-9,
+                "the band's height is the cave's"
+            );
+        }
+        // along the band is as far as along the ground, so a drawing folds onto the legs without stretching
+        for w in ax.windows(2) {
+            let plan = (w[1].at[0] - w[0].at[0]).hypot(w[1].at[1] - w[0].at[1]);
+            assert!((plan - (w[1].s - w[0].s)).abs() < 1e-6, "{plan}");
         }
         assert!(profile_axes(&cave(), "nope", false).is_none());
     }

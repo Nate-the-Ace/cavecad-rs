@@ -10,6 +10,7 @@ import { untrack } from 'svelte';
 import { baseName, isDesktop, listScansNative, pickFolderNative, readScanNative, revealNative, trashScanNative, typeOf, writeScanNative } from './desktop';
 import { folderOff, isDerived, isHiddenPage, pageKey, type HeldPage, scanKind, shownPages, type ScanKind } from './scan-tree';
 import { cleanPixels, inkOf } from './scan-clean';
+import { CleanCache } from './clean-cache';
 import { insidePolygon, scanOutline } from './scan-draw';
 import { parseScanRef, piecePath, scanRefId } from './scan-ref';
 import { engine, type ScanPlacement } from './engine';
@@ -615,9 +616,7 @@ export function forgetPage(path: string) {
   pendingLocal.delete(path);
   fromHome.delete(path);
   images.delete(path);
-  const cl = cleanCache.get(path);
-  if (cl?.url) URL.revokeObjectURL(cl.url);
-  cleanCache.delete(path);
+  cleanCache.forget(path);
   const u = mapUrls.get(path);
   if (u) URL.revokeObjectURL(u);
   mapUrls.delete(path);
@@ -1224,18 +1223,19 @@ export function scanImage(path: string, redraw: () => void): HTMLImageElement | 
 
 /** Counts cleaned pictures as they become ready, so a view that draws them can redraw (read it to follow). */
 export const cleaned = $state({ ready: 0 });
-type Clean = { key: string; canvas: HTMLCanvasElement | null; url: string | null; waiting: (() => void)[] };
-/** One cleaned picture per page: the newest strength and ink colour asked for (an older one is let go). */
-const cleanCache = new Map<string, Clean>();
+type Clean = { canvas: HTMLCanvasElement | null; url: string | null; waiting: (() => void)[] };
+/** The cleaned pictures, by page and by strength and ink colour. */
+const cleanCache = new CleanCache<Clean>((c) => c.url && URL.revokeObjectURL(c.url), () => performance.now());
+const cleanKey = (strength: number, inkCss: string): string => `${strength.toFixed(2)}|${inkCss}`;
 
 /**
  * The page with "Clean paper" applied (scan-clean.ts): pencil and black ink in `inkCss`, paper and the printed grid
  * see-through. `null` while it is being made (in the background, so a view never stalls); `redraw` is called then.
  */
 export function cleanScan(path: string, strength: number, inkCss: string, redraw?: () => void): HTMLCanvasElement | null {
-  const key = `${strength.toFixed(2)}|${inkCss}`;
-  let c = cleanCache.get(path);
-  if (c?.key === key) {
+  const key = cleanKey(strength, inkCss);
+  const c = cleanCache.get(path, key);
+  if (c) {
     if (!c.canvas && redraw && !c.waiting.includes(redraw)) c.waiting.push(redraw);
     return c.canvas;
   }
@@ -1244,12 +1244,10 @@ export function cleanScan(path: string, strength: number, inkCss: string, redraw
     redraw?.();
   });
   if (!img) return null;
-  if (c?.url) URL.revokeObjectURL(c.url);
-  c = { key, canvas: null, url: null, waiting: redraw ? [redraw] : [] };
-  cleanCache.set(path, c);
-  const job = c;
+  const job: Clean = { canvas: null, url: null, waiting: redraw ? [redraw] : [] };
+  cleanCache.set(path, key, job);
   setTimeout(() => {
-    if (cleanCache.get(path) !== job) return; // asked again with other settings meanwhile
+    if (cleanCache.get(path, key) !== job) return; // the page was let go meanwhile
     const canvas = document.createElement('canvas');
     canvas.width = img.naturalWidth;
     canvas.height = img.naturalHeight;
@@ -1270,12 +1268,13 @@ export function cleanScan(path: string, strength: number, inkCss: string, redraw
 export function cleanUrl(path: string, strength: number, inkCss: string): string | null {
   const canvas = cleanScan(path, strength, inkCss);
   if (!canvas) return null;
-  const c = cleanCache.get(path)!;
+  const key = cleanKey(strength, inkCss);
+  const c = cleanCache.get(path, key)!;
   if (c.url) return c.url;
   if (!c.waiting.length) {
     c.waiting.push(() => {}); // marks the address as on its way
     canvas.toBlob((blob) => {
-      if (cleanCache.get(path) !== c || !blob) return;
+      if (cleanCache.get(path, key) !== c || !blob) return;
       c.url = URL.createObjectURL(blob);
       c.waiting.length = 0;
       cleaned.ready++;
@@ -1370,7 +1369,6 @@ export function clearScans() {
   forgetSelection();
   for (const u of mapUrls.values()) URL.revokeObjectURL(u);
   mapUrls.clear();
-  for (const c of cleanCache.values()) if (c.url) URL.revokeObjectURL(c.url);
   cleanCache.clear();
   files.clear();
   images.clear();

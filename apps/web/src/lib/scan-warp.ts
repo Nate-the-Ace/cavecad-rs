@@ -41,10 +41,10 @@ export interface Grid {
 
 const CELLS = 24;
 
-/** The grid over the box `[x0, y0, w, h]` of the scan, carried through the warp. */
-export function warpGrid(w: Warp, box: { x0: number; y0: number; w: number; h: number }): Grid {
-  const cols = CELLS;
-  const rows = CELLS;
+/** The grid over the box `[x0, y0, w, h]` of the scan, carried through the warp (`cells` each way; one does for a plain placement). */
+export function warpGrid(w: Warp, box: { x0: number; y0: number; w: number; h: number }, cells = CELLS): Grid {
+  const cols = cells;
+  const rows = cells;
   const src: [number, number][] = [];
   const dst: [number, number][] = [];
   for (let j = 0; j <= rows; j++) {

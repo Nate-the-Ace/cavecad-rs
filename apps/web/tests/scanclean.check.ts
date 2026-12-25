@@ -1,5 +1,6 @@
 // "Clean paper": pencil and black ink stay, the printed coloured grid and the paper go. Pages are built from colours
 // measured on real Truitt scans (a flatbed page and a phone-scanner page).
+import { CleanCache } from '../src/lib/clean-cache.ts';
 import { cleanPixels, inkOf, thresholds } from '../src/lib/scan-clean.ts';
 
 let bad = 0;
@@ -45,6 +46,24 @@ cleanPixels(soft.p, soft.w, soft.h, 1, [25, 25, 25]);
 ok(soft.a(157, 50) < flat.a(157, 50), 'at full strength faint pencil fades more');
 
 ok(inkOf('#1a2b3c').join(',') === '26,43,60' && inkOf('#fff').join(',') === '255,255,255' && inkOf('rgb(10, 20, 30)').join(',') === '10,20,30' && inkOf('oops').join(',') === '25,25,25', 'ink colours read from CSS');
+
+// a page drawn at several strengths at once keeps each picture (one per page made them push each other out for ever)
+{
+  let now = 0;
+  const gone: string[] = [];
+  const c = new CleanCache<string>((v) => gone.push(v), () => now);
+  for (const k of ['a', 'b', 'c', 'd']) c.set('p', k, k);
+  ok(['a', 'b', 'c', 'd'].every((k) => c.get('p', k) === k) && !gone.length, 'four looks in use are all kept');
+  now = 40_000;
+  c.get('p', 'c');
+  c.set('p', 'e', 'e');
+  ok(gone.join() === 'a,b' + ',d' && c.get('p', 'c') === 'c' && c.get('p', 'e') === 'e', `strengths tried and left are let go: ${gone}`);
+  c.set('q', 'a', 'q');
+  c.forget('p');
+  ok(c.get('p', 'c') === undefined && c.get('q', 'a') === 'q', 'forgetting a page leaves the others');
+  c.clear();
+  ok(gone.length === 6, 'clearing lets go of all');
+}
 
 if (bad) { console.log(`${bad} failed`); process.exit(1); }
 console.log('scan clean: all ok');

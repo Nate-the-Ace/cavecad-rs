@@ -231,6 +231,7 @@
     const photoActual = photoSize;
     const terrain = surface.terrain;
     const photoOn = option('surfacePhoto', true);
+    const profileOn = cave.showSections.profileSketches; // the Profile's scans stand up along their runs with its lines
     const engineLoaded = loaded; // nothing can be asked of the engine before it has loaded
     untrack(() => {
       if (!view || !engineLoaded) return;
@@ -263,6 +264,15 @@
               return url ? { key: `${p.trip}/${named}${look.clean ? `#clean${look.strength}${scanInk}` : ''}`, url, matrix: p.matrix, z: surveyZ, plane: planeFor(p.stations), height: heightFor(p.stations), opacity: look.opacity, trim: p.trim, warp: p.warp, ref, selected: pickedScans.has(ref) } : null;
             })
             .filter((p): p is NonNullable<typeof p> => p !== null);
+      for (const { run, axes, scans: placed } of profileOn ? engine.scanProfilePlacements(cave.adjusted) : []) {
+        for (const p of placed) {
+          if (!scanTripShown(p.trip) || !have(p.path)) continue;
+          const look = p.look ?? SCAN_LOOK_DEFAULT;
+          const ref = scanRefId({ trip: p.trip, view: `profile:${run}`, path: piecePath(p.path, p.piece) });
+          const url = look.clean ? cleanUrl(p.path, look.strength, scanInk) : mapUrl(p.path);
+          if (url) list.push({ key: `${ref}${look.clean ? `#clean${look.strength}${scanInk}` : ''}`, url, matrix: p.matrix, z: surveyZ, stand: axes, opacity: look.opacity, trim: p.trim, warp: p.warp, ref, selected: pickedScans.has(ref) });
+        }
+      }
       if (photoOn && photoUrl && layers?.photo_matrix) {
         // The picture must cover the recorded window whatever size the service sent: scale the pixel columns by recorded / actual.
         const m = layers.photo_matrix.slice();
@@ -1097,7 +1107,7 @@
           <label><input type="checkbox" checked={walls} onchange={(e) => setOption('showWalls', e.currentTarget.checked)} /> Walls</label>
           <label><input type="checkbox" checked={passage} onchange={(e) => setOption('showPassage', e.currentTarget.checked)} /> Passage</label>
           <label title="Show what is drawn on the Map (walls, rocks, symbols, notes). Always shown while you draw."><input type="checkbox" checked={cave.showSections.planSketches} onchange={(e) => setShowSections('planSketches', e.currentTarget.checked)} /> Plan sketches</label>
-          <label title="Show the Profile's sketches standing up along their runs in a 3D view. Seen straight from above they are edge-on, so they fade out there."><input type="checkbox" checked={cave.showSections.profileSketches} onchange={(e) => setShowSections('profileSketches', e.currentTarget.checked)} /> Profile sketches (3D)</label>
+          <label title="Show the Profile's scans and sketches standing up along their runs in a 3D view. Seen straight from above they are edge-on, so they fade out there."><input type="checkbox" checked={cave.showSections.profileSketches} onchange={(e) => setShowSections('profileSketches', e.currentTarget.checked)} /> Profile sketches (3D)</label>
           <label title="Show the cross sections drawn at stations, next to their stations (drag one to place it)"><input type="checkbox" checked={cave.showSections.map} onchange={(e) => setShowSections('map', e.currentTarget.checked)} /> Sections</label>
           <!-- no Fill gaps, Measured tube, Passage or Colour here: the phone draws no 3D passage -->
           {/if}

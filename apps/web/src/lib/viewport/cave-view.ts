@@ -29,6 +29,7 @@ import { drawing, fillLength, parseStyle, patternName, styleFor } from '../line-
 import { lineMarksPx, strokeMarksPx } from '../pattern-draw';
 import { dashMetres } from '../dash';
 import { affineWarp, warpGrid, type Warp } from '../scan-warp';
+import { standUp, type RunPoint } from '../scan-stand';
 import { drawHalo, type HaloLine } from '../halo';
 import { LOCKED_ALPHA, ornamentFor, refreshFlipped } from '../section-glyph';
 import { drawCursor } from '../presence-draw';
@@ -1267,9 +1268,10 @@ export class CaveView {
    * Draws scans placed under the map. Each is a picture whose pixels are carried to the map by
    * `matrix` (pixel from the top left, y down, to east and north in metres), shown at `opacity` and
    * at height `z`. Drawn before the lines and without depth, so the passage never hides it and the
-   * survey is drawn over it.
+   * survey is drawn over it. With `stand` (a run's stations) the picture is a Profile's: `matrix` and `warp` carry its pixels to
+   * metres along the run and up, and it stands along the run, fading out seen from above as the Profile's lines do.
    */
-  setScans(list: { key: string; url: string; matrix: number[]; z: number; opacity: number; trim?: [number, number][] | null; warp?: Warp | null; plane?: [number, number, number] | null; height?: ((x: number, y: number) => number) | null; order?: number; ref?: string; selected?: boolean }[]) {
+  setScans(list: { key: string; url: string; matrix: number[]; z: number; opacity: number; trim?: [number, number][] | null; warp?: Warp | null; plane?: [number, number, number] | null; height?: ((x: number, y: number) => number) | null; stand?: RunPoint[]; order?: number; ref?: string; selected?: boolean }[]) {
     const keep = new Set(list.map((l) => l.key));
     for (const [key, s] of this.scans) {
       if (!keep.has(key)) this.removeScan(key, s);
@@ -1348,7 +1350,7 @@ export class CaveView {
     this.requestRender();
   }
 
-  private placeScan(mesh: THREE.Mesh, item: { matrix: number[]; z: number; opacity: number; warp?: Warp | null; plane?: [number, number, number] | null; height?: ((x: number, y: number) => number) | null; ref?: string; selected?: boolean }) {
+  private placeScan(mesh: THREE.Mesh, item: { matrix: number[]; z: number; opacity: number; warp?: Warp | null; plane?: [number, number, number] | null; height?: ((x: number, y: number) => number) | null; stand?: RunPoint[]; ref?: string; selected?: boolean }) {
     // which scan it is (for a click to pick it), and a picked one tinted in the accent colour (it follows any warp)
     mesh.userData.ref = item.ref ?? '';
     (mesh.material as THREE.MeshBasicMaterial).color.copy(item.selected ? this.theme.accent : new THREE.Color(0xffffff));
@@ -1356,7 +1358,18 @@ export class CaveView {
     const flat = mesh.userData.flat as THREE.BufferGeometry;
     // The scan lies in the plane z = a + b x + c y through its stations (flat at `z` when it has no plane).
     const [pa, pb, pc] = item.plane ?? [item.z, 0, 0];
-    if (item.warp || item.height) {
+    mesh.userData.opacity = item.opacity;
+    mesh.userData.stands = !!item.stand;
+    if (item.stand) {
+      const box = mesh.userData.box as { x0: number; y0: number; w: number; h: number };
+      const { pos, px } = standUp(warpGrid(item.warp ?? affineWarp(m), box, item.warp ? undefined : 1), item.stand);
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(px.map((v, i) => (i % 2 ? 1 - (v - box.y0) / box.h : (v - box.x0) / box.w))), 2));
+      if (mesh.geometry !== flat) mesh.geometry.dispose();
+      mesh.geometry = g;
+      mesh.matrix.identity();
+    } else if (item.warp || item.height) {
       // A rubber sheet, or a scan laid over ground that rises and falls: a grid over the picture, each node where the warp puts it, so the matrix is only the height.
       const box = mesh.userData.box as { x0: number; y0: number; w: number; h: number };
       const grid = item.warp ? warpGrid(item.warp, box) : warpGrid(affineWarp(m), box);
@@ -3185,9 +3198,20 @@ export class CaveView {
     this.render();
   }
 
+  /** A Profile's scans fade out seen from above, as its lines do: they are edge-on there. */
+  private fadeStanding() {
+    const seen = this.verticalDrawingVisibility;
+    for (const { mesh } of this.scans.values()) {
+      if (!mesh.userData.stands) continue;
+      mesh.visible = seen > 0;
+      (mesh.material as THREE.MeshBasicMaterial).opacity = (mesh.userData.opacity as number) * seen;
+    }
+  }
+
   private render() {
     this.ensureGrid();
     this.fadeGrid();
+    this.fadeStanding();
     // A lamp on the camera lights whatever you are looking at, from any angle.
     this.headlamp.position.copy(this.camera.position);
     this.headlamp.target.position.copy(this.controls.target);

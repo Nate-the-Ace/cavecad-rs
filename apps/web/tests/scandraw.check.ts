@@ -1,4 +1,6 @@
 import { insidePolygon, scanOutline, scanToView, screenMatrix } from '../src/lib/scan-draw.ts';
+import { standUp, type RunPoint } from '../src/lib/scan-stand.ts';
+import { affineWarp, warpGrid } from '../src/lib/scan-warp.ts';
 import { parseScanRef, piecePath, scanRefId } from '../src/lib/scan-ref.ts';
 
 let bad = 0;
@@ -30,6 +32,39 @@ ok(Math.abs(tx - -0.2) < 1e-9 && Math.abs(ty - -1) < 1e-9, `turned scan: ${tx},$
   const ref = { trip: 'T1', view: 'section:abc', path: 'scans/2024/p 1.jpg|#2' };
   ok(JSON.stringify(parseScanRef(scanRefId(ref))) === JSON.stringify(ref) && parseScanRef('nope') === null, 'a scan pick id round-trips');
   ok(piecePath('a.jpg', 1) === 'a.jpg' && piecePath('a.jpg', 3) === 'a.jpg|#3', 'piece paths as the engine keys them');
+}
+
+// a scan placed in a Profile stands up in the cave along its run, bending where the run bends
+{
+  // 1 px = 0.1 m: the picture covers s -5..25 and z 10 down to -10
+  const grid = warpGrid(affineWarp([0.1, 0, -5, 0, -0.1, 10]), { x0: 0, y0: 0, w: 300, h: 200 }, 1);
+  // 10 m north, a 6 m pitch, then 10 m east
+  const run: RunPoint[] = [
+    { s: 0, z: 0, at: [100, 200, 0] },
+    { s: 10, z: 0, at: [100, 210, 0] },
+    { s: 10, z: -6, at: [100, 210, -6] },
+    { s: 20, z: -6, at: [110, 210, -6] },
+  ];
+  // where a point of the band belongs: north up to the pitch, east after it, height as it is, on past both ends
+  const want = (s: number, z: number) => (s <= 10 ? [100, 200 + s, z] : [100 + (s - 10), 210, z]);
+  const { pos, px } = standUp(grid, run);
+  let off = 0;
+  let area = 0;
+  for (let i = 0; i < pos.length / 3; i++) {
+    const w = want(px[i * 2] * 0.1 - 5, 10 - px[i * 2 + 1] * 0.1);
+    off = Math.max(off, Math.hypot(pos[i * 3] - w[0], pos[i * 3 + 1] - w[1], pos[i * 3 + 2] - w[2]));
+  }
+  for (let t = 0; t < pos.length; t += 9) {
+    const u = [0, 1, 2].map((k) => pos[t + 3 + k] - pos[t + k]);
+    const v = [0, 1, 2].map((k) => pos[t + 6 + k] - pos[t + k]);
+    area += Math.hypot(u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]) / 2;
+  }
+  ok(pos.length > 0 && off < 1e-6, `every corner lands where a line traced there would: ${off}`);
+  ok(Math.abs(area - 30 * 20) < 1e-6, `nothing is lost, doubled or cut across the bend: ${area}`);
+  // a run that only goes down has no direction: it stands north, as its lines do, and keeps its size
+  const pit = standUp(grid, [{ s: 0, z: 0, at: [1, 2, 0] }, { s: 0, z: -30, at: [1, 2, -30] }]);
+  ok(pit.pos.length === 18 && pit.pos.every((v, i) => i % 3 !== 0 || v === 1) && Math.max(...pit.pos.filter((_, i) => i % 3 === 1)) === 27, 'a pit stands facing one way');
+  ok(standUp(grid, []).pos.length === 0, 'no stations: nothing');
 }
 
 if (bad) process.exit(1);

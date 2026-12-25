@@ -585,6 +585,21 @@ fn pixel_size(m: &[f64; 6]) -> f64 {
     (m[0] * m[4] - m[1] * m[3]).abs().sqrt()
 }
 
+/// The runs whose Profile has a scan matched in it, in name order: the views `profile:<run>` worth asking for placements.
+pub fn profile_runs(doc: &Document) -> Vec<String> {
+    let mut out = std::collections::BTreeSet::new();
+    for trip in crate::trip_order(doc) {
+        let Some(e) = doc.entity(trip) else { continue };
+        for (k, text) in e.map(Field::TripScanAlign) {
+            let run = crate::split_key(&k).and_then(|(view, _)| view.strip_prefix("profile:"));
+            if let Some(run) = run.filter(|_| Alignment::decode(&text).is_some()) {
+                out.insert(run.to_string());
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
 /// Every scan with enough matches in `view`, placed from where its stations are now in that view:
 /// one entry per page and sketch, from the first trip in the notebook's order that keeps matches
 /// for it in this view.

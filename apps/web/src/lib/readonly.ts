@@ -307,7 +307,7 @@ export const READS: readonly string[] = [
   'scanPageTrips',
   'scanHolder',
   'scanKeptPages',
-  'scanPlacements',
+  'scanPlacements', 'scanProfilePlacements',
   'scanLook',
   'scanViewStations',
   'scanAlignment',

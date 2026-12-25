@@ -15,7 +15,7 @@ mod trips;
 
 pub use align::{
     Alignment, Anchor, Fit, FitMode, Pair, Placed, Positions, Target, Tps, add_anchor, alignment,
-    fit, keep_matches, placements, remove_anchor, rubber, set_alignment, set_mode,
+    fit, keep_matches, placements, profile_runs, remove_anchor, rubber, set_alignment, set_mode,
 };
 pub use hidden::{
     FOLDER_OFF_KEY, HIDDEN_KEY, folders_off, hidden, hidden_id, is_hidden, set_folders_off,

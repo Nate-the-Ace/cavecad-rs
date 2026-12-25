@@ -2728,6 +2728,37 @@ mod tests {
     }
 
     #[test]
+    fn scans_placed_in_a_profile_come_with_the_runs_way_through_the_cave() {
+        open_demo(
+            r#"{"unit":"m","name":"t","shots":[
+            {"from":"A1","to":"A2","distance":10,"azimuth":0,"inclination":0},
+            {"from":"A2","to":"A3","distance":8,"azimuth":90,"inclination":-5}]}"#,
+        );
+        assert_eq!(scan_profile_placements(true), "[]");
+        let runs: Vec<serde_json::Value> = serde_json::from_str(&profile_runs(true)).unwrap();
+        let run = runs[0]["key"].as_str().unwrap();
+        let view = format!("profile:{run}");
+        let st: Vec<serde_json::Value> =
+            serde_json::from_str(&scan_view_stations(&view, true)).unwrap();
+        let trip = scan_holder("book/p1.png", "");
+        for (i, px) in [(0, 10.0), (1, 200.0)] {
+            let id = st[i]["id"].as_str().unwrap();
+            assert_eq!(
+                scan_add_anchor(&trip, &view, "book/p1.png", px, 50.0, id),
+                "ok"
+            );
+        }
+        let got: Vec<serde_json::Value> =
+            serde_json::from_str(&scan_profile_placements(true)).unwrap();
+        assert_eq!(got.len(), 1, "only the run that has a scan");
+        assert_eq!(got[0]["run"], run);
+        let same: serde_json::Value = serde_json::from_str(&scan_placements(&view, true)).unwrap();
+        assert_eq!(got[0]["scans"], same, "placed as the Profile places it");
+        assert!(got[0]["axes"][0]["at"].as_array().unwrap().len() == 3);
+        assert_eq!(scan_placements("map", true), "[]", "it is not a Map scan");
+    }
+
+    #[test]
     fn hiding_a_page_is_one_scans_edit_that_keeps_its_matches_and_undoes() {
         open_demo(CAVE);
         let trip = scan_holder("book/p1.png", "");
@@ -3981,6 +4012,37 @@ pub fn scan_placements(view: &str, adjusted: bool) -> String {
             .collect();
         serde_json::to_string(&cave_scans::placements(doc, view, &positions))
             .unwrap_or_else(|_| "[]".into())
+    })
+}
+
+/// Every scan placed in a Profile, with what it takes to stand it up in the cave: JSON `[{run, axes, scans}]`, one entry per
+/// run that has any. `axes` is `profile_axes` of the run and `scans` what `scan_placements` gives for `profile:<run>`.
+#[wasm_bindgen]
+pub fn scan_profile_placements(adjusted: bool) -> String {
+    #[derive(Serialize)]
+    struct Out {
+        run: String,
+        axes: Vec<cave_scene::BandAxis>,
+        scans: Vec<cave_scans::Placed>,
+    }
+    DOC.with(|d| {
+        let slot = d.borrow();
+        let Some(doc) = slot.as_ref() else {
+            return "[]".into();
+        };
+        let v: Vec<Out> = cave_scans::profile_runs(doc)
+            .into_iter()
+            .filter_map(|run| {
+                let axes = cave_scene::profile_axes(doc, &run, adjusted)?;
+                let positions: cave_scans::Positions = axes
+                    .iter()
+                    .filter_map(|a| Some((a.id.parse().ok()?, (a.s, a.z))))
+                    .collect();
+                let scans = cave_scans::placements(doc, &format!("profile:{run}"), &positions);
+                (!scans.is_empty()).then_some(Out { run, axes, scans })
+            })
+            .collect();
+        serde_json::to_string(&v).unwrap_or_else(|_| "[]".into())
     })
 }
 
