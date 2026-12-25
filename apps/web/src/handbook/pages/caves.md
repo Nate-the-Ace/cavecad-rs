@@ -18,3 +18,11 @@ The Caves window lists your caves and the samples; **New** starts a cave; **Surf
 ## Surface Data
 
 Surface Data is the aerial photo and the ground elevation above the cave, downloaded from USGS. They are kept with the cave and drawn under the [Map](map).
+
+To say where the cave is, choose **Change location…**:
+
+1. Type a town, creek or hollow in the search and press Enter. Add the state to narrow it ("Mill Hollow, KY"). Choosing a place moves the map there; it does not set the entrance.
+2. Click the entrance on the map. Switch between **Aerial** and **Topo** at its corner.
+3. Check the **Entrance station** and choose **Use this location**. In a cave with no stations yet, the entrance is made as A1.
+
+You can also type a coordinate, in the search or in **Coordinate** ("36.99, -86.44" or degrees, minutes and seconds). At the entrance itself, **Use my location** puts it where your device is. None of the rest needs the location permission.

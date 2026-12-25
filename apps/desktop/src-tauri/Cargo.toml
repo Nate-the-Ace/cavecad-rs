@@ -57,6 +57,8 @@ objc2 = "0.6"
 # these versions' SFSpeechRecognizer / SFSpeechURLRecognitionRequest bindings.
 objc2-foundation = "=0.3.2"
 objc2-speech = "=0.3.2"
+# Where this Mac is, for the entrance picker (src/location.rs): the web view cannot ask.
+objc2-core-location = { version = "=0.3.2", default-features = false, features = ["std", "CLError", "CLLocation", "CLLocationManager", "CLLocationManagerDelegate"] }
 block2 = "=0.6.2"
 
 # btleplug with one CaveCAD patch (vendor/btleplug-0.11.8/src/corebluetooth/internal.rs, start_discovery): a scan also

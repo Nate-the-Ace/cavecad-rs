@@ -145,6 +145,12 @@ export const writeAudioNative = (root: string, rel: string, bytes: Uint8Array): 
 /** A voice note's recording, straight from a cave's `audio/` folder. */
 export const readAudioNative = (root: string, rel: string): Promise<ArrayBuffer> => call('read_audio', { root, rel });
 
+/** Where this Mac is, asked of macOS (which prompts the first time); `null` in a browser. Throws `denied`, `nofix`, or `unsupported` where the web view is to be asked instead. */
+export const deviceLocationNative = async (): Promise<{ lat: number; lon: number; accuracy: number } | null> => (isDesktop() ? await call('device_location') : null);
+
+/** Opens the Mac's Location Services settings. */
+export const openLocationSettingsNative = (): Promise<void> => call('open_location_settings');
+
 /** True when this device can turn speech into text on the device itself (the iPhone, iPad, Android 13+ and Mac apps where the OS can). False in a browser, on Windows and on Linux. */
 export const speechAvailableNative = async (): Promise<boolean> => isDesktop() && (await call<boolean>('speech_available').catch(() => false));
 

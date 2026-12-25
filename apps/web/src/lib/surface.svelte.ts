@@ -8,6 +8,7 @@ import { download, load, requestKey, store, type Part } from './surface-files';
 import type { SurfaceParts } from './cavefile';
 import { cave, changed } from './cave.svelte';
 import { setSurfaceAdopter, setSurfacePartsSource } from './files';
+import { devicePosition, type Fix } from './locate';
 import { FOOT, formatLength, inUnits } from './units';
 import { sameTerrain, type Terrain } from './terrain';
 
@@ -406,18 +407,6 @@ queueMicrotask(() => {
   setSurfaceAdopter(adoptSurfaceParts);
 });
 
-/** The device's position from its GPS (one fix, as exact as it will give): coordinates stay on this screen. */
-function devicePosition(): Promise<{ lat: number; lon: number; accuracy: number }> {
-  return new Promise((resolve, reject) => {
-    if (typeof navigator === 'undefined' || !navigator.geolocation) return reject(new Error('This device cannot say where it is.'));
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lon: p.coords.longitude, accuracy: p.coords.accuracy }),
-      (e) => reject(new Error(e.code === 1 ? "CaveCAD is not allowed to use this device's location. Allow it in Settings (Privacy, Location Services)." : 'This device could not get a location fix. Try again in the open.')),
-      { enableHighAccuracy: true, timeout: 25000, maximumAge: 0 },
-    );
-  });
-}
-
 /**
  * One button for the entrance: takes a GPS fix, makes it the cave's entrance (the first station, A1, is made when the cave
  * has none yet), downloads the ground there, then moves the entrance to the lowest ground in a small circle around the fix
@@ -427,11 +416,11 @@ function devicePosition(): Promise<{ lat: number; lon: number; accuracy: number 
 export async function locateEntrance(say: (text: string) => void): Promise<string> {
   if (surface.busy) return 'A download is running: try again when it has finished.';
   say('Getting your location…');
-  let fix: { lat: number; lon: number; accuracy: number };
+  let fix: Fix;
   try {
     fix = await devicePosition();
   } catch (e) {
-    return e instanceof Error ? e.message : 'Could not get a location.';
+    return e instanceof Error ? `${e.message}.` : 'Could not get a location.';
   }
   const acc = Math.max(1, Math.round(fix.accuracy));
   const source = `device:${acc}`;

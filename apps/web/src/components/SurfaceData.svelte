@@ -59,7 +59,8 @@
   }
 
   function setLocation(l: { station: string; lat: number; lon: number; source: string }): boolean {
-    const r = engine.geoSetLocation(l);
+    // a cave with no stations: its entrance, A1, is made with the location (on the Map's history, as the phone's button does)
+    const r = l.station ? engine.geoSetLocation(l) : engine.geoAddEntrance({ label: 'A1', lat: l.lat, lon: l.lon, source: l.source }, 'map');
     if (r !== 'ok') {
       problem = r.replace(/^error: /, '');
       return false;

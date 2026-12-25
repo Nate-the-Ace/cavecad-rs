@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Entrance location mockup</title>
+<style>
+  :root { --bg: #161e25; --panel: #1e2730; --panel-2: #263340; --line: #3b4a5a; --text: #dbe3ea; --strong: #fff; --muted: #a3b1bf; --accent: #4590ff; --danger: #ff8272; --hover: #2c3b4c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 20px 24px 60px; }
+  h1 { font-size: 18px; margin: 0 0 4px; color: var(--strong); } h2 { font-size: 14px; margin: 26px 0 8px; color: var(--strong); }
+  p { margin: 0 0 14px; color: var(--muted); max-width: 78ch; } ol { max-width: 80ch; padding-left: 20px; } li { margin: 7px 0; }
+  svg.i { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  button, input, select { font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+  button { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; } button:hover { background: var(--hover); } button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .go { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .states { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 16px; } .states label { display: flex; align-items: center; gap: 6px; }
+  .win { width: min(720px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 10px 34px rgb(0 0 0 / .45); }
+  .win h3 { margin: 0; font-size: 17px; color: var(--strong); }
+  .top { display: flex; gap: 8px; position: relative; } .find { flex: 1; min-width: 0; position: relative; } .find svg { position: absolute; left: 9px; top: 9px; color: var(--muted); } .find input { width: 100%; padding-left: 32px; }
+  .hits { position: absolute; z-index: 2; left: 0; right: 0; top: 36px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .hits button { width: 100%; border: 0; border-radius: 0; justify-content: space-between; } .hits span { color: var(--muted); }
+  .map { position: relative; height: 340px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: crosshair; } .map > svg { width: 100%; height: 100%; display: block; }
+  .credit { position: absolute; right: 6px; bottom: 4px; font-size: 11px; color: #e8efe6; }
+  .fields { display: flex; gap: 12px; flex-wrap: wrap; } .fields label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); } .fields label:first-child { flex: 1; min-width: 220px; }
+  .err { color: var(--danger); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; } .row { display: flex; justify-content: flex-end; gap: 8px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<svg style="display:none">
+  <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="locate" viewBox="0 0 24 24"><path d="M2 12h3M19 12h3M12 2v3M12 19v3"/><circle cx="12" cy="12" r="7"/></symbol>
+</svg>
+<h1>Where is the cave?</h1>
+<p>Working mockup, with a made-up map and places. Try typing “mill” and pressing Enter, choosing a place, then clicking the map. The switches show the other cases.</p>
+<div class="states">
+  <label><input type="checkbox" id="empty"> Cave has no stations yet</label>
+  <label><input type="checkbox" id="denied"> Location is turned off for CaveCAD on this Mac</label>
+</div>
+<div class="win" role="dialog" aria-label="Where is the cave?">
+  <h3>Where is the cave?</h3>
+  <div class="top">
+    <div class="find"><svg class="i"><use href="#search"/></svg><input id="q" type="search" placeholder="Town, creek, hollow or coordinate" aria-label="Find a place" autocomplete="off"><div class="hits" id="hits" hidden></div></div>
+    <button id="me" title="Use where this Mac is now"><svg class="i"><use href="#locate"/></svg> <span>Use my location</span></button>
+  </div>
+  <div class="err" id="err" hidden role="alert">Location is off for CaveCAD <button id="settings">Open Location Settings</button></div>
+  <div class="map" id="map">
+    <svg viewBox="0 0 680 340" preserveAspectRatio="xMidYMid slice">
+      <rect width="680" height="340" fill="#40533a"/><g id="land"><path d="M-50 60Q120 10 230 90T470 60T760 120V-40H-50Z" fill="#4d6344"/><path d="M-50 250Q130 190 260 260T520 230T760 290V400H-50Z" fill="#35472f"/><path d="M-40 170Q90 130 190 180T390 170T560 200T740 160" fill="none" stroke="#6f8fa3" stroke-width="7"/><path d="M80-20Q160 110 330 130T600 360" fill="none" stroke="#c9c3ae" stroke-width="4"/></g>
+      <circle id="ring" r="46" fill="#4ea1ff22" stroke="#4ea1ff" stroke-width="1.5" visibility="hidden"/><circle id="dot" r="8" fill="#e4572e" stroke="#fff" stroke-width="2" visibility="hidden"/>
+    </svg><span class="credit">Imagery and places: USGS The National Map</span>
+  </div>
+  <div class="fields">
+    <label>Coordinate<input id="coord" placeholder="36.99, -86.44"></label>
+    <label>Entrance station<select id="station"><option>A1</option><option>A2</option><option>B1</option></select></label>
+  </div>
+  <div class="row"><button>Cancel</button><button class="go" id="use" disabled>Use this location</button></div>
+</div>
+<h2>What changes</h2>
+<ol>
+  <li><b>Find a place</b>: goes to a town, creek, hollow or landform by name. It only moves the map; clicking the map sets the entrance. A typed coordinate sets it directly.</li>
+  <li><b>Use my location</b>: the Mac asks for permission in its own prompt. If it is off, one line and a button to the right settings page. Nothing else waits for it.</li>
+  <li><b>No stations yet</b>: the entrance becomes station A1, as the phone already does. Today this window cannot finish for an empty cave.</li>
+</ol>
+<h2>Open questions</h2>
+<ol>
+  <li>Place search sends the words you type to USGS when you press Enter (never while typing, never the cave’s name or coordinate). Is that all right?</li>
+  <li>Keep Use my location on the desktop, beside the search, or leave it to the phone only?</li>
+  <li>For a cave with no stations, make A1 the entrance automatically?</li>
+</ol>
+<script>
+  const $ = (id) => document.getElementById(id), hits = $('hits');
+  const PLACES = [['Mill Creek', 'stream, Example County'], ['Mill Hollow', 'valley, Example County'], ['Milltown', 'town, Sample County'], ['Cedar Knob', 'summit, Sample County']];
+  const mark = (x, y, near) => { for (const id of ['dot', 'ring']) { $(id).setAttribute('cx', x); $(id).setAttribute('cy', y); } $('dot').setAttribute('visibility', 'visible'); $('ring').setAttribute('visibility', near ? 'visible' : 'hidden'); $('coord').value = (37 - y / 20000).toFixed(6) + ', ' + (-86 + x / 20000).toFixed(6); ready(); };
+  const ready = () => ($('use').disabled = !$('coord').value.trim());
+  const shift = (n) => $('land').setAttribute('transform', `translate(${-60 * n} ${-20 * n}) scale(${1 + n / 5})`);
+  $('q').onkeydown = (e) => {
+    if (e.key === 'Escape') return (hits.hidden = true);
+    if (e.key !== 'Enter') return;
+    if (/^-?\d/.test(e.target.value)) return ($('coord').value = e.target.value, mark(340, 170));
+    hits.replaceChildren(...PLACES.filter((p) => p[0].toLowerCase().includes(e.target.value.trim().toLowerCase())).map((p, i) => { const b = document.createElement('button'), s = document.createElement('span'); b.append(p[0], s); s.textContent = p[1]; b.onclick = () => { hits.hidden = true; $('q').value = p[0]; shift(i + 1); }; return b; }));
+    if (!hits.children.length) hits.textContent = 'No place by that name';
+    hits.hidden = false;
+  };
+  $('map').onclick = (e) => { const s = $('map').querySelector('svg'), p = new DOMPoint(e.clientX, e.clientY).matrixTransform(s.getScreenCTM().inverse()); hits.hidden = true; mark(p.x, p.y); };
+  $('me').onclick = () => { if ($('denied').checked) return ($('err').hidden = false); shift(2); mark(340, 170, true); };
+  $('denied').onchange = () => ($('err').hidden = true);
+  $('empty').onchange = (e) => { $('station').innerHTML = e.target.checked ? '<option>A1 (new)</option>' : '<option>A1</option><option>A2</option><option>B1</option>'; };
+  $('coord').oninput = ready;
+</script>
+</body>
+</html>

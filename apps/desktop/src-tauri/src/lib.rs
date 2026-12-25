@@ -10,6 +10,7 @@ mod bridge;
 mod cavefolder;
 mod clips;
 mod files;
+mod location;
 mod peer;
 mod speech;
 // The app updating itself is desktop only: on the iPad, Xcode (or later the App Store) installs updates.
@@ -644,6 +645,8 @@ pub fn run() {
             clips::clip_recorder_available,
             clips::record_clip,
             clips::take_clip,
+            location::device_location,
+            location::open_location_settings,
             speech::speech_available,
             speech::speech_progress,
             speech::speech_transcribe,
