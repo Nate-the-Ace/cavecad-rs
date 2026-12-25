@@ -119,6 +119,51 @@ pub fn read(root: &Path, rel: &str) -> io::Result<Vec<u8>> {
     read_checked(root, rel, wanted, "scan")
 }
 
+/// The real file of a page to delete: inside `root` with no link on the way (as when writing), a plain file, and a
+/// picture or PDF. `None` when there is no such file.
+fn page_to_delete(root: &Path, rel: &str) -> io::Result<Option<PathBuf>> {
+    let path = safe_join(root, rel)
+        .ok_or_else(|| io::Error::other("that path is outside the scans folder"))?;
+    if !wanted(rel) {
+        return Err(io::Error::other("that is not a scan"));
+    }
+    let kind = match fs::symlink_metadata(&path) {
+        Ok(m) => m.file_type(),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    if !kind.is_file() {
+        return Err(io::Error::other("that is not a plain file"));
+    }
+    let real = path.canonicalize()?;
+    if !real.starts_with(root.canonicalize()?) {
+        return Err(io::Error::other("that path is outside the scans folder"));
+    }
+    Ok(Some(path))
+}
+
+/// Moves a page to the system Trash (a phone or tablet has none: it is deleted). False when it was not there.
+pub fn trash_scan(root: &Path, rel: &str) -> io::Result<bool> {
+    let Some(path) = page_to_delete(root, rel)? else {
+        return Ok(false);
+    };
+    #[cfg(any(target_os = "macos", windows, target_os = "linux"))]
+    {
+        #[allow(unused_mut)]
+        let mut bin = trash::TrashContext::default();
+        #[cfg(target_os = "macos")]
+        {
+            // the system's own call: asking Finder (the library's default) needs a permission and is slow per file
+            use trash::macos::{DeleteMethod, TrashContextExtMacos};
+            bin.set_delete_method(DeleteMethod::NsFileManager);
+        }
+        bin.delete(&path).map_err(io::Error::other)?;
+    }
+    #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
+    fs::remove_file(&path)?;
+    Ok(true)
+}
+
 /// One photo's bytes, from a cave's `images/` folder.
 pub fn read_photo(root: &Path, rel: &str) -> io::Result<Vec<u8>> {
     read_checked(root, rel, photo_file, "photo")
@@ -492,6 +537,37 @@ mod tests {
             .collect();
         out.sort();
         out
+    }
+
+    #[test]
+    fn only_a_plain_page_inside_the_folder_can_be_deleted() {
+        let root = tree("delete");
+        fs::create_dir_all(root.join("A")).unwrap();
+        fs::write(root.join("A/p.png"), b"x").unwrap();
+        fs::write(root.join("A/notes.txt"), b"x").unwrap();
+        fs::create_dir_all(root.join("dir.png")).unwrap();
+        assert_eq!(
+            page_to_delete(&root, "A/p.png").unwrap(),
+            Some(root.join("A/p.png"))
+        );
+        assert_eq!(page_to_delete(&root, "A/gone.png").unwrap(), None);
+        for bad in ["../p.png", "/etc/p.png", "A/notes.txt", "dir.png", "", "A"] {
+            assert!(page_to_delete(&root, bad).is_err(), "{bad}");
+        }
+        #[cfg(unix)]
+        {
+            let away = tree("delete-away");
+            fs::write(away.join("p.png"), b"theirs").unwrap();
+            std::os::unix::fs::symlink(&away, root.join("link")).unwrap();
+            assert!(
+                page_to_delete(&root, "link/p.png").is_err(),
+                "through a link"
+            );
+            assert!(away.join("p.png").exists());
+            let _ = fs::remove_dir_all(away);
+        }
+        assert!(!trash_scan(&root, "A/gone.png").unwrap());
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]

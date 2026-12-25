@@ -163,6 +163,12 @@ fn reveal(root: String, rel: String) -> Result<(), String> {
     tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
 
+/// Moves a page of the cave's scans folder to the system Trash (a phone or tablet deletes it). False: it was not there.
+#[tauri::command]
+async fn trash_scan(root: String, rel: String) -> Result<bool, String> {
+    files::trash_scan(&PathBuf::from(root), &rel).map_err(|e| e.to_string())
+}
+
 /// The person's Documents folder, where the New cave dialog starts.
 #[tauri::command]
 fn documents_folder(app: AppHandle) -> Option<String> {
@@ -602,6 +608,7 @@ pub fn run() {
             write_audio,
             read_audio,
             reveal,
+            trash_scan,
             open_url,
             take_links,
             documents_folder,

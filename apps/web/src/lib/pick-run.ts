@@ -38,3 +38,9 @@ export function listClick(picks: Pick[], kind: string, order: string[], anchor: 
   if (mods.toggle) return toggledPicks(picks, kind, id) ?? [{ kind, id }];
   return [{ kind, id }];
 }
+
+/** What a right-click on `id` in a list of `kind` acts on: everything picked there, in list order, when `id` is picked; else `id` alone. */
+export function menuIds(picks: Pick[], kind: string, order: string[], id: string): string[] {
+  const picked = new Set(picks.filter((p) => p.kind === kind).map((p) => p.id));
+  return picked.has(id) ? order.filter((x) => picked.has(x)) : [id];
+}

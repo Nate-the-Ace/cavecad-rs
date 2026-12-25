@@ -308,3 +308,59 @@ export function scanWriteRoot(homeScans: string, remembered: string, source = ''
   }
   return root;
 }
+
+/** `path` from the folder `root` ('' for the folder itself), or null when it is not in it. */
+function insideOf(root: string, path: string): string | null {
+  const r = folderOf(root);
+  const p = folderOf(path);
+  if (!r || (p !== r && !p.startsWith(`${r}/`))) return null;
+  return path.replace(/\\/g, '/').replace(/\/+$/, '').slice(r.length + 1);
+}
+
+/**
+ * The folder path pages added from `source` are filed under: the picked folder's own name, but for the cave's own
+ * `scans/` (`homeScans`) or a folder in it the path they already have there, so the same page is never listed twice.
+ */
+export function addPrefix(homeScans: string, source: string, name: string): string {
+  return (homeScans && source ? insideOf(homeScans, source) : null) ?? name;
+}
+
+/**
+ * Desktop app: where a page or folder of the Scans list may be on this computer, best first: the folder that was read,
+ * the cave's own `scans/` (also for a page filed under that folder's own name), then the folder it was added from
+ * (`added`: the name its pages were filed under, and its real path).
+ */
+export function revealPlaces(rel: string, at: { root: string; home: string; added: Iterable<[string, string]> }): { root: string; rel: string }[] {
+  const out: { root: string; rel: string }[] = [];
+  const add = (root: string, r: string) => {
+    if (root && !out.some((o) => o.root === root && o.rel === r)) out.push({ root, rel: r });
+  };
+  for (const root of [at.root, at.home]) {
+    add(root, rel);
+    const name = root.split(/[\\/]/).pop() ?? '';
+    const under = name ? insideOf(name, rel) : null;
+    if (under !== null) add(root, under);
+  }
+  for (const [name, source] of at.added) {
+    const under = name ? insideOf(name, rel) : rel;
+    if (under !== null) add(source, under);
+  }
+  return out;
+}
+
+/**
+ * After the cave's scans folder was read: every page ever seen in it (`seen`, null when it was never noted) and those
+ * whose file is gone. The first time, a hidden page with no file counts as gone; later only a file that was there. A
+ * page that never was in the folder (kept by the app alone) is never gone.
+ */
+export function folderRead(seen: readonly string[] | null, onDisk: Iterable<string>, hidden: Iterable<string>): { seen: string[]; gone: Set<string> } {
+  const now = new Set(onDisk);
+  const all = new Set([...(seen ?? hidden), ...now]);
+  return { seen: [...all].sort(), gone: new Set([...all].filter((p) => !now.has(p))) };
+}
+
+/** What the Hidden list shows: hidden pages the app still has, without those whose file is gone. The marks stay in the cave. */
+export function listedHidden(hidden: Iterable<string>, have: Iterable<string>, gone: ReadonlySet<string>): string[] {
+  const held = new Set(have);
+  return [...hidden].filter((p) => held.has(p) && !gone.has(p)).sort();
+}

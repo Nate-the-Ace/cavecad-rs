@@ -14,7 +14,7 @@ The Scans panel holds your scanned notebook pages and sketches, and lets you lin
 
 1. Open the **Scans** panel. It sits below the [Profile](profile).
 2. The scans already on the cave are listed in the tree on the left.
-3. Click into the Scans panel: its **Scans** tab comes to the front of the ribbon. To add scans, click **Add scans…** in its **Add** group and pick a folder of pictures or PDFs. You can also drop files or a folder onto the panel. A PDF is added as one picture per page. They are kept with the cave.
+3. Click into the Scans panel: its **Scans** tab comes to the front of the ribbon. To add scans, click **Add scans…** in its **Add** group and pick a folder of pictures or PDFs. You can also drop files or a folder onto the panel. A PDF is added as one picture per page; a page that is already a picture beside the PDF (such as `Trip_Page_1.jpg` next to `Trip.pdf`) is not made again. They are kept with the cave.
 4. Pick a page in the tree on the left. Use **Find a scan** to search by name. Scroll to zoom and drag to pan, and use the **Fit** and **Turn** buttons above the page.
 5. Each page shows the trips it goes with, or **not placed**. A page goes with the trips that surveyed the stations it is matched to (a tie-in station gives both trips). Nothing is linked by hand: move a shot to another trip and its pages follow.
 6. To keep only the sketch, click **Trim to outline** in the Scans tab's **Tools** group. Drag a loop round the part to keep, or click its corners, then click **Close outline**.
@@ -63,16 +63,27 @@ With matches made, **Fit** chooses how the page is fitted: **Rigid** keeps the s
 
 ### Track what you have done
 
-- Right-click a page or folder and choose **Mark complete** or **Mark all complete**.
+- Right-click a page or folder and choose **Mark complete** or **Mark all complete**. With several pages picked, right-click one of them to mark them all.
 - Tick **Hide complete** in the Scans tab's **List** group to see only the pages that still need attention.
 
 ### Hide a page
 
-- Right-click a page and choose **Hide in CaveCAD…** to take it out of sight. CaveCAD never deletes a page: the file stays where it is, and the page keeps its matches, outline and look. It just stops showing in the panel, the trip's scans and the views.
+- Right-click a page and choose **Hide in CaveCAD…** to take it out of sight. Hiding deletes nothing: the file stays where it is, and the page keeps its matches, outline and look. It just stops showing in the panel, the trip's scans and the views.
+- To hide several, pick them (**Shift**-click for a run, **Ctrl**-click or ⌘ to add or drop one), then right-click one of them and choose **Hide**.
 - **Hidden** at the bottom of the scan list shows how many pages are hidden. Open it and click **Show** to bring a page back as it was. Adding the same page again shows it too.
+- To bring back several, pick them in that list the same way, then right-click one of them and choose **Unhide**. Right-click **Hidden** itself and choose **Unhide all** to bring back every page.
+- In the desktop app, a hidden page whose file you delete from the cave's `scans` folder leaves the **Hidden** list.
 - **Undo** in the panel takes back a hide.
 :::member
 - In a cave on the CaveCAD server, a hidden page is hidden on your other devices and for everyone the cave is shared with. It stays on the server.
+:::
+
+### Delete a page
+
+- Right-click a page, one of several picked pages, a folder, or **Hidden**, and choose **Delete…**. CaveCAD says what goes and asks first. **Undo** does not bring a deleted page back.
+- In the desktop app, the file in the cave's `scans` folder goes to the Trash (Recycle Bin on Windows). A folder you added pages from is not touched.
+:::member
+- In a cave on the CaveCAD server, the page is deleted for everyone the cave is shared with, which frees its space there.
 :::
 
 ## What can go wrong

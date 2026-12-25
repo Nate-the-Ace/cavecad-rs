@@ -1,5 +1,5 @@
 // What is picked when a trip, member or scan page joins a pick, and a list's Shift / Ctrl clicks (lib/pick-run.ts).
-import { listClick, runBetween, toggledPicks, type Pick } from '../src/lib/pick-run.ts';
+import { listClick, menuIds, runBetween, toggledPicks, type Pick } from '../src/lib/pick-run.ts';
 
 let bad = false;
 const ok = (c: boolean, m: string) => {
@@ -28,6 +28,12 @@ ok(txt(listClick([P('trip', 'a')], 'trip', order, 'a', 'c', { shift: true, toggl
 ok(txt(listClick([P('trip', 'a')], 'trip', order, 'a', 'c', { shift: false, toggle: true })) === 'trip:a,trip:c', 'Ctrl-click adds one');
 ok(txt(listClick([P('trip', 'a'), P('trip', 'c')], 'trip', order, 'a', 'c', { shift: false, toggle: true })) === 'trip:a', 'Ctrl-click drops one');
 ok(txt(listClick([P('trip', 'a'), P('trip', 'c')], 'trip', order, 'a', 'b', { shift: false, toggle: false })) === 'trip:b', 'a plain click picks one');
+
+// what a right-click in a list acts on (the Scans panel's Hidden list)
+ok(menuIds([P('scanpage', 'c'), P('scanpage', 'a')], 'scanpage', order, 'a').join() === 'a,c', 'right-click on a picked row: every picked row, in list order');
+ok(menuIds([P('scanpage', 'a'), P('scanpage', 'b')], 'scanpage', order, 'c').join() === 'c', 'right-click on another row: that row alone');
+ok(menuIds([P('scanpage', 'a'), P('scanpage', 'z')], 'scanpage', order, 'a').join() === 'a', 'a pick outside the list is left out');
+ok(menuIds([P('trip', 'a'), P('trip', 'b')], 'scanpage', order, 'a').join() === 'a', 'another kind with the same id does not count');
 
 // a layer row is picked only among layers (spec 2026-12-23-layers-design)
 ok(txt(toggledPicks([P('station', 's'), P('layer', 'a')], 'layer', 'b')!) === 'layer:a,layer:b', 'Ctrl on a layer row keeps only layers');

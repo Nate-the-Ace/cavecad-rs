@@ -152,10 +152,13 @@ export const speechLanguagesNative = async (): Promise<string[]> => (isDesktop()
 /** The text so far of the transcript being made. */
 export const speechProgressNative = (): Promise<string> => call('speech_progress');
 
-/** Opens Finder or Explorer on the real file, selected (an empty `rel` is the folder itself). */
 /** Opens an https address in the system browser (the desktop sign-in). */
 export const openUrlNative = (url: string): Promise<void> => call('open_url', { url });
 
+/** Moves a page of the cave's scans folder to the system Trash (a phone or tablet deletes it). False: it was not there. */
+export const trashScanNative = (root: string, rel: string): Promise<boolean> => call('trash_scan', { root, rel });
+
+/** Opens Finder or Explorer on the real file, selected (an empty `rel` is the folder itself). */
 export const revealNative = (root: string, rel: string): Promise<void> => call('reveal', { root, rel });
 
 const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp', svg: 'image/svg+xml', avif: 'image/avif', pdf: 'application/pdf' };

@@ -20,6 +20,29 @@ export function pageNames(pdfPath: string, pages: number): string[] {
   return Array.from({ length: pages }, (_, i) => `${base} p${String(i + 1).padStart(width, '0')}.jpg`);
 }
 
+/**
+ * Which pages of a PDF (1 to `pages`) are already pictures beside it among `paths`: exports such as `Trip_Page_1.jpg`
+ * or `Trip Page 001.bmp`, and pages CaveCAD made before (`Trip p01.jpg`). Pictures numbered past the PDF's last page
+ * were not made from it, so none count. Numbers with no word (`Trip-1.jpg`) count only as the whole set of two or more.
+ */
+export function pagesPresent(pdfPath: string, pages: number, paths: Iterable<string>): Set<number> {
+  const base = pdfPath.replace(/\.pdf$/i, '').toLowerCase();
+  const worded = new Set<number>();
+  const bare = new Set<number>();
+  for (const path of paths) {
+    if (scanKind(path) !== 'image') continue;
+    const name = path.replace(/\.[^./]+$/, '').toLowerCase();
+    if (!name.startsWith(base)) continue;
+    const m = /^([\s_.-]*)(page|pg|p)?[\s_.-]*(\d+)$/.exec(name.slice(base.length));
+    if (!m || (!m[2] && !m[1])) continue;
+    (m[2] ? worded : bare).add(Number(m[3]));
+  }
+  const fits = (s: Set<number>) => [...s].every((n) => n >= 1 && n <= pages);
+  worded.delete(0);
+  if (worded.size && fits(worded)) return worded;
+  return pages > 1 && bare.size === pages && fits(bare) ? bare : new Set();
+}
+
 /** The scale a page is drawn at: PDF_DPI, made smaller when a side would pass MAX_SIDE. */
 export function pageScale(widthPt: number, heightPt: number): number {
   const scale = PDF_DPI / 72;
@@ -59,8 +82,9 @@ async function keptJpeg(m: PdfJs, page: Awaited<ReturnType<Awaited<ReturnType<Pd
 /**
  * Makes one JPEG per page. A page that is a single plain JPEG (phone scanner apps) keeps that JPEG byte for byte;
  * any other page (layered scanner output, text) is drawn. `onPage` reports progress (page done, page count).
+ * Pages already pictures among `beside` are left out (`present` counts them).
  */
-export async function pdfToPages(path: string, file: Blob, onPage?: (done: number, of: number) => void): Promise<{ pages: Map<string, File>; kept: number }> {
+export async function pdfToPages(path: string, file: Blob, onPage?: (done: number, of: number) => void, beside: Iterable<string> = []): Promise<{ pages: Map<string, File>; kept: number; present: number }> {
   const m = await pdfjs();
   const data = new Uint8Array(await file.arrayBuffer());
   let raws: (RawJpeg | null)[] | null = null;
@@ -73,8 +97,10 @@ export async function pdfToPages(path: string, file: Blob, onPage?: (done: numbe
   try {
     const names = pageNames(path, doc.numPages);
     const out = new Map<string, File>();
+    const have = pagesPresent(path, doc.numPages, beside);
     let kept = 0;
     for (let i = 1; i <= doc.numPages; i++) {
+      if (have.has(i)) continue;
       const page = await doc.getPage(i);
       const name = names[i - 1];
       const file = (bytes: BlobPart) => new File([bytes], name.split('/').pop() ?? name, { type: 'image/jpeg' });
@@ -103,7 +129,7 @@ export async function pdfToPages(path: string, file: Blob, onPage?: (done: numbe
       out.set(name, file(blob));
       onPage?.(i, doc.numPages);
     }
-    return { pages: out, kept };
+    return { pages: out, kept, present: have.size };
   } finally {
     void doc.destroy();
   }
@@ -111,21 +137,25 @@ export async function pdfToPages(path: string, file: Blob, onPage?: (done: numbe
 
 /**
  * Replaces each PDF among the found scans with its pages as JPEGs (the PDF is dropped). Pictures pass through.
- * A PDF that cannot be read is left out and named in `failed`.
+ * A PDF that cannot be read is left out and named in `failed`. Pages that are already pictures beside the PDF are not
+ * made again (`present` counts them).
  */
-export async function splitPdfs(found: Map<string, File>, onProgress?: (text: string) => void): Promise<{ pages: Map<string, File>; failed: string[] }> {
+export async function splitPdfs(found: Map<string, File>, onProgress?: (text: string) => void): Promise<{ pages: Map<string, File>; failed: string[]; present: number }> {
   const pages = new Map<string, File>();
   const failed: string[] = [];
+  const beside = [...found.keys()];
+  let present = 0;
   const pdfs = [...found].filter(([p]) => scanKind(p) === 'pdf');
   for (const [p, f] of found) if (scanKind(p) !== 'pdf') pages.set(p, f);
   for (const [n, [p, f]] of pdfs.entries()) {
     const label = p.split('/').pop() ?? p;
     try {
-      const { pages: made } = await pdfToPages(p, f, (done, of) => onProgress?.(`Making pages from ${label}${pdfs.length > 1 ? ` (${n + 1} of ${pdfs.length})` : ''}: ${done} of ${of}…`));
+      const { pages: made, present: had } = await pdfToPages(p, f, (done, of) => onProgress?.(`Making pages from ${label}${pdfs.length > 1 ? ` (${n + 1} of ${pdfs.length})` : ''}: ${done} of ${of}…`), beside);
+      present += had;
       for (const [name, page] of made) pages.set(name, page);
     } catch {
       failed.push(label);
     }
   }
-  return { pages, failed };
+  return { pages, failed, present };
 }

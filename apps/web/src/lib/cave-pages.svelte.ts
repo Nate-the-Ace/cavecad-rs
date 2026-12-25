@@ -165,6 +165,33 @@ export async function uploadPages(found: Map<string, File>): Promise<string[]> {
 }
 
 /**
+ * Deletes pages of the open cave from the server, for everyone it is shared with, three at a time. Gives back the paths
+ * that are off it now (a page that was already gone counts), and why any other is not.
+ */
+export async function deleteServerPages(paths: string[]): Promise<{ gone: string[]; problem: string }> {
+  const cave = engine.roomId();
+  const a = await serverAccess();
+  if (!cave || !a) return { gone: [], problem: 'Sign in to delete this cave’s scans.' };
+  const queue = [...paths];
+  const gone: string[] = [];
+  let problem = '';
+  const one = async () => {
+    for (let path = queue.shift(); path !== undefined; path = queue.shift()) {
+      try {
+        const res = await a.fetch(a.base + pathOf(cave, path), { method: 'DELETE', headers: headersOf(a, 'application/json'), credentials: 'same-origin' });
+        if (res.ok || res.status === 404) gone.push(path);
+        else problem = res.status === 403 ? 'You can look at this cave’s scans but not delete them.' : 'The CaveCAD server could not delete them. Try again in a moment.';
+      } catch {
+        problem = 'Can’t reach the CaveCAD server. Check you are online, then try again.';
+      }
+    }
+  };
+  await Promise.all([one(), one(), one()]);
+  await refreshPages();
+  return { gone, problem };
+}
+
+/**
  * Keeps one file with a cave on the server at `path` (a photo under `images/`, a voice note under `audio/`): the open cave,
  * or the cave with server id `room` (an upload that waited for the network). The kept page, or null.
  */

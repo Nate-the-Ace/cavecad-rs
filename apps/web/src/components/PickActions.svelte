@@ -243,10 +243,10 @@
   {/if}
   {#if acts.has('undo-notebook')}<div class="undo"><PanelUndo scope="notebook" label="in the notebook" /></div>{/if}
   {#if acts.has('align')}
-    <button class="tool" disabled={!(facts.pages === 1 && facts.pageLinked)} title={facts.pages === 1 && facts.pageLinked ? 'Match spots on this page to stations, in the Scans panel' : 'One page at a time'} onclick={() => openPage('align')}><Crosshair size={22} strokeWidth={1.6} /><span>Align under map</span></button>
+    <button class="tool" disabled={!(facts.pages === 1 && facts.pageLinked)} title={facts.pages === 1 && facts.pageLinked ? 'Match spots on this page to stations, in the Scans panel' : facts.pages === 1 ? 'Unhide this page first' : 'One page at a time'} onclick={() => openPage('align')}><Crosshair size={22} strokeWidth={1.6} /><span>Align under map</span></button>
   {/if}
   {#if acts.has('trim')}
-    <button class="tool" disabled={!(facts.pages === 1 && facts.pageLinked)} title={facts.pages === 1 && facts.pageLinked ? 'Trace round the sketch, in the Scans panel' : 'One page at a time'} onclick={() => openPage('trim')}><Scissors size={22} strokeWidth={1.6} /><span>Trim to outline</span></button>
+    <button class="tool" disabled={!(facts.pages === 1 && facts.pageLinked)} title={facts.pages === 1 && facts.pageLinked ? 'Trace round the sketch, in the Scans panel' : facts.pages === 1 ? 'Unhide this page first' : 'One page at a time'} onclick={() => openPage('trim')}><Scissors size={22} strokeWidth={1.6} /><span>Trim to outline</span></button>
   {/if}
   {#if acts.has('undo-scans')}<div class="undo"><PanelUndo scope="scans" label="in the scans" /></div>{/if}
   {#if !facts.drawn.length}<button class="tool" onclick={done}><Check size={22} strokeWidth={1.6} /><span>Done</span></button>{/if}

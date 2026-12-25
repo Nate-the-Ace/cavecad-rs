@@ -12,17 +12,19 @@
   import ScanViewer from '../components/ScanViewer.svelte';
   import { cave, changed, clearPick, setPicks, type PickKind } from '../lib/cave.svelte';
   import { loadSubjects, writeById } from '../lib/property-defs';
-  import { listClick } from '../lib/pick-run';
+  import { listClick, menuIds } from '../lib/pick-run';
   import { piecePath, scanRefId } from '../lib/scan-ref';
   import { engine, loadEngine, type ScanAlignment } from '../lib/engine';
   import { formatLength } from '../lib/units';
   import type { TripChoice } from '../lib/notebook';
   import { countDone, filesUnder, foldersOf, treeRows, withoutComplete, type TreeRow } from '../lib/scan-tree';
-  import { addFiles, addScans, align, dropItems, trimming, checkRemembered, have, isHidden, notUploaded, refreshCavePages, revealReal, realRoot, setRealRoot, scans, select, setFolders, toggleFolder } from '../lib/scans.svelte';
+  import { addFiles, addScans, align, deletePages, dropItems, trimming, checkRemembered, have, isHidden, notUploaded, refreshCavePages, revealReal, realPlaces, realRoot, setRealRoot, scans, select, setFolders, toggleFolder } from '../lib/scans.svelte';
   import { onServer as caveOnServer, pages } from '../lib/cave-pages.svelte';
   import { room } from '../lib/room.svelte';
   import { MAX_PIECES, scansView, stopTrim } from '../lib/scans-view.svelte';
   import { isDesktop } from '../lib/desktop';
+  import { isMobile } from '../lib/deliver-file';
+  import { currentHome } from '../lib/cavefolder.svelte';
   import { cleanRoot, copyPathHint, fullPath, osOf, revealHint, revealLabel } from '../lib/scan-location';
 
   let ready = $state(false);
@@ -90,6 +92,8 @@
   let revealed = $state<{ full: string; copied: boolean } | null>(null);
   /** The right-click menu: what it is for and where it is. */
   let menu = $state<{ row: TreeRow | { kind: 'file'; path: string; name: string; depth: number; count: number; collapsed: boolean }; x: number; y: number } | null>(null);
+  /** The Hidden list's right-click menu: the pages it brings back, what it is for, and where it is. */
+  let hiddenMenu = $state<{ paths: string[]; all: boolean; x: number; y: number } | null>(null);
   let stations = $state<{ id: string; station: string }[]>([]);
   let chosen = $state('');
   let placed = $state<{ used: number; rms: number } | null>(null);
@@ -153,11 +157,13 @@
   /** Where a Shift-click run of pages starts. */
   let pageAnchor = '';
   const pickedPages = $derived(new Set(cave.picks.filter((p) => p.kind === 'scanpage').map((p) => p.id)));
-  /** A page clicked: shown, and picked (Shift: the run in the list's order; Ctrl/⌘: added or dropped) (spec decision 21). */
+  /** A page clicked: shown, and picked (Shift: the run in the list's order; Ctrl/⌘: added or dropped) (spec decision 21).
+   * A page in the Hidden list is only picked: `select` never shows a hidden page. */
   function pageClick(e: MouseEvent, path: string, order: string[]) {
     select(path);
+    if (!order.includes(pageAnchor)) pageAnchor = path; // the run started in another list
     const toggle = e.metaKey || e.ctrlKey;
-    const next = listClick(cave.picks, 'scanpage', order, pageAnchor || path, path, { shift: e.shiftKey, toggle });
+    const next = listClick(cave.picks, 'scanpage', order, pageAnchor, path, { shift: e.shiftKey, toggle });
     if (!e.shiftKey) pageAnchor = path;
     setPicks(next as { kind: PickKind; id: string }[]);
   }
@@ -308,10 +314,12 @@
   /** The Fit list in Align under map: the same Fit as the ribbon's, on this sketch's placement. */
   const setMode = (mode: 'rigid' | 'warp' | 'rubber') => through(writeById('scan.fit', loadSubjects({ scans: [scanRefId({ trip: keep, view: align.view, path: here })] }), mode));
 
-  /** The pages a menu entry acts on: the page itself, or everything inside a folder. */
-  const targets = (r: TreeRow) => (r.kind === 'file' ? [r.path] : filesUnder(scans.shown, r.path));
+  /** The pages a menu entry acts on: the page itself (all the picked pages in the list, when it is one of them), or everything inside a folder. */
+  const targets = (r: TreeRow) => (r.kind === 'file' ? menuIds(cave.picks, 'scanpage', fileOrder, r.path) : filesUnder(scans.shown, r.path));
+  /** The pages the open right-click menu acts on. */
+  const menuPages = $derived(menu ? targets(menu.row as TreeRow) : []);
   const allDone = (r: TreeRow) => {
-    const t = targets(r);
+    const t = filesUnder(scans.shown, r.path);
     return t.length > 0 && countDone(t, done) === t.length;
   };
 
@@ -329,8 +337,8 @@
   /** Hands back the real path of a page or folder (asking once where the folder lives), copied for pasting into Finder or Explorer. */
   async function reveal(path: string) {
     menu = null;
-    if (isDesktop() && scans.root) {
-      // The desktop app knows the real folder (it was captured when the folder was picked): open the file manager on it.
+    if (isDesktop() && realPlaces(path).length) {
+      // The desktop app knows the real folders (the cave's own, or the one the pages were added from): open the file manager there.
       void revealReal(path);
       return;
     }
@@ -366,6 +374,12 @@
   function openMenu(e: MouseEvent, r: TreeRow) {
     e.preventDefault();
     menu = { row: r, x: Math.min(e.clientX, window.innerWidth - 200), y: Math.min(e.clientY, window.innerHeight - 90) };
+  }
+
+  /** Moves a menu opened near the bottom of the window up, so its last entries can be reached. */
+  function onScreen(el: HTMLElement) {
+    const over = el.getBoundingClientRect().bottom - (window.innerHeight - 8);
+    if (over > 0) el.style.top = `${Math.max(8, el.offsetTop - over)}px`;
   }
 
   const open = () => void addScans();
@@ -405,16 +419,46 @@
   });
   const onServer = (path: string) => pages.list.some((p) => p.path === path);
 
-  /** Takes pages out of sight in CaveCAD (a page, or every page in a folder). Nothing is deleted: the Hidden list shows them again. */
+  /** Takes pages out of sight in CaveCAD (a page, the picked pages, or every page in a folder). Nothing is deleted: the Hidden list shows them again. */
   function hideInCave(r: TreeRow) {
     menu = null;
     const paths = targets(r);
-    if (!paths.length || !window.confirm(paths.length === 1 ? 'Hide this page in CaveCAD? The file itself is not deleted.' : `Hide the ${paths.length} pages in this folder in CaveCAD? The files themselves are not deleted.`)) return;
+    if (!paths.length || !window.confirm(paths.length === 1 ? 'Hide this page in CaveCAD? The file itself is not deleted.' : `Hide ${r.kind === 'file' ? `the ${paths.length} picked pages` : `the ${paths.length} pages in this folder`} in CaveCAD? The files themselves are not deleted.`)) return;
     through(writeById('scanpage.hidden', loadSubjects({ scanPages: paths }), true));
   }
 
-  /** Brings a hidden page back into sight. */
-  const showAgain = (path: string) => through(writeById('scanpage.hidden', loadSubjects({ scanPages: [path] }), false));
+  /** Brings hidden pages back into sight (one edit, so one Undo). */
+  function showAgain(paths: string[]) {
+    hiddenMenu = null;
+    if (paths.length) through(writeById('scanpage.hidden', loadSubjects({ scanPages: paths }), false));
+  }
+
+  /** Deletes pages for good, after saying where from (`which`: the words for them, such as "the 17 picked pages"). */
+  function deleteForGood(paths: string[], which: string) {
+    menu = hiddenMenu = null;
+    if (!paths.length) return;
+    const one = paths.length === 1;
+    const it = one ? 'it' : 'them';
+    const placed = paths.filter(hasMatches).length;
+    const home = currentHome();
+    const say = [
+      `Delete ${which}?`,
+      caveOnServer() ? `This takes ${it} off the CaveCAD server for everyone the cave is shared with.` : `This takes ${it} out of the cave on this device.`,
+      home && isDesktop() ? (isMobile() ? `${one ? 'Its file' : 'Their files'} in the cave’s scans folder ${one ? 'is' : 'are'} deleted too.` : `${one ? 'Its file' : 'Their files'} in the cave’s scans folder ${one ? 'goes' : 'go'} to the ${os === 'windows' ? 'Recycle Bin' : 'Trash'}.`) : home ? `${one ? 'Its file' : 'Their files'} in the cave’s scans folder ${one ? 'stays' : 'stay'}: delete ${it} there too, or ${one ? 'it comes' : 'they come'} back when the folder is read.` : '',
+      !placed ? '' : one ? 'It is matched to stations and will stop showing in the views.' : `${placed} of these pages ${placed === 1 ? 'is' : 'are'} matched to stations and will stop showing in the views.`,
+      'Undo does not bring a deleted page back.',
+    ];
+    if (window.confirm(say.filter(Boolean).join('\n\n'))) void deletePages(paths);
+  }
+  const nameOf = (path: string) => `“${path.slice(path.lastIndexOf('/') + 1)}”`;
+
+  /** Right-click in the Hidden list: on its heading (no `path`) every hidden page, on a row that page or all the picked ones. */
+  function openHiddenMenu(e: MouseEvent, path?: string) {
+    e.preventDefault();
+    if (room.role === 'watcher') return;
+    const paths = path === undefined ? [...scans.hidden] : menuIds(cave.picks, 'scanpage', scans.hidden, path);
+    hiddenMenu = { paths, all: path === undefined, x: Math.min(e.clientX, window.innerWidth - 200), y: Math.min(e.clientY, window.innerHeight - 90) };
+  }
 
   function drop(e: DragEvent) {
     e.preventDefault();
@@ -443,8 +487,8 @@
   }
 
   function onKey(e: KeyboardEvent) {
-    if (e.key === 'Escape' && menu) {
-      menu = null;
+    if (e.key === 'Escape' && (menu || hiddenMenu)) {
+      menu = hiddenMenu = null;
       return;
     }
     const t = e.target as HTMLElement;
@@ -468,8 +512,8 @@
 {#if menu}
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events: the veil only closes the menu (Escape does too) -->
   <div class="veil" onclick={() => (menu = null)} oncontextmenu={(e) => { e.preventDefault(); menu = null; }}></div>
-  <div class="menu" role="menu" style="left: {menu.x}px; top: {menu.y}px">
-    <div class="what">{menu.row.name}</div>
+  <div class="menu" role="menu" use:onScreen style="left: {menu.x}px; top: {menu.y}px">
+    <div class="what">{menu.row.kind === 'file' && menuPages.length > 1 ? `${menuPages.length} pages` : menu.row.name}</div>
     {#if menu.row.kind === 'folder'}
       <button role="menuitem" onclick={() => menu && mark(menu.row as TreeRow, true)}>Mark all complete</button>
       <button role="menuitem" onclick={() => menu && mark(menu.row as TreeRow, false)}>Mark all incomplete</button>
@@ -482,22 +526,36 @@
         <button role="menuitem" onclick={() => menu && fold(menu.row.path, true)}>Collapse (this folder and inside)</button>
         <button role="menuitem" onclick={() => menu && fold(menu.row.path, false)}>Expand everything inside</button>
       {/if}
-    {:else if done.has(menu.row.path)}
-      <button role="menuitem" onclick={() => menu && mark(menu.row as TreeRow, false)}>Mark incomplete</button>
+    {:else if countDone(menuPages, done) === menuPages.length}
+      <button role="menuitem" onclick={() => menu && mark(menu.row as TreeRow, false)}>{menuPages.length > 1 ? `Mark ${menuPages.length} pages incomplete` : 'Mark incomplete'}</button>
     {:else}
-      <button role="menuitem" onclick={() => menu && mark(menu.row as TreeRow, true)}>Mark complete</button>
+      <button role="menuitem" onclick={() => menu && mark(menu.row as TreeRow, true)}>{menuPages.length > 1 ? `Mark ${menuPages.length} pages complete` : 'Mark complete'}</button>
     {/if}
     {#if menu.row.kind === 'file' && room.role !== 'watcher'}
       <hr />
-      <button role="menuitem" title="Takes the page out of sight here. The file itself is not deleted, and the Hidden list shows it again." onclick={() => menu && hideInCave(menu.row as TreeRow)}>Hide in CaveCAD…</button>
+      <button role="menuitem" title={menuPages.length > 1 ? 'Takes the picked pages out of sight here. The files are not deleted, and the Hidden list shows them again.' : 'Takes the page out of sight here. The file itself is not deleted, and the Hidden list shows it again.'} onclick={() => menu && hideInCave(menu.row as TreeRow)}>{menuPages.length > 1 ? `Hide ${menuPages.length} pages in CaveCAD…` : 'Hide in CaveCAD…'}</button>
     {/if}
-    {#if isDesktop() || !onServer(menu.row.path)}
+    {#if room.role !== 'watcher' && menuPages.length}
+      <button role="menuitem" class="danger" onclick={() => menu && deleteForGood([...menuPages], menuPages.length === 1 ? nameOf(menuPages[0]) : menu.row.kind === 'file' ? `the ${menuPages.length} picked pages` : `the ${menuPages.length} pages in “${menu.row.name}”`)}>{menu.row.kind === 'folder' ? 'Delete all…' : menuPages.length > 1 ? `Delete ${menuPages.length} pages…` : 'Delete…'}</button>
+    {/if}
+    {#if (isDesktop() || !onServer(menu.row.path)) && !(menu.row.kind === 'file' && menuPages.length > 1)}
       <hr />
       <button role="menuitem" title="Shows the real location on your computer, not the copy this browser keeps" onclick={() => menu && reveal(menu.row.path)}>{revealLabel(os)}</button>
     {/if}
     <hr />
     <button role="menuitem" onclick={() => fold('', false)}>Expand all folders</button>
     <button role="menuitem" onclick={() => fold('', true)}>Collapse all folders</button>
+  </div>
+{/if}
+
+{#if hiddenMenu}
+  <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events: the veil only closes the menu (Escape does too) -->
+  <div class="veil" onclick={() => (hiddenMenu = null)} oncontextmenu={(e) => { e.preventDefault(); hiddenMenu = null; }}></div>
+  <div class="menu" role="menu" use:onScreen style="left: {hiddenMenu.x}px; top: {hiddenMenu.y}px">
+    <div class="what">{hiddenMenu.all ? `Hidden (${hiddenMenu.paths.length})` : hiddenMenu.paths.length === 1 ? hiddenMenu.paths[0].slice(hiddenMenu.paths[0].lastIndexOf('/') + 1) : `${hiddenMenu.paths.length} pages`}</div>
+    <button role="menuitem" title="Shows {hiddenMenu.paths.length === 1 ? 'this page' : 'these pages'} in CaveCAD again (Undo takes it back)" onclick={() => hiddenMenu && showAgain(hiddenMenu.paths)}>{hiddenMenu.all ? 'Unhide all' : hiddenMenu.paths.length === 1 ? 'Unhide' : `Unhide ${hiddenMenu.paths.length} pages`}</button>
+    <hr />
+    <button role="menuitem" class="danger" onclick={() => hiddenMenu && deleteForGood(hiddenMenu.paths, hiddenMenu.paths.length === 1 ? nameOf(hiddenMenu.paths[0]) : `${hiddenMenu.all ? 'all ' : 'the '}${hiddenMenu.paths.length} ${hiddenMenu.all ? 'hidden' : 'picked'} pages`)}>{hiddenMenu.all ? 'Delete all…' : hiddenMenu.paths.length === 1 ? 'Delete…' : `Delete ${hiddenMenu.paths.length} pages…`}</button>
   </div>
 {/if}
 
@@ -619,11 +677,11 @@
       </div>
       {#if scans.hidden.length}
         <details class="hiddenlist">
-          <summary>Hidden ({scans.hidden.length})</summary>
+          <summary oncontextmenu={(e) => openHiddenMenu(e)}>Hidden ({scans.hidden.length})</summary>
           {#each scans.hidden as p (p)}
             <div class="hid">
-              <span title={p}>{p.slice(p.lastIndexOf('/') + 1)}</span>
-              {#if room.role !== 'watcher'}<button onclick={() => showAgain(p)} title="Show this page in CaveCAD again">Show</button>{/if}
+              <button class="file" class:picked={pickedPages.has(p)} aria-pressed={pickedPages.has(p)} title={p} oncontextmenu={(e) => openHiddenMenu(e, p)} onclick={(e) => pageClick(e, p, scans.hidden)}><span class="fname">{p.slice(p.lastIndexOf('/') + 1)}</span></button>
+              {#if room.role !== 'watcher'}<button class="show" onclick={() => showAgain([p])} title="Show this page in CaveCAD again">Show</button>{/if}
             </div>
           {/each}
         </details>
@@ -680,13 +738,15 @@
   .menu hr { border: none; border-top: 1px solid var(--line); margin: 4px 2px; width: 100%; }
   .menu button { border: none; background: none; text-align: left; padding: 6px 8px; border-radius: 4px; }
   .menu button:hover { background: var(--accent-bg); }
+  .menu button.danger { color: var(--danger); }
   .kept { font-size: 11px; color: var(--muted); padding: 0 4px 4px; }
   .kept.err { color: var(--danger); }
   .hiddenlist { margin-top: auto; padding: 6px 4px 2px; font-size: 11px; color: var(--muted); }
   .hiddenlist summary { cursor: pointer; }
   .hid { display: flex; align-items: center; gap: 6px; padding: 2px 0 2px 12px; }
-  .hid span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .hid button { font-size: 11px; padding: 1px 6px; }
+  .side .hid button.file { flex: 1; min-width: 0; font-size: 11px; color: var(--muted); }
+  .side .hid button.file.picked { background: var(--accent-bg); color: var(--text); }
+  .hid button.show { flex: none; font-size: 11px; padding: 1px 6px; }
   .rootbox { flex: 1; min-width: 240px; font-family: var(--mono, monospace); }
   code { font-family: var(--mono, monospace); user-select: all; word-break: break-all; }
   .none { color: var(--muted); font-size: 12px; padding: 8px 4px; }

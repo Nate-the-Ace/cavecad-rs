@@ -1,5 +1,5 @@
 // A PDF's pages become JPEGs next to it: names sort in page order, and pages are drawn at 150 dpi with a size cap.
-import { MAX_SIDE, PDF_DPI, pageNames, pageScale } from '../src/lib/pdf-pages.ts';
+import { MAX_SIDE, PDF_DPI, pageNames, pageScale, pagesPresent } from '../src/lib/pdf-pages.ts';
 import { scanKind } from '../src/lib/scan-tree.ts';
 import { rawPageJpegs } from '../src/lib/pdf-raw.ts';
 
@@ -9,6 +9,16 @@ const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m);
 ok(pageNames('2025/Trip 3.pdf', 3).join('|') === '2025/Trip 3 p01.jpg|2025/Trip 3 p02.jpg|2025/Trip 3 p03.jpg', 'names beside the PDF, two digits at least: ' + pageNames('2025/Trip 3.pdf', 3).join('|'));
 ok(pageNames('Big.PDF', 120)[0] === 'Big p001.jpg' && pageNames('Big.PDF', 120)[119] === 'Big p120.jpg', 'as many digits as the last page needs, so they sort in order');
 ok(pageNames('x.pdf', 2).every((n) => scanKind(n) === 'image'), 'every page is a picture the cave takes');
+
+// --- a PDF beside pictures already made of its pages: those pages are not made again
+const has = (pdf: string, pages: number, paths: string[]) => [...pagesPresent(pdf, pages, paths)].sort((a, b) => a - b).join();
+ok(has('d/0360_001.pdf', 3, ['d/0360_001 Page 001.bmp', 'd/0360_001 Page 002.bmp', 'd/0360_001 Page 003.bmp']) === '1,2,3', 'Page 001 beside the PDF');
+ok(has('d/T.pdf', 2, ['d/T_Page_1.jpg', 'd/T_Page_2.jpg']) === '1,2' && has('d/T .pdf', 1, ['d/T _Page_1.jpg']) === '1', "Acrobat's _Page_1, with a space before it too");
+ok(has('d/T.pdf', 2, pageNames('d/T.pdf', 2)) === '1,2' && has('d/T.PDF', 2, ['d/t-p01.png', 'd/t-p02.png']) === '1,2', 'pages CaveCAD made before; any case');
+ok(has('d/T.pdf', 7, ['d/T_Page_1.jpg', 'd/T_Page_3.jpg']) === '1,3', 'only some exported: the others are still made');
+ok(has('d/T.pdf', 2, ['e/T_Page_1.jpg', 'd/Other_Page_1.jpg', 'd/T_Page_1.pdf', 'd/T_Page_1 old.jpg', 'd/T_Page_0.jpg']) === '', 'another folder, name or kind is not its page');
+ok(has('d/T.pdf', 2, ['d/T_Page_1.jpg', 'd/T_Page_9.jpg']) === '', 'more pages than the PDF has: not made from it');
+ok(has('d/T.pdf', 2, ['d/T-1.jpg', 'd/T-2.jpg']) === '1,2' && has('d/T.pdf', 3, ['d/T-1.jpg', 'd/T-2.jpg']) === '' && has('d/T.pdf', 1, ['d/T 1.jpg']) === '', 'bare numbers count only as the whole set');
 
 const letter = pageScale(612, 792); // US letter, points
 ok(Math.abs(letter - PDF_DPI / 72) < 1e-9, 'a letter page is drawn at 150 dpi');
