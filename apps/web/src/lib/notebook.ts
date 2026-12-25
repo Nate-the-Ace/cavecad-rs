@@ -105,16 +105,17 @@ export const SIDES: Side[] = ['left', 'right', 'up', 'down'];
 export const SIDE_LETTER: Record<Side, string> = { left: 'L', right: 'R', up: 'U', down: 'D' };
 
 /** A passage dimension as the cell shows it: the number in the display unit, `2.5/10` for a ledge and the full extent
- * past it, `P` for open passage. */
+ * past it, `P` for open passage, `2.5/P` for a ledge with open passage past it. */
 export function lrudText(value: number | null, open: boolean, u: Units, near: number | null = null): string {
-  if (value !== null && near !== null) return `${lengthText(near, u)}/${lengthText(value, u)}`;
-  if (value !== null) return lengthText(value, u);
-  return open ? 'P' : '';
+  const parts = [near, value].filter((v) => v !== null).map((v) => lengthText(v, u));
+  if (value === null) return open ? 'P' : '';
+  return [...parts, ...(open ? ['P'] : [])].join('/');
 }
 
 /**
  * Reads a passage-dimension cell. Blank is not measured, `P` is open passage (looked, no wall),
  * `2.5/10` is a ledge and the full extent past it (either order; the larger is the extent, and two the same are one),
+ * `2.5/P` a ledge with open passage past it (kept as the length and open, as the old suite wrote it),
  * anything else is a length in the display unit. `undefined` means it is not understood.
  */
 export function parseLrud(text: string, u: Units): { value: number | null; open: boolean; near?: number } | undefined {
@@ -122,8 +123,14 @@ export function parseLrud(text: string, u: Units): { value: number | null; open:
   if (t === '') return { value: null, open: false };
   if (/^p$/i.test(t)) return { value: null, open: true };
   if (t.includes('/')) {
-    const parts = t.split('/').map((p) => p.trim());
-    if (parts.length !== 2) return undefined;
+    const all = t.split('/').map((p) => p.trim());
+    const parts = all.filter((p) => !/^p$/i.test(p));
+    const open = parts.length < all.length;
+    if (open && all.length - parts.length === 1 && parts.length) {
+      const rest = parseLrud(parts.join('/'), u);
+      return rest && rest.value !== null ? { ...rest, open } : undefined;
+    }
+    if (open || parts.length !== 2) return undefined;
     // `2.5/10 ft`: a unit written once, at the end, is both numbers'
     const unit = /^[\d.]+\s*([a-z]+|'|")$/i.exec(parts[1])?.[1];
     if (unit && /^[\d.]+$/.test(parts[0])) parts[0] += unit;

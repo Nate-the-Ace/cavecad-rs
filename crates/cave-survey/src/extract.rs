@@ -132,6 +132,13 @@ pub fn ledge_near(near: Option<f64>, far: Option<f64>) -> Option<f64> {
         .and_then(|(n, f)| (n >= 0.0 && n < f).then_some(n))
 }
 
+/// Where a side's ledge is, in the trip's unit: the near reading of `2.5/10`, or the one reading of `2.5/P` (rock at
+/// 2.5 and open passage past it, so the last rock measured is the ledge, and there is no far wall to give).
+fn read_ledge(e: &cave_doc::Entity, near: Field, far: Field, open: Field) -> Option<f64> {
+    let far = e.number(far);
+    ledge_near(e.number(near), far).or(far.filter(|v| *v >= 0.0 && e.flag(open)))
+}
+
 impl StationLrud {
     /// True if anything was recorded (a number or an open flag).
     pub fn has_evidence(&self) -> bool {
@@ -270,8 +277,7 @@ pub fn extract(doc: &Document) -> Extracted {
         }
         if let Some(t) = to_station {
             arrived.insert(t);
-            let near =
-                |n: Field, far: Field| ledge_near(e.number(n), e.number(far)).map(|v| v * factor);
+            let near = |n, far, open| read_ledge(e, n, far, open).map(|v| v * factor);
             first_arrival_lruds.entry(t).or_insert_with(|| StationLrud {
                 left: e.number(Field::ShotLeft).map(|v| v * factor),
                 right: e.number(Field::ShotRight).map(|v| v * factor),
@@ -281,10 +287,10 @@ pub fn extract(doc: &Document) -> Extracted {
                 right_open: e.flag(Field::ShotRightOpen),
                 up_open: e.flag(Field::ShotUpOpen),
                 down_open: e.flag(Field::ShotDownOpen),
-                left_near: near(Field::ShotLeftNear, Field::ShotLeft),
-                right_near: near(Field::ShotRightNear, Field::ShotRight),
-                up_near: near(Field::ShotUpNear, Field::ShotUp),
-                down_near: near(Field::ShotDownNear, Field::ShotDown),
+                left_near: near(Field::ShotLeftNear, Field::ShotLeft, Field::ShotLeftOpen),
+                right_near: near(Field::ShotRightNear, Field::ShotRight, Field::ShotRightOpen),
+                up_near: near(Field::ShotUpNear, Field::ShotUp, Field::ShotUpOpen),
+                down_near: near(Field::ShotDownNear, Field::ShotDown, Field::ShotDownOpen),
                 azimuth: None,
             });
             let lrud = StationLrud {
@@ -296,10 +302,10 @@ pub fn extract(doc: &Document) -> Extracted {
                 right_open: e.flag(Field::ShotRightOpen),
                 up_open: e.flag(Field::ShotUpOpen),
                 down_open: e.flag(Field::ShotDownOpen),
-                left_near: near(Field::ShotLeftNear, Field::ShotLeft),
-                right_near: near(Field::ShotRightNear, Field::ShotRight),
-                up_near: near(Field::ShotUpNear, Field::ShotUp),
-                down_near: near(Field::ShotDownNear, Field::ShotDown),
+                left_near: near(Field::ShotLeftNear, Field::ShotLeft, Field::ShotLeftOpen),
+                right_near: near(Field::ShotRightNear, Field::ShotRight, Field::ShotRightOpen),
+                up_near: near(Field::ShotUpNear, Field::ShotUp, Field::ShotUpOpen),
+                down_near: near(Field::ShotDownNear, Field::ShotDown, Field::ShotDownOpen),
                 azimuth: if reading.azimuth_omitted || is_plumb(&reading) {
                     None
                 } else {
@@ -420,7 +426,7 @@ pub fn extract(doc: &Document) -> Extracted {
         } else {
             1.0
         };
-        let near = |n: Field, far: Field| ledge_near(e.number(n), e.number(far)).map(|v| v * f);
+        let near = |n, far, open| read_ledge(e, n, far, open).map(|v| v * f);
         let l = StationLrud {
             left: e.number(Field::TripStartLeft).map(|v| v * f),
             right: e.number(Field::TripStartRight).map(|v| v * f),
@@ -430,10 +436,26 @@ pub fn extract(doc: &Document) -> Extracted {
             right_open: e.flag(Field::TripStartRightOpen),
             up_open: e.flag(Field::TripStartUpOpen),
             down_open: e.flag(Field::TripStartDownOpen),
-            left_near: near(Field::TripStartLeftNear, Field::TripStartLeft),
-            right_near: near(Field::TripStartRightNear, Field::TripStartRight),
-            up_near: near(Field::TripStartUpNear, Field::TripStartUp),
-            down_near: near(Field::TripStartDownNear, Field::TripStartDown),
+            left_near: near(
+                Field::TripStartLeftNear,
+                Field::TripStartLeft,
+                Field::TripStartLeftOpen,
+            ),
+            right_near: near(
+                Field::TripStartRightNear,
+                Field::TripStartRight,
+                Field::TripStartRightOpen,
+            ),
+            up_near: near(
+                Field::TripStartUpNear,
+                Field::TripStartUp,
+                Field::TripStartUpOpen,
+            ),
+            down_near: near(
+                Field::TripStartDownNear,
+                Field::TripStartDown,
+                Field::TripStartDownOpen,
+            ),
             azimuth: None,
         };
         l.has_evidence().then_some(l)

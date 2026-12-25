@@ -21,7 +21,7 @@ This panel only appears when instrument support is switched on, which it is not 
 5. The big tape, compass and clino numbers show the latest reading.
 6. If a reading is held, the panel asks "Write this as" followed by the shot and a question mark. Press **Accept** to write it or **Discard** to drop it.
 7. Read the line under the station names. It says what to do next.
-8. Under **Passage at** the station, fill in the left, right, up and down distances once the station has a line in the notebook. For a ledge, type both distances in the [Notebook](notebook) cell, near then far: `2.5/10`.
+8. Under **Passage at** the station, fill in the left, right, up and down distances once the station has a line in the notebook. For a ledge, type both distances in the [Notebook](notebook) cell, near then far: `2.5/10`. When the passage is open past the ledge, type `2.5/P`.
 9. Press **Next station** to move on without a shot.
 
 The map, profile and cross section redraw as shots are written.

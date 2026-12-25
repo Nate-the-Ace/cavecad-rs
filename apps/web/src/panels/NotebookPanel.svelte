@@ -157,7 +157,7 @@
     if (!target || !row.lrud) return;
     const p = parseLrud(text, units);
     if (p === undefined) {
-      message = 'A dimension is a length, two for a ledge (2.5/10: near, then far), or P for open passage.';
+      message = 'A dimension is a length, two for a ledge (2.5/10: near, then far; 2.5/P when it is open past it), or P for open passage.';
       redraw += 1;
       return;
     }

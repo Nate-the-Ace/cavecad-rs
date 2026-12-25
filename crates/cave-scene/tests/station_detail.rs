@@ -341,3 +341,31 @@ fn a_ledge_is_kept_beside_the_full_extent_and_clears_with_it() {
     };
     assert!(set_station_walls(&doc, a5, bad).is_err());
 }
+
+#[test]
+fn a_ledge_with_open_passage_past_it_is_marked_where_the_rock_was_read() {
+    let mut doc = pitfall();
+    let a5 = station(&doc, "A5");
+    let start = walls_at(&doc, walls_source(&doc, a5).unwrap());
+    let before = cave_scene::build(&doc, true);
+    let w = Walls {
+        left_open: true,
+        down_open: true,
+        ..start
+    };
+    let actions = set_station_walls(&doc, a5, w).unwrap();
+    assert_eq!(
+        actions.len(),
+        2,
+        "2.5/P is the length and the P, no new number"
+    );
+    doc.edit(actions).unwrap();
+    let scene = cave_scene::build(&doc, true);
+    assert_eq!(before.ledge_marks.len(), 0);
+    assert_eq!(scene.ledge_marks.len(), 1, "left; down is the Profile's");
+    assert_eq!(scene.walls, before.walls, "the wall stays at the last rock");
+    let all = cave_scene::ViewFilter::default();
+    let sec = cave_scene::section_at(&doc, true, &a5.to_string(), false, &all).unwrap();
+    assert_eq!(sec.ledges.len(), 2);
+    assert!(sec.stepped.is_empty(), "no far wall, so no step is drawn");
+}
