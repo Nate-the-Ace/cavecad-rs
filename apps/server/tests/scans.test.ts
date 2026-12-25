@@ -96,6 +96,18 @@ test('over HTTP: upload bytes, list, fetch, remove; JSON-only guard still holds 
     const got = await fetch(`${base}/api/caves/cave-open1/scans/${sha}`, { headers: h() });
     assert.equal(got.headers.get('content-type'), 'image/png');
     assert.deepEqual(Buffer.from(await got.arrayBuffer()), PNG);
+    assert.equal(got.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(got.headers.get('content-security-policy'), null);
+    // an SVG can carry scripts: opened by its address, it must not run them as this site
+    const SVG = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+    const svgUp = await fetch(base + '/api/caves/cave-open1/scans?path=map.svg', { method: 'PUT', headers: h('application/octet-stream'), body: SVG });
+    assert.equal(svgUp.status, 200);
+    const svg = await fetch(`${base}/api/caves/cave-open1/scans/${(await svgUp.json()).scan.sha}`, { headers: h() });
+    assert.equal(svg.headers.get('content-type'), 'image/svg+xml');
+    assert.equal(svg.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(svg.headers.get('content-security-policy'), "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox");
+    assert.deepEqual(Buffer.from(await svg.arrayBuffer()), SVG, 'the file itself is kept as it was');
+    assert.equal((await fetch(base + '/api/caves/cave-open1/scans?path=map.svg', { method: 'DELETE', headers: h() })).status, 200);
     // bytes go only to a cave's scans; a form-like type is refused
     assert.equal((await fetch(base + '/api/caves/cave-open1/scans?path=x.png', { method: 'PUT', headers: h('text/plain'), body: 'x' })).status, 415);
     assert.equal((await fetch(base + '/api/caves', { method: 'POST', headers: h('application/octet-stream', dev), body: 'x' })).status, 415);
@@ -123,6 +135,13 @@ test('a phone photo (HEIC or HEIF) or clip (MP4 or MOV, up to 100 MB) is kept be
   assert.throws(() => scanPath('images/notes.txt'), /bad-type/);
   assert.equal(scanPath('images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.track.json'), 'images/01J9Z8Q4V6W2X3Y4Z5A6B7C8D9.track.json');
   assert.throws(() => scanPath('Trip 1/x.json'), /bad-type/);
+});
+
+test('every kind of picture the Scans panel takes is kept (BMP, AVIF and SVG too)', () => {
+  const { db, dir, owner } = people();
+  const types = { 'p.bmp': 'image/bmp', 'p.AVIF': 'image/avif', 'p.svg': 'image/svg+xml' };
+  for (const [path, type] of Object.entries(types)) assert.equal(putScan(db, dir, owner, 'cave-open1', path, PNG, T).type, type);
+  assert.throws(() => scanPath('p.html'), /bad-type/);
 });
 
 test('a voice note recording is kept beside the scans', () => {

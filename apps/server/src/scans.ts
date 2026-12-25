@@ -18,7 +18,10 @@ export const MAX_CLIP_BYTES = 100 * 1024 * 1024;
 export const maxBytesOf = (path: unknown): number =>
   typeof path === 'string' && /\.depth$/i.test(path) ? 40 * 1024 * 1024 : typeof path === 'string' && /\.(mp4|mov)$/i.test(path) ? MAX_CLIP_BYTES : MAX_SCAN_BYTES;
 /** The kinds of file a page, a station photo, a clip or a voice note can be, by extension (`.mp4` is served as video: a voice note in it plays the same). */
-const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', tif: 'image/tiff', tiff: 'image/tiff', pdf: 'application/pdf', heic: 'image/heic', heif: 'image/heif', mp4: 'video/mp4', mov: 'video/quicktime', m4a: 'audio/mp4', aac: 'audio/aac', caf: 'audio/x-caf', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', webm: 'audio/webm', '3gp': 'audio/3gpp', amr: 'audio/amr', mp3: 'audio/mpeg', flac: 'audio/flac', json: 'application/json', depth: 'application/octet-stream' };
+const TYPES: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', tif: 'image/tiff', tiff: 'image/tiff', bmp: 'image/bmp', avif: 'image/avif', svg: 'image/svg+xml', pdf: 'application/pdf', heic: 'image/heic', heif: 'image/heif', mp4: 'video/mp4', mov: 'video/quicktime', m4a: 'audio/mp4', aac: 'audio/aac', caf: 'audio/x-caf', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', webm: 'audio/webm', '3gp': 'audio/3gpp', amr: 'audio/amr', mp3: 'audio/mpeg', flac: 'audio/flac', json: 'application/json', depth: 'application/octet-stream' };
+
+/** Sent with an SVG: it can carry scripts, and opened by its address it must not run them, load anything or act as this site. */
+const SVG_POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox";
 
 /** One page of a cave's scans. */
 export type ScanPage = { path: string; sha: string; size: number; type: string; addedAt: number };
@@ -147,7 +150,7 @@ export async function handleScans(db: Db, dir: string, memberId: string, req: In
   try {
     if (sha && method === 'GET') {
       const got = readScan(db, dir, memberId, caveId, sha);
-      res.writeHead(200, { 'Content-Type': got.type, 'Content-Length': got.bytes.length, 'Cache-Control': 'private, max-age=31536000, immutable' });
+      res.writeHead(200, { 'Content-Type': got.type, 'Content-Length': got.bytes.length, 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', ...(got.type === 'image/svg+xml' ? { 'Content-Security-Policy': SVG_POLICY } : {}) });
       res.end(got.bytes);
       return;
     }
