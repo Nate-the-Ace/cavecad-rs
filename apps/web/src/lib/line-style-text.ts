@@ -27,7 +27,7 @@ export interface LineStyle {
   font: string;
   /** A note's colour as `#rrggbb`, or '' for the line's own ink. */
   color: string;
-  /** Where a note's words sit against the point they are placed at: '' (left), center or right. */
+  /** Where a note's words sit against the point they are placed at: '' (left; a leader's: toward the leader), center or right. */
   align: string;
 }
 
@@ -38,6 +38,8 @@ export const PLAIN: LineStyle = { lt: '', scale: 1, density: 1, arrow: '', shape
 
 export const FONT_LABELS: [string, string][] = [['', 'Sans'], ['serif', 'Serif'], ['mono', 'Mono']];
 export const ALIGN_LABELS: [string, string][] = [['', 'Left'], ['center', 'Centre'], ['right', 'Right']];
+/** A leader's: unless chosen, its words sit against the leader (in the middle of a frame). */
+export const LEADER_ALIGN_LABELS: [string, string][] = [['', 'Auto'], ...ALIGN_LABELS.slice(1)];
 
 /** The flags with `letter` switched on or off. */
 export function withFlag(flags: string, letter: string, on: boolean): string {

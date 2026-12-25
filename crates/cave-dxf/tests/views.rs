@@ -30,6 +30,7 @@ fn drawn() -> Document {
         ("sym-pit", sym_line.to_vec(), "P 19"),
         ("text", sym_line.to_vec(), "Big room"),
         ("callout", vec![p(0.0, 0.0), p(5.0, 3.0)], "Bad air"),
+        ("callout", vec![p(0.0, 0.0), p(-5.0, 3.0)], "Too tight"),
         ("fill-sand", loop_pts.to_vec(), ""),
         ("ledge", wavy.to_vec(), ""),
         ("wall", wavy.to_vec(), ""),
@@ -116,6 +117,20 @@ fn the_drawn_cave_still_reads_back_exactly() {
         "the callout is exported with its leader"
     );
     let _ = Value::Flag(true);
+}
+
+/// A leader's words sit against the leader: they start there when it meets the note's left edge, and end there (justified
+/// right, code 72) when it meets the right one.
+#[test]
+fn a_leaders_words_sit_against_the_leader() {
+    let text = export(&drawn(), &ExportOptions::default());
+    let lines: Vec<&str> = text.lines().map(str::trim).collect();
+    let after = |words: &str| {
+        let i = lines.iter().position(|l| *l == words).expect("the note");
+        [lines[i + 1], lines[i + 2]]
+    };
+    assert_eq!(after("Too tight"), ["72", "2"]);
+    assert_eq!(after("Bad air")[0], "100");
 }
 
 #[test]

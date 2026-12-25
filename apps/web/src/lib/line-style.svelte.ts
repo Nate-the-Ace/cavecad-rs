@@ -4,7 +4,7 @@
 
 import { pickStyle, type LiveStyles } from './live-style';
 
-export { PATTERN_PREFIX, patternName, ALIGN_LABELS, FONT_LABELS, NOTE_FLAGS, withFlag, ARROW_LABELS, FRAME_LABELS, LINETYPE_LABELS, PLAIN, SHAPE_LABELS, parseStyle, styleText, type LineStyle } from './line-style-text';
+export { PATTERN_PREFIX, patternName, ALIGN_LABELS, LEADER_ALIGN_LABELS, FONT_LABELS, NOTE_FLAGS, withFlag, ARROW_LABELS, FRAME_LABELS, LINETYPE_LABELS, PLAIN, SHAPE_LABELS, parseStyle, styleText, type LineStyle } from './line-style-text';
 
 /** Lines being restyled by a dragged slider, by id, with `v` counting changes (the views redraw when it moves). */
 export const liveStyle = $state<{ v: number; by: LiveStyles }>({ v: 0, by: {} });

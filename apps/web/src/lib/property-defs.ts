@@ -34,7 +34,7 @@ import { layersData } from './layers.svelte';
 import { framePlane } from './layers-view';
 import { syncToTrip } from './survey.svelte';
 import type { TripDetail } from './notebook';
-import { ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, PATTERN_PREFIX, SHAPE_LABELS, parseStyle, styleText, withFlag, type LineStyle } from './line-style-text';
+import { ALIGN_LABELS, LEADER_ALIGN_LABELS, ARROW_LABELS, FONT_LABELS, FRAME_LABELS, LINETYPE_LABELS, PATTERN_PREFIX, SHAPE_LABELS, parseStyle, styleText, withFlag, type LineStyle } from './line-style-text';
 import { placedPoints, setShape, setText, shapeOf } from './symbol-shape';
 import { isFillKind } from './fills';
 import { isShapedKind } from './shaped';
@@ -416,7 +416,7 @@ export const DRAWN_PROPERTIES: Prop[] = [
   { ...styleFlag('text.bold', 'Bold', 'Text format', 'b', hasWords), look: 'button', face: 'B' },
   { ...styleFlag('text.italic', 'Italic', 'Text format', 'i', hasWords), look: 'button', face: 'I' },
   { ...styleFlag('text.underline', 'Underline', 'Text format', 'u', hasWords), look: 'button', face: 'U' },
-  { ...styleSelect('text.align', 'Align', 'Text format', 'align', ALIGN_LABELS, hasWords), look: 'segmented' },
+  { ...styleSelect('text.align', 'Align', 'Text format', 'align', ALIGN_LABELS, hasWords), look: 'segmented', options: (subjects) => (subjects?.length && subjects.every(isLeader) ? LEADER_ALIGN_LABELS : ALIGN_LABELS) },
   // the working views' note colour and paper backing (style text); a sheet draws from the Look instead, so not for sheet picks
   {
     id: 'text.color',

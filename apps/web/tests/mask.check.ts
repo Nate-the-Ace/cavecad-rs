@@ -19,7 +19,7 @@ near(maskBox({ x: 0, y: 0, w: 0, h: 0 }, 2), { x: 0, y: 0, w: 0, h: 0 }, 'empty 
 near(maskBox({ x: 0, y: 0, w: 10, h: 4, angle: 0.5 }, 2), { x: -5, y: -2, w: 20, h: 8, angle: 0.5 }, 'a turned box keeps its turn');
 // A leader's note paints its own backing on the working views (old flag `f`, in backing() colours); on a sheet the look
 // says mask: false (the sheet's mask pass paints the paper instead), so no dark or cream box is filled.
-import { drawStamp, leaderLook, setCalloutSource } from '../src/lib/symbols.ts';
+import { drawStamp, leaderLook, noteAlign, setCalloutSource } from '../src/lib/symbols.ts';
 // a stand-in for the engine's layout: the note a box at the second point, one straight branch to the tip
 setCalloutSource((tips, at, chars, _shape, height) => ({ height: height || 12, side: 'right', note: [at[0], at[1] - 6, at[0] + 7 * chars, at[1] + 6], branches: tips.map((t) => [t, at]), heads: tips.map(() => []) }));
 function recorder() {
@@ -49,6 +49,18 @@ if (!screen.fills.includes('#fffdf8')) (failed++, console.error(`FAIL a working-
 const sheet = recorder();
 drawStamp(sheet.g, 'callout', [0, 0], [60, -40], 'Pool', { ...boxed, mask: false }, []);
 if (sheet.fills.some((f) => f === '#fffdf8' || f === '#14181d')) (failed++, console.error(`FAIL a sheet leader paints no backing of its own: ${sheet.fills}`));
+
+// a leader's words sit against the leader, whichever side of the note it is on (they started at the left always, so a note
+// left of what it points at had a gap before its leader)
+const alignIs = (style: string, side: 'left' | 'right', want: string, what: string) => {
+  const got = noteAlign(leaderLook(style), side);
+  if (got !== want) (failed++, console.error(`FAIL ${what}: ${got || 'left'} != ${want || 'left'}`));
+};
+alignIs('', 'left', '', 'leader on the left: words start there');
+alignIs('', 'right', 'right', 'leader on the right: words end there');
+alignIs(';1;1;;;underline;1', 'right', 'right', 'underlined: the same');
+alignIs(';1;1;;;box;1', 'right', 'center', 'in a frame: the middle');
+alignIs(';1;1;;;;1;0;;;;;center', 'right', 'center', 'chosen: kept');
 
 if (failed) process.exit(1);
 console.log('mask: ok');

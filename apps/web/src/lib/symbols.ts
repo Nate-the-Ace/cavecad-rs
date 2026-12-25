@@ -322,6 +322,14 @@ export function withLabelSpots<L extends { kind?: string; text?: string; points:
   });
 }
 
+/** How a leader's words sit in its note: as chosen, else in the middle of a shape (box, diamond, ellipse, ...), and with an underline
+ *  or no frame against the edge the leader meets (`side`), so the words turn over when the note goes to the other side. */
+export function noteAlign(look: LeaderLook, side: 'left' | 'right'): string {
+  if (look.align) return look.align;
+  if (look.frame && look.frame !== 'underline' && look.frame !== 'none') return 'center';
+  return side === 'right' ? 'right' : '';
+}
+
 /** Draws a symbol (with its label) or a text stroke at `p0`, aimed toward `p1`. A leader's `more` are the points its further arrows touch. */
 export function drawStamp(g: CanvasRenderingContext2D, kind: string, p0: [number, number], p1: [number, number], text = '', leader: LeaderLook = leaderLook(''), more: [number, number][] = []): void {
   let labelHeight: number | undefined;
@@ -381,9 +389,7 @@ export function drawStamp(g: CanvasRenderingContext2D, kind: string, p0: [number
       g.font = fontCss(leader, l.height);
       g.textBaseline = 'middle';
       const ink = g.strokeStyle;
-      // inside a shape (box, diamond, ellipse, ...) the words sit in its middle; against an underline or no frame they start at the left
-      const framed = !!leader.frame && leader.frame !== 'underline' && leader.frame !== 'none';
-      const align = framed && !leader.align ? 'center' : leader.align;
+      const align = noteAlign(leader, l.side);
       const look = align === leader.align ? leader : { ...leader, align };
       const x = align === 'center' ? (l.note[0] + l.note[2]) / 2 : align === 'right' ? l.note[2] : l.note[0];
       if (leader.flags.includes('h')) {

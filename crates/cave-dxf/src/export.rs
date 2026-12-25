@@ -5,6 +5,7 @@ use crate::{FORMAT_VERSION, MAX_VALUE_LINE};
 use cave_doc::{Document, Field, Kind};
 use cave_id::Id;
 use cave_scene::{LegStyle, Scene};
+use cave_shape::callout::Side;
 use cave_style::{Ink, Linetype, dxf_color, style};
 use std::collections::BTreeMap;
 
@@ -246,6 +247,23 @@ impl Geometry<'_> {
         self.point3(10, p);
         self.w.num(40, height);
         self.w.tag(1, ascii_text(s));
+        self.w.tag(100, "AcDbText");
+    }
+
+    /// The words of a leader's note: they start at the note's left edge, or end at its right edge when the leader meets it
+    /// there, so they always sit against the leader.
+    fn note_text(&mut self, note: [f64; 4], side: Side, height: f64, s: &str) {
+        let y = note[1].min(note[3]);
+        if side == Side::Left {
+            return self.text("text", [note[0], y, 0.0], height, s);
+        }
+        let (layer, color) = self.look("text");
+        self.entity("TEXT", layer, Some(color), "AcDbText");
+        self.point3(10, [note[0], y, 0.0]);
+        self.w.num(40, height);
+        self.w.tag(1, ascii_text(s));
+        self.w.tag(72, "2"); // right-justified at the second point
+        self.point3(11, [note[2], y, 0.0]);
         self.w.tag(100, "AcDbText");
     }
 
@@ -498,12 +516,7 @@ fn draw_stroke(g: &mut Geometry, doc: &Document, s: &Stroke, suffix: &str) {
             let h = 0.9 * r;
             match cave_shape::callout::label_leader(*a, r, *note, s.text.chars().count(), h) {
                 Some(l) => {
-                    g.text(
-                        "text",
-                        [l.note[0], l.note[1].min(l.note[3]), 0.0],
-                        h,
-                        s.text,
-                    );
+                    g.note_text(l.note, l.side, h, s.text);
                     g.lwpolyline_suffixed("callout", suffix, &l.leader, None);
                     g.lwpolyline_suffixed("callout", suffix, &l.head, None);
                 }
@@ -530,12 +543,7 @@ fn draw_stroke(g: &mut Geometry, doc: &Document, s: &Stroke, suffix: &str) {
                 s.text.chars().count(),
                 false,
             );
-            g.text(
-                "text",
-                [l.note[0], l.note[1].min(l.note[3]), 0.0],
-                l.height,
-                s.text,
-            );
+            g.note_text(l.note, l.side, l.height, s.text);
             g.lwpolyline_suffixed(s.kind, suffix, &l.leader, None);
             g.lwpolyline_suffixed(s.kind, suffix, &l.head, None);
         }
