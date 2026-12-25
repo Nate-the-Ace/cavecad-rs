@@ -40,6 +40,10 @@ fn walls_edit_in_metres_go_to_the_shot_that_holds_them_and_undo() {
         right_open: w.right_open,
         up_open: w.up_open,
         down_open: w.down_open,
+        left_near: w.left_near,
+        right_near: w.right_near,
+        up_near: w.up_near,
+        down_near: w.down_near,
     };
     assert!(
         set_station_walls(&doc, a5, want).unwrap().is_empty(),
@@ -282,4 +286,86 @@ fn a_shot_shows_its_trip_switches_class_declination_and_sweep() {
         vec![1, 2, 3],
         "each splay has its own place in the sweep"
     );
+}
+
+#[test]
+fn a_ledge_is_kept_beside_the_full_extent_and_clears_with_it() {
+    let mut doc = pitfall();
+    let a5 = station(&doc, "A5");
+    let src = walls_source(&doc, a5).unwrap();
+    let walls = |doc: &Document| walls_at(doc, walls_source(doc, a5).unwrap());
+    let set = |doc: &mut Document, w: Walls| {
+        let actions = set_station_walls(doc, a5, w).unwrap();
+        doc.edit(actions).unwrap();
+    };
+    let start = walls_at(&doc, src);
+    set(
+        &mut doc,
+        Walls {
+            left: Some(10.0),
+            left_near: Some(2.5),
+            right: Some(8.3),
+            right_near: Some(0.0),
+            ..start
+        },
+    );
+    let w = walls(&doc);
+    assert!((w.left.unwrap() - 10.0).abs() < 1e-9 && (w.left_near.unwrap() - 2.5).abs() < 1e-9);
+    assert_eq!(w.right_near, Some(0.0), "0 is a real near reading");
+    assert!(set_station_walls(&doc, a5, w).unwrap().is_empty());
+    // the wall line still goes to the full extent; the ledge is a mark of its own
+    let scene = cave_scene::build(&doc, true);
+    assert_eq!(scene.ledge_marks.len(), 2);
+
+    set(
+        &mut doc,
+        Walls {
+            left: Some(2.0),
+            ..w
+        },
+    );
+    assert_eq!(
+        walls(&doc).left_near,
+        None,
+        "no ledge at or past the extent"
+    );
+    let id = walls_source(&doc, a5).unwrap().entity;
+    assert_eq!(
+        doc.entity(id).unwrap().number(Field::ShotLeftNear),
+        None,
+        "cleared, not left behind"
+    );
+    let bad = Walls {
+        left_near: Some(-1.0),
+        ..w
+    };
+    assert!(set_station_walls(&doc, a5, bad).is_err());
+}
+
+#[test]
+fn a_ledge_with_open_passage_past_it_is_marked_where_the_rock_was_read() {
+    let mut doc = pitfall();
+    let a5 = station(&doc, "A5");
+    let start = walls_at(&doc, walls_source(&doc, a5).unwrap());
+    let before = cave_scene::build(&doc, true);
+    let w = Walls {
+        left_open: true,
+        down_open: true,
+        ..start
+    };
+    let actions = set_station_walls(&doc, a5, w).unwrap();
+    assert_eq!(
+        actions.len(),
+        2,
+        "2.5/P is the length and the P, no new number"
+    );
+    doc.edit(actions).unwrap();
+    let scene = cave_scene::build(&doc, true);
+    assert_eq!(before.ledge_marks.len(), 0);
+    assert_eq!(scene.ledge_marks.len(), 1, "left; down is the Profile's");
+    assert_eq!(scene.walls, before.walls, "the wall stays at the last rock");
+    let all = cave_scene::ViewFilter::default();
+    let sec = cave_scene::section_at(&doc, true, &a5.to_string(), false, &all).unwrap();
+    assert_eq!(sec.ledges.len(), 2);
+    assert!(sec.stepped.is_empty(), "no far wall, so no step is drawn");
 }

@@ -110,6 +110,10 @@ pub struct ProfileScene {
     pub ceiling: Vec<Vec<[f64; 2]>>,
     /// Floor lines.
     pub floor: Vec<Vec<[f64; 2]>>,
+    /// Ledge lines: near up and down readings (`2.5/10`) joined between neighbouring stations.
+    pub ledges: Vec<Vec<[f64; 2]>>,
+    /// Every near up or down reading.
+    pub ledge_marks: Vec<[f64; 2]>,
     /// Near-level splays, as `(s, z)` ticks: real wall hits that say nothing about the ceiling or floor.
     pub flat: Vec<[f64; 2]>,
     /// Strokes sketched on this band, oldest first.
@@ -344,10 +348,10 @@ pub fn profile_scene_filtered(
     let trip_ok =
         |shot: Id| filter.trip_shown(doc.entity(shot).and_then(|e| e.reference(Field::ShotTrip)));
     let walls = band_walls(&s, &band, &|_| true, &trip_ok);
-    let (ceiling, floor) = if filter.type_shown("profile-wall") {
-        (walls.ceiling, walls.floor)
+    let (ceiling, floor, ledges, ledge_marks) = if filter.type_shown("profile-wall") {
+        (walls.ceiling, walls.floor, walls.ledges, walls.ledge_marks)
     } else {
-        (Vec::new(), Vec::new())
+        Default::default()
     };
     // the ceiling and floor are drawings of their own; the near-level ticks are splays, each on its kind's layer
     let ticks = if filter.is_empty() {
@@ -420,6 +424,8 @@ pub fn profile_scene_filtered(
             .collect(),
         ceiling,
         floor,
+        ledges,
+        ledge_marks,
         flat,
         sketches,
         sections,

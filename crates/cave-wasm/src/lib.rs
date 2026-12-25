@@ -1277,7 +1277,8 @@ pub fn set_shot(id: &str, edit: &str) -> String {
 
 /// Sets a station's passage dimensions (metres; a negative or missing number is not measured unless
 /// the open flag is set). `walls` is JSON `{left, right, up, down, left_open, right_open, up_open,
-/// down_open}`. Writes only what changed.
+/// down_open, left_near, right_near, up_near, down_near}` (near: the ledge of a `2.5/10` reading, whose side holds the
+/// 10). Writes only what changed.
 #[wasm_bindgen]
 pub fn set_station_walls(id: &str, walls: &str) -> String {
     #[derive(serde::Deserialize)]
@@ -1294,6 +1295,14 @@ pub fn set_station_walls(id: &str, walls: &str) -> String {
         up_open: bool,
         #[serde(default)]
         down_open: bool,
+        #[serde(default)]
+        left_near: Option<f64>,
+        #[serde(default)]
+        right_near: Option<f64>,
+        #[serde(default)]
+        up_near: Option<f64>,
+        #[serde(default)]
+        down_near: Option<f64>,
     }
     let (Ok(station), Ok(w)) = (id.parse::<cave_id::Id>(), serde_json::from_str::<W>(walls)) else {
         return "error: bad station or walls".into();
@@ -1307,6 +1316,10 @@ pub fn set_station_walls(id: &str, walls: &str) -> String {
         right_open: w.right_open,
         up_open: w.up_open,
         down_open: w.down_open,
+        left_near: w.left_near,
+        right_near: w.right_near,
+        up_near: w.up_near,
+        down_near: w.down_near,
     };
     station_edit(|doc| cave_draw::set_station_walls(doc, station, walls))
 }
@@ -3691,6 +3704,14 @@ pub fn notebook_set_walls(target: &str, walls: &str) -> String {
         up_open: bool,
         #[serde(default)]
         down_open: bool,
+        #[serde(default)]
+        left_near: Option<f64>,
+        #[serde(default)]
+        right_near: Option<f64>,
+        #[serde(default)]
+        up_near: Option<f64>,
+        #[serde(default)]
+        down_near: Option<f64>,
     }
     let (Some(target), Ok(w)) = (parse_id(target), serde_json::from_str::<W>(walls)) else {
         return "error: bad target or walls".into();
@@ -3704,6 +3725,10 @@ pub fn notebook_set_walls(target: &str, walls: &str) -> String {
         right_open: w.right_open,
         up_open: w.up_open,
         down_open: w.down_open,
+        left_near: w.left_near,
+        right_near: w.right_near,
+        up_near: w.up_near,
+        down_near: w.down_near,
     };
     scoped_edit("notebook", |doc| {
         cave_notebook::set_walls(doc, target, walls)

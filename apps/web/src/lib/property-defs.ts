@@ -4,7 +4,7 @@
 import { engine, SCAN_LOOK_DEFAULT, type ScanAlignment, type ScanLook, type ShotDetail, type ShotEdit, type StationDetail, type PhotoInfo, type VoiceNoteInfo, type MeasureInfo, type CaverRow, type LayerRow, type Scope, type TypeStyle } from './engine';
 import { caverNameProp, noteByProp, photoByProp } from './caver-props';
 import { photoStationProp } from './photo-props';
-import { stationProps } from './station-props';
+import { nearProps, stationProps } from './station-props';
 import { shotProps } from './shot-props';
 import { straightProp, symbolKindProp, type LineData } from './line-props';
 import { formatLength } from './units';
@@ -206,7 +206,7 @@ function openProp(edge: Edge): Prop {
 }
 function editWalls(d: StationDetail, patch: Record<string, number | boolean | null>): string {
   const w = d.walls!;
-  return engine.setStationWalls(d.id, { left: w.left, right: w.right, up: w.up, down: w.down, left_open: w.left_open, right_open: w.right_open, up_open: w.up_open, down_open: w.down_open, ...patch });
+  return engine.setStationWalls(d.id, { left: w.left, right: w.right, up: w.up, down: w.down, left_open: w.left_open, right_open: w.right_open, up_open: w.up_open, down_open: w.down_open, left_near: w.left_near, right_near: w.right_near, up_near: w.up_near, down_near: w.down_near, ...patch });
 }
 
 type ShotNumber = 'distance' | 'azimuth' | 'inclination' | 'back_azimuth' | 'back_inclination';
@@ -580,6 +580,7 @@ export const PROPERTIES: Prop[] = [
   ),
   ...EDGES.map(wallProp),
   ...EDGES.map(openProp),
+  ...nearProps((s) => station(s).walls, (s, patch) => editWalls(station(s), patch)),
   shotNumber('distance', 'Tape', 'length'),
   shotNumber('azimuth', 'Azimuth', 'angle'),
   shotNumber('inclination', 'Inclination', 'angle'),

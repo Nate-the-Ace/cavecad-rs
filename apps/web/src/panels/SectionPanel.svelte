@@ -280,7 +280,7 @@ import { planFrame } from '../lib/snap-types';
   const css = () => {
     const c = getComputedStyle(document.documentElement);
     const v = (n: string) => c.getPropertyValue(n).trim();
-    return { text: v('--text'), muted: v('--muted'), line: v('--line'), accent: v('--accent'), accentBg: v('--accent-bg'), panel: v('--panel') };
+    return { text: v('--text'), muted: v('--muted'), line: v('--line'), accent: v('--accent'), accentBg: v('--accent-bg'), panel: v('--panel'), warn: v('--warn') };
   };
 
   function draw() {
@@ -304,7 +304,7 @@ import { planFrame } from '../lib/snap-types';
         .display()
         .filter((k) => k.kind === 'wall' && k.points.length >= 2)
         .map((k) => ({ pts: smooth(k.points as [number, number][], null, 8, k.closed, k.straight).pts.map((p) => toScreen(p[0], p[1])), closed: k.closed }));
-      const lines = drawn.length ? drawn : s.outline.length >= 3 ? [{ pts: s.outline.map((p) => toScreen(p[0], p[1])), closed: true }] : [];
+      const lines = drawn.length ? drawn : s.outline.length >= 3 ? [{ pts: (s.stepped ?? s.outline).map((p) => toScreen(p[0], p[1])), closed: true }] : [];
       if (lines.length) drawHalo(g, width, height, lines, { reach: Math.min(Math.max(haloReach() * 0.3 * scale, 14), 300), fade: haloFade(), tint: c.accent, ink: c.muted, toWorld, toScreen });
     }
 
@@ -353,7 +353,7 @@ import { planFrame } from '../lib/snap-types';
     // the measured outline: a guide to trace against, never the passage itself
     if (s.outline.length >= 3) {
       g.beginPath();
-      s.outline.forEach((p, i) => {
+      (s.stepped ?? s.outline).forEach((p, i) => {
         const [x, y] = toScreen(p[0], p[1]);
         if (i === 0) g.moveTo(x, y);
         else g.lineTo(x, y);
@@ -373,6 +373,18 @@ import { planFrame } from '../lib/snap-types';
       g.globalAlpha = 1;
       g.setLineDash([]);
     }
+    // ledges and overhangs (a side read 2.5/10): dashed in the same colour as on the Map and Profile
+    g.strokeStyle = c.warn;
+    g.lineWidth = 2.4;
+    g.lineCap = 'butt';
+    g.setLineDash([6, 4]);
+    for (const [a, b] of s.ledges ?? []) {
+      g.beginPath();
+      g.moveTo(...toScreen(a[0], a[1]));
+      g.lineTo(...toScreen(b[0], b[1]));
+      g.stroke();
+    }
+    g.setLineDash([]);
     g.fillStyle = pointLook?.color ?? c.muted;
     g.globalAlpha = pointLook?.opacity ?? 1;
     for (const p of s.measured) {

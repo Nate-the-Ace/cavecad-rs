@@ -537,6 +537,10 @@ fn same_walls(a: Walls, b: Walls) -> bool {
         && num(a.right, b.right)
         && num(a.up, b.up)
         && num(a.down, b.down)
+        && num(a.left_near, b.left_near)
+        && num(a.right_near, b.right_near)
+        && num(a.up_near, b.up_near)
+        && num(a.down_near, b.down_near)
         && (a.left_open, a.right_open, a.up_open, a.down_open)
             == (b.left_open, b.right_open, b.up_open, b.down_open)
 }

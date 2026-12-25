@@ -3,7 +3,7 @@
 //   - a decimal opens the decimal pad, a whole number the number pad (`inputmode`);
 //   - a field that can be below zero (clino, declination, offsets) gets a small ± key beside it on a
 //     touch screen, because the iPhone's number pads have no minus key;
-//   - a field may ask for extra keys (the notebook's passage cells take P for open passage).
+//   - a field may ask for extra keys (the notebook's passage cells take P for open passage and / between two readings).
 // The keys show only while their field is being typed in, so tables do not grow a column of them.
 // With a mouse nothing shows and nothing changes: the attributes only steer touch keyboards.
 // The fields stay type="text" (or whatever they were): type="number" would break the unit parsing.
@@ -37,8 +37,10 @@ export function flipSign(text: string): string {
   return m[1] + (m[2] === '-' ? '' : '-') + m[3];
 }
 
-/** What an extra key puts in the field: its text, or blank when the field already holds it. */
+/** What an extra key puts in the field: its text, or blank when the field already holds it. `/` joins two readings
+ * (`2.5/10`), so it goes after what is there, once. */
 export function keyText(current: string, key: string): string {
+  if (key === '/') return current.trim() === '' || current.includes('/') ? current : `${current.trim()}/`;
   return current.trim().toLowerCase() === key.toLowerCase() ? '' : key;
 }
 

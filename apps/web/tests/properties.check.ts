@@ -179,8 +179,20 @@ ok(at('Lead') === at('Mark') + 1 && at('Trip') === at('Lead') + 1, 'Lead and Tri
 ok(GROUPS[GROUPS.length - 1] === 'Info', 'Info is last');
 
 // A station's Name, Lead mark and fixed point (lib/station-props.ts)
-import { stationProps, UNMARKED_LEAD, type StationData } from '../src/lib/station-props.ts';
+import { nearProps, stationProps, UNMARKED_LEAD, type NearWalls, type StationData } from '../src/lib/station-props.ts';
 type SD = Subject<StationData>;
+// the near reading of a side read twice (2.5/10): a ledge left or right, an overhang up or down
+type NW = Subject<NearWalls | null>;
+const nCalls: string[] = [];
+const nears = nearProps<NW>((s) => s.data, (s, patch) => (nCalls.push(`${s.id} ${JSON.stringify(patch)}`), 'ok'));
+const nw = (id: string, w: Partial<NearWalls> | null): NW => ({ type: 'station', id, data: w && { left: null, right: null, up: null, down: null, ...w } });
+ok(commonProps([nw('n1', { left: 10, up: 14 })], nears).map((p) => p.label).join() === 'Left ledge,Up overhang', 'only a side with a full extent can have a near reading');
+ok(commonProps([nw('n2', null)], nears).length === 0, 'a station that holds no dimensions has none');
+ok(sharedValue([nw('n1', { left: 10, left_near: 0 }), nw('n2', { left: 9, left_near: 0 })], nears[0]).value === 0, 'zero is a near reading, and shared');
+ok(sharedValue([nw('n1', { left: 10, left_near: 2 }), nw('n2', { left: 9 })], nears[0]).various, 'one ledge and one plain wall read VARIOUS');
+ok(writeAll([nw('n1', { left: 10 }), nw('n2', { left: 9, left_near: 2.5 })], nears[0], 2.5) === 'ok' && nCalls.join('|') === 'n1 {"left_near":2.5}', 'a change goes to each that differs, that side only');
+ok(nears[0].write(nw('n3', { left: 2 }), 2).startsWith('error') && nCalls.length === 1, 'a near reading at the full extent is refused');
+ok(nears[0].write(nw('n3', { left: 2, left_near: 1 }), null) === 'ok', 'and it can be cleared');
 const sCalls: string[] = [];
 const sio = {
   renameStation: (id: string, n: string) => (sCalls.push(`name ${id}=${n}`), n === 'A2' ? 'error: another station is already called A2' : 'ok'),

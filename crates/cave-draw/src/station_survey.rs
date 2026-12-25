@@ -8,6 +8,7 @@
 use crate::{DrawError, MAX_NOTE};
 use cave_doc::{Action, Document, Field, Kind, Value};
 use cave_id::Id;
+use cave_survey::ledge_near;
 
 const FEET_TO_METRES: f64 = 0.3048;
 
@@ -30,6 +31,14 @@ pub struct Walls {
     pub up_open: bool,
     /// Open below.
     pub down_open: bool,
+    /// Near reading to the left: a ledge short of the full extent.
+    pub left_near: Option<f64>,
+    /// Near reading to the right: a ledge short of the full extent.
+    pub right_near: Option<f64>,
+    /// Near reading above: a ledge short of the full extent.
+    pub up_near: Option<f64>,
+    /// Near reading below: a ledge short of the full extent.
+    pub down_near: Option<f64>,
 }
 
 /// Where a station's walls are written: a shot, or a trip's opening row.
@@ -43,19 +52,36 @@ pub struct WallsSource {
     pub factor: f64,
 }
 
-type Fields = [(Field, Field); 4];
+/// For each side: the full extent, its open flag, and the near reading.
+type Fields = [(Field, Field, Field); 4];
 
 const SHOT: Fields = [
-    (Field::ShotLeft, Field::ShotLeftOpen),
-    (Field::ShotRight, Field::ShotRightOpen),
-    (Field::ShotUp, Field::ShotUpOpen),
-    (Field::ShotDown, Field::ShotDownOpen),
+    (Field::ShotLeft, Field::ShotLeftOpen, Field::ShotLeftNear),
+    (Field::ShotRight, Field::ShotRightOpen, Field::ShotRightNear),
+    (Field::ShotUp, Field::ShotUpOpen, Field::ShotUpNear),
+    (Field::ShotDown, Field::ShotDownOpen, Field::ShotDownNear),
 ];
 const TRIP: Fields = [
-    (Field::TripStartLeft, Field::TripStartLeftOpen),
-    (Field::TripStartRight, Field::TripStartRightOpen),
-    (Field::TripStartUp, Field::TripStartUpOpen),
-    (Field::TripStartDown, Field::TripStartDownOpen),
+    (
+        Field::TripStartLeft,
+        Field::TripStartLeftOpen,
+        Field::TripStartLeftNear,
+    ),
+    (
+        Field::TripStartRight,
+        Field::TripStartRightOpen,
+        Field::TripStartRightNear,
+    ),
+    (
+        Field::TripStartUp,
+        Field::TripStartUpOpen,
+        Field::TripStartUpNear,
+    ),
+    (
+        Field::TripStartDown,
+        Field::TripStartDownOpen,
+        Field::TripStartDownNear,
+    ),
 ];
 
 fn ordered_shots(doc: &Document) -> Vec<Id> {
@@ -90,7 +116,7 @@ fn has_evidence(doc: &Document, id: Id, fields: &Fields) -> bool {
     doc.entity(id).is_some_and(|e| {
         fields
             .iter()
-            .any(|(v, o)| e.number(*v).is_some() || e.flag(*o))
+            .any(|(v, o, _)| e.number(*v).is_some() || e.flag(*o))
     })
 }
 
@@ -147,6 +173,7 @@ pub fn walls_at(doc: &Document, src: WallsSource) -> Walls {
     };
     let f = if src.trip { &TRIP } else { &SHOT };
     let n = |i: usize| e.number(f[i].0).map(|v| v * src.factor);
+    let near = |i: usize| ledge_near(e.number(f[i].2), e.number(f[i].0)).map(|v| v * src.factor);
     Walls {
         left: n(0),
         right: n(1),
@@ -156,11 +183,23 @@ pub fn walls_at(doc: &Document, src: WallsSource) -> Walls {
         right_open: e.flag(f[1].1),
         up_open: e.flag(f[2].1),
         down_open: e.flag(f[3].1),
+        left_near: near(0),
+        right_near: near(1),
+        up_near: near(2),
+        down_near: near(3),
+    }
+}
+
+fn same_length(a: Option<f64>, b: Option<f64>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => (a - b).abs() < 1e-9,
+        _ => false,
     }
 }
 
 /// Sets a station's walls: writes only what differs from what the survey holds now. A dimension must be
-/// a finite number of metres, zero or more.
+/// a finite number of metres, zero or more. A near reading at or past the full extent is no ledge and is not kept.
 pub fn set_station_walls(
     doc: &Document,
     station: Id,
@@ -185,17 +224,24 @@ pub fn set_walls_at(
         (walls.up, walls.up_open, now.up, now.up_open),
         (walls.down, walls.down_open, now.down, now.down_open),
     ];
+    // what the document holds, ledge or not, so a stale near reading is cleared rather than left behind
+    let held = |i: usize| {
+        doc.entity(src.entity)
+            .and_then(|e| e.number(f[i].2))
+            .map(|x| x * src.factor)
+    };
+    let nears = [
+        (walls.left_near, held(0)),
+        (walls.right_near, held(1)),
+        (walls.up_near, held(2)),
+        (walls.down_near, held(3)),
+    ];
     let mut actions = Vec::new();
     for (i, (v, open, was_v, was_open)) in wanted.into_iter().enumerate() {
         if v.is_some_and(|x| !x.is_finite() || x < 0.0) {
             return Err(DrawError::BadStroke);
         }
-        let same = match (v, was_v) {
-            (None, None) => true,
-            (Some(a), Some(b)) => (a - b).abs() < 1e-9,
-            _ => false,
-        };
-        if !same {
+        if !same_length(v, was_v) {
             actions.push(Action::Set {
                 id: src.entity,
                 field: f[i].0,
@@ -207,6 +253,18 @@ pub fn set_walls_at(
                 id: src.entity,
                 field: f[i].1,
                 value: Value::Flag(open),
+            });
+        }
+        let (near, was_near) = nears[i];
+        if near.is_some_and(|x| !x.is_finite() || x < 0.0) {
+            return Err(DrawError::BadStroke);
+        }
+        let near = ledge_near(near, v);
+        if !same_length(near, was_near) {
+            actions.push(Action::Set {
+                id: src.entity,
+                field: f[i].2,
+                value: Value::Number(near.map(|x| x / src.factor)),
             });
         }
     }

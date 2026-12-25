@@ -93,3 +93,29 @@ export function stationProps<S extends Subject>(io: StationIO, data: (s: S) => S
     fixed(2, 'station.fixed_z', 'Fixed elev.'),
   ];
 }
+
+/** A station's dimensions as the near readings need them (metres). */
+export type NearWalls = Record<Edge, number | null> & Partial<Record<`${Edge}_near`, number | null>>;
+type Edge = 'left' | 'right' | 'up' | 'down';
+/** A near reading left or right is a ledge; up or down it is rock overhanging. */
+const NEAR_LABEL: Record<Edge, string> = { left: 'Left ledge', right: 'Right ledge', up: 'Up overhang', down: 'Down overhang' };
+
+/** The near reading of each side read twice (`2.5/10`), kept under All fields…: offered once the side has its full extent. */
+export function nearProps<S extends Subject>(walls: (s: S) => NearWalls | null, edit: (s: S, patch: Record<string, number | null>) => string): Prop<S>[] {
+  return (['left', 'right', 'up', 'down'] as const).map((edge) => ({
+    id: `station.${edge}_near`,
+    label: NEAR_LABEL[edge],
+    group: 'Dimensions',
+    control: 'length',
+    min: 0,
+    more: true,
+    clears: true,
+    applies: (s) => s.type === 'station' && !!walls(s)?.[edge],
+    read: (s) => walls(s)?.[`${edge}_near`] ?? null,
+    write: (s, v) => {
+      const far = walls(s)?.[edge] ?? null;
+      if (typeof v === 'number' && far !== null && v >= far) return 'error: The near reading must be shorter than the full dimension.';
+      return edit(s, { [`${edge}_near`]: v as number | null });
+    },
+  }));
+}

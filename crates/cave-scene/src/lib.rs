@@ -149,6 +149,10 @@ pub struct Scene {
     pub splay_type: Vec<String>,
     /// Passage wall lines (both sides), each a run of 3D points built from LRUD and splays.
     pub walls: Vec<Vec<Pt>>,
+    /// Ledge lines (both sides): the near readings of stations measured `2.5/10`, joined. Shown with the walls.
+    pub ledges: Vec<Vec<Pt>>,
+    /// A short mark across each near reading. Shown with the LRUD ticks.
+    pub ledge_marks: Vec<[Pt; 2]>,
     /// Each station's measured LRUD dimensions as segments (type `lrud`).
     pub lrud: Vec<SceneLrud>,
     /// The same lines split by whether another passage lies over them (drawn dim and dashed).
@@ -535,6 +539,19 @@ pub fn build_seen_from(
                 from: [t.from.x, t.from.y, t.from.z],
                 to: [t.to.x, t.to.y, t.to.z],
             })
+            .collect();
+        scene.ledge_marks = cave_walls::ledge_marks(&wall_input)
+            .into_iter()
+            .map(|m| m.map(|p| [p.x, p.y, p.z]))
+            .collect();
+    }
+    if filter.type_shown("passage-wall") {
+        let ledges = cave_walls::ledge_runs(&wall_input);
+        scene.ledges = ledges
+            .left
+            .iter()
+            .chain(&ledges.right)
+            .map(|run| run.points.iter().map(|p| [p.x, p.y, p.z]).collect())
             .collect();
     }
     let feet = under::Footprints::new(&legs, &pos, &ex.lruds, view, eye);

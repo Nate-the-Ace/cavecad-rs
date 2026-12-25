@@ -176,14 +176,15 @@ impl Side {
     }
 
     fn set(self, w: &mut Walls, v: Option<f64>) {
-        let (slot, open) = match self {
-            Side::Left => (&mut w.left, &mut w.left_open),
-            Side::Right => (&mut w.right, &mut w.right_open),
-            Side::Up => (&mut w.up, &mut w.up_open),
-            Side::Down => (&mut w.down, &mut w.down_open),
+        let (slot, open, near) = match self {
+            Side::Left => (&mut w.left, &mut w.left_open, &mut w.left_near),
+            Side::Right => (&mut w.right, &mut w.right_open, &mut w.right_near),
+            Side::Up => (&mut w.up, &mut w.up_open, &mut w.up_near),
+            Side::Down => (&mut w.down, &mut w.down_open, &mut w.down_near),
         };
         *slot = v;
         *open = false;
+        *near = None;
     }
 }
 

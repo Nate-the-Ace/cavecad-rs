@@ -236,6 +236,10 @@ export interface Scene {
   splay_shots: string[];
   /** Passage wall lines (both sides); each is a run of 3D points. */
   walls: Pt[][];
+  /** Ledge lines: near readings (`2.5/10`) joined from station to station; absent from older engines. */
+  ledges?: Pt[][];
+  /** A short mark across each near reading. */
+  ledge_marks?: [Pt, Pt][];
   /** Each station's measured LRUD dimensions as segments from the station (type `lrud`); absent from older engines. */
   lrud?: { station: string; side: 'left' | 'right' | 'up' | 'down'; from: Pt; to: Pt }[];
   shading: {
@@ -271,6 +275,11 @@ export interface StationWalls {
   right_open: boolean;
   up_open: boolean;
   down_open: boolean;
+  /** The near reading of a side read twice (`2.5/10`); the side itself holds the far one. */
+  left_near?: number | null;
+  right_near?: number | null;
+  up_near?: number | null;
+  down_near?: number | null;
 }
 /** What a person can change about a shot. */
 export interface ShotEdit {
@@ -594,6 +603,10 @@ export interface ProfileScene {
   legs: [number, number, number, number][];
   ceiling: [number, number][][];
   floor: [number, number][][];
+  /** Ledge lines: near up and down readings (`2.5/10`) joined; absent from older engines. */
+  ledges?: [number, number][][];
+  /** Every near up or down reading, as [s, z]. */
+  ledge_marks?: [number, number][];
   /** Near-level splays as [s, z] ticks. */
   flat: [number, number][];
   sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; layer?: string; straight?: string; locked?: boolean }[];
@@ -783,6 +796,10 @@ export interface StationSection {
   id: string;
   label: string;
   outline: [number, number][];
+  /** The outline with each left or right ledge (`2.5/10`) cut in as a step; absent when there is none. */
+  stepped?: [number, number][];
+  /** Ledge strokes: a step's top, or a short bar across a near reading that makes no step. */
+  ledges?: [[number, number], [number, number]][];
   measured: [number, number][];
   inferred: boolean;
   /** What "up the page" means: 'up', or 'north' in a shaft. */

@@ -11,14 +11,17 @@
 //! plane (`[across, up]` metres from the station, the plane's orientation being the tube's frame at
 //! that station), so they follow the station when the survey is adjusted.
 
-use crate::{ViewFilter, solved::solve};
+use crate::{
+    ViewFilter,
+    solved::{Solved, solve},
+};
 use cave_doc::{Document, Field, Kind, Value};
 use cave_id::Id;
 use cave_mesh::{
     ColorMode, Frame, LegRings, LoftMode, MeshInput, RingPoint, build_with_rings, cut_outline,
     frame_at,
 };
-use cave_survey::Vec3;
+use cave_survey::{StationLrud, Vec3};
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 
@@ -76,6 +79,12 @@ pub struct StationSection {
     pub label: String,
     /// The closed outline in angle order; empty when there are too few measurements.
     pub outline: Vec<[f64; 2]>,
+    /// The outline with each left or right ledge (`2.5/10`) cut into it as a step; left out when there is none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub stepped: Vec<[f64; 2]>,
+    /// The ledges as strokes: a step's top, or a short bar across a near reading that makes no step.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub ledges: Vec<[[f64; 2]; 2]>,
     /// The measured wall points the outline is made from.
     pub measured: Vec<[f64; 2]>,
     /// The ring is an inference from neighbouring stations, not a measurement.
@@ -96,14 +105,52 @@ fn dot(a: Vec3, b: Vec3) -> f64 {
     a.x * b.x + a.y * b.y + a.z * b.z
 }
 
+/// Cuts a station's ledges into its section `outline` (angle order): `(stepped outline, ledge strokes)`.
+///
+/// A left or right side read `2.5/10` is taken as a ledge level with the station: the outline runs from the far wall
+/// in along the ledge's top to the near rock, then down to the floor (station height is Nathan's rule, 2026-12-25). An
+/// up or down pair is an overhang: it says how far but not on which side, so it gets a bar at the near reading and no
+/// step. So does any pair in a shaft (`level`: the section lies flat), where no side is below.
+fn cut_ledges(
+    outline: &[[f64; 2]],
+    lrud: &StationLrud,
+    level: bool,
+) -> (Vec<[f64; 2]>, Vec<[[f64; 2]; 2]>) {
+    // twice the Map's mark, so its dashes read as a line
+    let half = cave_walls::LEDGE_MARK;
+    let mut stepped = outline.to_vec();
+    let mut strokes = Vec::new();
+    let mut cut = false;
+    for (near, sign) in [(lrud.left_near, -1.0), (lrud.right_near, 1.0)] {
+        let Some(near) = near else { continue };
+        let at = [sign * near, 0.0];
+        // the outline's wall straight out on this side, past the ledge
+        let far = stepped
+            .iter()
+            .position(|p| p[1].abs() < 1e-9 && p[0] * sign > near + 1e-9)
+            .filter(|_| !level);
+        if let Some(i) = far {
+            strokes.push([stepped[i], at]);
+            // angles run anticlockwise from the right: the floor comes before the right wall and after the left
+            stepped.insert(if sign > 0.0 { i } else { i + 1 }, at);
+            cut = true;
+        } else {
+            strokes.push([[at[0], -half], [at[0], half]]);
+        }
+    }
+    for (near, sign) in [(lrud.up_near, 1.0), (lrud.down_near, -1.0)] {
+        if let Some(near) = near {
+            strokes.push([[-half, sign * near], [half, sign * near]]);
+        }
+    }
+    if !cut {
+        stepped.clear();
+    }
+    (stepped, strokes)
+}
+
 /// The tube's rings for every ordinary leg of what the filter leaves visible.
-fn leg_rings(
-    doc: &Document,
-    use_adjustment: bool,
-    fill_gaps: bool,
-    filter: &ViewFilter,
-) -> Vec<LegRings> {
-    let s = solve(doc, use_adjustment);
+fn leg_rings(doc: &Document, s: &Solved, fill_gaps: bool, filter: &ViewFilter) -> Vec<LegRings> {
     let trip_shown =
         |shot| filter.trip_shown(doc.entity(shot).and_then(|e| e.reference(Field::ShotTrip)));
     let legs: Vec<_> = s
@@ -282,7 +329,7 @@ pub fn section_stations(
     fill_gaps: bool,
     filter: &ViewFilter,
 ) -> Vec<SectionStation> {
-    let rings = leg_rings(doc, use_adjustment, fill_gaps, filter);
+    let rings = leg_rings(doc, &solve(doc, use_adjustment), fill_gaps, filter);
     let mut seen: Vec<Id> = Vec::new();
     for r in &rings {
         for s in [r.from, r.to] {
@@ -331,7 +378,12 @@ pub fn section_frame(
     use_adjustment: bool,
     station: Id,
 ) -> Option<([f64; 3], [f64; 3])> {
-    let rings = leg_rings(doc, use_adjustment, false, &ViewFilter::default());
+    let rings = leg_rings(
+        doc,
+        &solve(doc, use_adjustment),
+        false,
+        &ViewFilter::default(),
+    );
     let (leg, at_end) = pick(&rings, station)?;
     let frame = frame_at(if at_end { leg.dir_b } else { leg.dir_a })?;
     let v = |p: Vec3| [p.x, p.y, p.z];
@@ -342,7 +394,12 @@ pub fn section_frame(
 /// station's section is drawn in. It matches `pick` except that a leg with no direction is
 /// skipped (the next leg at the station is used instead).
 pub(crate) fn section_frames(doc: &Document, use_adjustment: bool) -> HashMap<Id, Frame> {
-    let rings = leg_rings(doc, use_adjustment, false, &ViewFilter::default());
+    let rings = leg_rings(
+        doc,
+        &solve(doc, use_adjustment),
+        false,
+        &ViewFilter::default(),
+    );
     let mut out: HashMap<Id, Frame> = HashMap::new();
     // The same choice as `pick`: the first leg arriving at a station, else the first leaving it.
     for r in &rings {
@@ -414,6 +471,8 @@ pub fn section_at(
             id: station.to_string(),
             label: label.clone(),
             outline: Vec::new(),
+            stepped: Vec::new(),
+            ledges: Vec::new(),
             measured: Vec::new(),
             inferred: false,
             up_means: "up".into(),
@@ -426,7 +485,8 @@ pub fn section_at(
         });
     }
     let id: Id = station.parse().ok()?;
-    let rings = leg_rings(doc, use_adjustment, fill_gaps, filter);
+    let s = solve(doc, use_adjustment);
+    let rings = leg_rings(doc, &s, fill_gaps, filter);
     let (leg, at_end) = pick(&rings, id)?;
     let (centre, dir, ring, inferred): (Vec3, Vec3, &[RingPoint], bool) = if at_end {
         (leg.b, leg.dir_b, &leg.ring_b, leg.inferred_b)
@@ -442,6 +502,15 @@ pub fn section_at(
     let outline: Vec<[f64; 2]> = cut_outline(leg, if at_end { 1.0 } else { 0.0 })
         .map(|o| o.iter().map(|(_, p)| flat(*p)).collect())
         .unwrap_or_default();
+    let level = frame.forward.z.abs() > 0.98;
+    // the same walls the ring was made from; an inferred ring is not this station's to step
+    let (stepped, ledges) =
+        s.ex.first_arrival_lruds
+            .get(&id)
+            .or_else(|| s.ex.start_lruds.get(&id))
+            .filter(|_| !inferred)
+            .map(|l| cut_ledges(&outline, l, level))
+            .unwrap_or_default();
     let note = outline.is_empty().then(|| {
         // Count directions, not points: two measurements the same way make one wall point.
         let mut angles: Vec<f64> = ring.iter().map(|p| p.angle).collect();
@@ -453,13 +522,10 @@ pub fn section_at(
         label: name,
         measured: ring.iter().map(|p| flat(p.p)).collect(),
         outline,
+        stepped,
+        ledges,
         inferred,
-        up_means: if frame.forward.z.abs() > 0.98 {
-            "north"
-        } else {
-            "up"
-        }
-        .to_string(),
+        up_means: if level { "north" } else { "up" }.to_string(),
         note,
         sketches: sketches_of(doc, id, filter),
         right: [frame.right.x, frame.right.y, frame.right.z],
@@ -530,6 +596,74 @@ mod tests {
         }
         assert_eq!(s.measured.len(), 4);
         assert_eq!(s.up_means, "up");
+    }
+
+    /// Sets A3's (3 m each way) or the shaft's near readings.
+    fn ledge(d: &mut Document, name: &str, sides: &[(Field, f64)]) {
+        let id: Id = station(d, name).parse().unwrap();
+        let on = cave_draw::walls_source(d, id).unwrap().entity;
+        let actions = sides
+            .iter()
+            .map(|(field, v)| cave_doc::Action::Set {
+                id: on,
+                field: *field,
+                value: Value::Number(Some(*v)),
+            })
+            .collect();
+        d.edit(actions).unwrap();
+    }
+
+    #[test]
+    fn a_ledge_is_a_step_from_the_far_wall_in_to_the_near_rock_then_down() {
+        let mut d = doc(BOX);
+        let plain = at(&d, "A3");
+        assert!(plain.stepped.is_empty() && plain.ledges.is_empty());
+        ledge(
+            &mut d,
+            "A3",
+            &[(Field::ShotLeftNear, 1.0), (Field::ShotRightNear, 0.0)],
+        );
+        let s = at(&d, "A3");
+        assert_eq!(s.outline, plain.outline, "the full extent is unchanged");
+        assert_eq!(s.measured, plain.measured);
+        assert_eq!(s.stepped.len(), 6);
+        // going round: floor, right ledge's edge, right wall, ceiling, left wall, left ledge's edge
+        let want = [
+            [0.0, -3.0],
+            [0.0, 0.0],
+            [3.0, 0.0],
+            [0.0, 3.0],
+            [-3.0, 0.0],
+            [-1.0, 0.0],
+        ];
+        for (p, w) in s.stepped.iter().zip(want) {
+            assert!(
+                (p[0] - w[0]).abs() < 1e-9 && (p[1] - w[1]).abs() < 1e-9,
+                "{:?}",
+                s.stepped
+            );
+        }
+        assert_eq!(s.ledges.len(), 2);
+    }
+
+    #[test]
+    fn an_up_or_down_pair_is_marked_but_never_given_a_side() {
+        let mut d = doc(BOX);
+        ledge(&mut d, "A3", &[(Field::ShotDownNear, 1.0)]);
+        let s = at(&d, "A3");
+        assert!(s.stepped.is_empty());
+        assert_eq!(s.ledges, vec![[[-0.5, -1.0], [0.5, -1.0]]]);
+    }
+
+    #[test]
+    fn a_ledge_in_a_shaft_is_marked_with_no_step() {
+        let text = r#"{"unit":"m","name":"s","trips":[{"name":"s","startLrud":{"left":1,"right":1,"up":1,"down":1}}],"shots":[
+            {"from":"A1","to":"A2","distance":10,"azimuth":0,"inclination":-90,"left":2,"right":2,"up":2,"down":2}]}"#;
+        let mut d = doc(text);
+        ledge(&mut d, "A2", &[(Field::ShotLeftNear, 1.0)]);
+        let s = at(&d, "A2");
+        assert!(s.stepped.is_empty(), "no side of a level section is below");
+        assert_eq!(s.ledges.len(), 1);
     }
 
     #[test]

@@ -225,6 +225,10 @@ fn walls_edit_on_the_arriving_shot_only() {
         right_open: w.right_open,
         up_open: w.up_open,
         down_open: w.down_open,
+        left_near: w.left_near,
+        right_near: w.right_near,
+        up_near: w.up_near,
+        down_near: w.down_near,
     };
     let a = set_walls(&doc, shot, walls).unwrap();
     assert_eq!(a.len(), 1, "only the changed side is written");

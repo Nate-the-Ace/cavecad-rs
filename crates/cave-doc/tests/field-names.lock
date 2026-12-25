@@ -202,3 +202,11 @@ MemberOut LayerGroupMember Flag
 LayerPlane Layer Text
 MemberDraws TripMember Text
 FeatureStationLabel Feature Text
+ShotLeftNear Shot Number
+ShotRightNear Shot Number
+ShotUpNear Shot Number
+ShotDownNear Shot Number
+TripStartLeftNear Trip Number
+TripStartRightNear Trip Number
+TripStartUpNear Trip Number
+TripStartDownNear Trip Number

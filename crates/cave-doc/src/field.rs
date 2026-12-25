@@ -601,6 +601,23 @@ pub enum Field {
     /// until a station of that name exists; the sketch then shows at that station (matched by name, ignoring case).
     /// Empty on a sketch that names its station by `FeatureStation`.
     FeatureStationLabel,
+    /// The near reading on the left when the notes give two (`2.5/10`: the near rock, then the full extent past a
+    /// ledge). `ShotLeft` keeps the far one, which is the wall. In the trip's distance unit; unset for a single reading.
+    ShotLeftNear,
+    /// See `ShotLeftNear`.
+    ShotRightNear,
+    /// See `ShotLeftNear`.
+    ShotUpNear,
+    /// See `ShotLeftNear`.
+    ShotDownNear,
+    /// The near reading on the left at the trip's first station (see `ShotLeftNear`).
+    TripStartLeftNear,
+    /// See `TripStartLeftNear`.
+    TripStartRightNear,
+    /// See `TripStartLeftNear`.
+    TripStartUpNear,
+    /// See `TripStartLeftNear`.
+    TripStartDownNear,
 }
 
 impl Field {
@@ -769,6 +786,10 @@ impl Field {
             LayerPlane => (K::Layer, V::Text),
             MemberDraws => (K::TripMember, V::Text),
             FeatureStationLabel => (K::Feature, V::Text),
+            ShotLeftNear | ShotRightNear | ShotUpNear | ShotDownNear => (K::Shot, V::Number),
+            TripStartLeftNear | TripStartRightNear | TripStartUpNear | TripStartDownNear => {
+                (K::Trip, V::Number)
+            }
         }
     }
 

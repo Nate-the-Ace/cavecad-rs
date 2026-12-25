@@ -157,11 +157,11 @@
     if (!target || !row.lrud) return;
     const p = parseLrud(text, units);
     if (p === undefined) {
-      message = 'A dimension is a length, or P for open passage.';
+      message = 'A dimension is a length, two for a ledge (2.5/10: near, then far; 2.5/P when it is open past it), or P for open passage.';
       redraw += 1;
       return;
     }
-    run(engine.notebookSetWalls(target, withSide(row.lrud, s, p.value, p.open)));
+    run(engine.notebookSetWalls(target, withSide(row.lrud, s, p.value, p.open, p.near)));
   }
 
   const note = (row: NotebookRow, text: string) => row.note_source && run(engine.notebookSetNote(row.note_source, text));
@@ -472,9 +472,9 @@
                   {#each SIDES as s}
                     <td class="lr">
                       {#if r.lrud && r.lrud_editable}
-                        <input class="num" use:numpad={{ keys: ['P'], enter: 'done' }} value={lrudText(r.lrud[s], r.lrud[`${s}_open`], units)} aria-label="{s} of {r.label}" onchange={(e) => side(r, s, e.currentTarget.value)} onkeydown={enter} />
+                        <input class="num" use:numpad={{ keys: ['P', '/'], enter: 'done' }} value={lrudText(r.lrud[s], r.lrud[`${s}_open`], units, r.lrud[`${s}_near`])} aria-label="{s} of {r.label}" onchange={(e) => side(r, s, e.currentTarget.value)} onkeydown={enter} />
                       {:else if r.lrud}
-                        <span class="ro" title="Recorded on another trip's page">{lrudText(r.lrud[s], r.lrud[`${s}_open`], units)}</span>
+                        <span class="ro" title="Recorded on another trip's page">{lrudText(r.lrud[s], r.lrud[`${s}_open`], units, r.lrud[`${s}_near`])}</span>
                       {/if}
                     </td>
                   {/each}
@@ -562,9 +562,9 @@
                     <div class="cl2">
                       {#each SIDES as s}
                         {#if r.lrud && r.lrud_editable}
-                          <label class="c"><i>{SIDE_LETTER[s]}</i><input class="num" inputmode="text" value={lrudText(r.lrud[s], r.lrud[`${s}_open`], units)} aria-label="{s} of {r.label}" onchange={(e) => side(r, s, e.currentTarget.value)} onkeydown={enter} /></label>
+                          <label class="c"><i>{SIDE_LETTER[s]}</i><input class="num" inputmode="text" value={lrudText(r.lrud[s], r.lrud[`${s}_open`], units, r.lrud[`${s}_near`])} aria-label="{s} of {r.label}" onchange={(e) => side(r, s, e.currentTarget.value)} onkeydown={enter} /></label>
                         {:else if r.lrud}
-                          <span class="c ro"><i>{SIDE_LETTER[s]}</i>{lrudText(r.lrud[s], r.lrud[`${s}_open`], units)}</span>
+                          <span class="c ro"><i>{SIDE_LETTER[s]}</i>{lrudText(r.lrud[s], r.lrud[`${s}_open`], units, r.lrud[`${s}_near`])}</span>
                         {:else}
                           <span></span>
                         {/if}

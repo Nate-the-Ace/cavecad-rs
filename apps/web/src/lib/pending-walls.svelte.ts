@@ -53,13 +53,18 @@ export function wallsFor(label: string): { walls: Record<Side, number | null>; w
   return { walls: { left: pick('left'), right: pick('right'), up: pick('up'), down: pick('down') }, waiting: Object.keys(wait).length > 0 };
 }
 
+/** A side read once: the old near reading goes, and so does an old open passage once a length is read (else it reads `2.5/P`). */
+function single(side: Side, value: number | null): Partial<StationWalls> {
+  return { [`${side}_near`]: null, ...(value === null ? {} : { [`${side}_open`]: false }) };
+}
+
 /** Sets one wall of the station named `label` (metres, null to clear): written now when the station can hold it, else kept until it can. */
 export function setWall(label: string, side: Side, value: number | null): void {
   const k = key(label);
   if (!k) return;
   const st = stationOf(label);
   if (st?.walls) {
-    const r = engine.setStationWalls(st.id, { ...st.walls, [side]: value });
+    const r = engine.setStationWalls(st.id, { ...st.walls, [side]: value, ...single(side, value) });
     if (!r.startsWith('error')) {
       const wait = pendingWalls.by[k];
       if (wait && side in wait) {
@@ -81,7 +86,8 @@ export function flushWalls(): boolean {
   for (const [k, wait] of Object.entries(pendingWalls.by)) {
     const st = stationOf(k);
     if (!st?.walls) continue;
-    const r = engine.setStationWalls(st.id, { ...st.walls, ...wait });
+    const near = Object.assign({}, ...Object.entries(wait).map(([s, v]) => single(s as Side, v ?? null)));
+    const r = engine.setStationWalls(st.id, { ...st.walls, ...wait, ...near });
     if (r.startsWith('error')) continue;
     delete pendingWalls.by[k];
     wrote = true;

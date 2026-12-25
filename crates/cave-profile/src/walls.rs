@@ -76,6 +76,10 @@ pub struct BandWalls {
     pub floor: Vec<Vec<[f64; 2]>>,
     /// Splays that are near level.
     pub flat: Vec<FlatTick>,
+    /// Ledge lines: the near up or down readings (`2.5/10`) of neighbouring stations, joined.
+    pub ledges: Vec<Vec<[f64; 2]>>,
+    /// Every near up or down reading, `(s, z)`: a ledge read at one station alone makes no line.
+    pub ledge_marks: Vec<[f64; 2]>,
 }
 
 struct Entry {
@@ -146,6 +150,7 @@ pub fn band_wall_runs(band: &Band, input: &WallInput) -> BandWalls {
 
     let mut out = BandWalls::default();
     let (mut ceiling, mut floor): (Vec<[f64; 2]>, Vec<[f64; 2]>) = (Vec::new(), Vec::new());
+    let (mut near_up, mut near_down): (Vec<[f64; 2]>, Vec<[f64; 2]>) = (Vec::new(), Vec::new());
     fn flush(line: &mut Vec<[f64; 2]>, into: &mut Vec<Vec<[f64; 2]>>) {
         if line.len() >= 2 {
             into.push(std::mem::take(line));
@@ -157,6 +162,8 @@ pub fn band_wall_runs(band: &Band, input: &WallInput) -> BandWalls {
         if closure_at.contains(&st.id) {
             flush(&mut ceiling, &mut out.ceiling);
             flush(&mut floor, &mut out.floor);
+            flush(&mut near_up, &mut out.ledges);
+            flush(&mut near_down, &mut out.ledges);
             continue;
         }
         let lrud = input
@@ -182,6 +189,21 @@ pub fn band_wall_runs(band: &Band, input: &WallInput) -> BandWalls {
                     t: 0.0,
                     order: -1,
                 });
+            }
+        }
+        // a ledge is never carried past a station where it was not seen
+        for (line, z) in [
+            (&mut near_up, lrud.and_then(|l| l.up_near).map(|v| st.z + v)),
+            (
+                &mut near_down,
+                lrud.and_then(|l| l.down_near).map(|v| st.z - v),
+            ),
+        ] {
+            if let Some(z) = z {
+                line.push([st.s, z]);
+                out.ledge_marks.push([st.s, z]);
+            } else {
+                flush(line, &mut out.ledges);
             }
         }
         for (k, sp) in input
@@ -217,6 +239,8 @@ pub fn band_wall_runs(band: &Band, input: &WallInput) -> BandWalls {
         if (input.is_junction)(st.id) || no_evidence {
             flush(&mut ceiling, &mut out.ceiling);
             flush(&mut floor, &mut out.floor);
+            flush(&mut near_up, &mut out.ledges);
+            flush(&mut near_down, &mut out.ledges);
             continue;
         }
         let prev = (i > 0).then(|| band.stations[i - 1].id);
@@ -230,5 +254,7 @@ pub fn band_wall_runs(band: &Band, input: &WallInput) -> BandWalls {
     }
     flush(&mut ceiling, &mut out.ceiling);
     flush(&mut floor, &mut out.floor);
+    flush(&mut near_up, &mut out.ledges);
+    flush(&mut near_down, &mut out.ledges);
     out
 }

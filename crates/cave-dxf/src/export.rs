@@ -77,8 +77,13 @@ fn tag_number(v: f64) -> String {
     }
 }
 
-/// How the old suite wrote one LRUD side: a number, `P` for open passage, or `5/P` for both.
-fn lrud_text(value: Option<f64>, open: bool) -> Option<String> {
+/// How the old suite wrote one LRUD side: a number, `2.5/10` for a ledge and the wall past it, `P` for open passage, or
+/// `5/P` for both.
+fn lrud_text(near: Option<f64>, value: Option<f64>, open: bool) -> Option<String> {
+    if let Some(n) = cave_survey::ledge_near(near, value) {
+        let far = lrud_text(None, value, open)?;
+        return Some(format!("{}/{far}", tag_number(n)));
+    }
     match (value, open) {
         (Some(v), true) => Some(format!("{}/P", tag_number(v))),
         (Some(v), false) => Some(tag_number(v)),
@@ -138,13 +143,28 @@ fn shot_tags(doc: &Document, shot: &str) -> Vec<(String, String)> {
     ] {
         add(key, e.number(f).map(tag_number));
     }
-    for (key, v, open) in [
-        ("Left", Field::ShotLeft, Field::ShotLeftOpen),
-        ("Right", Field::ShotRight, Field::ShotRightOpen),
-        ("Up", Field::ShotUp, Field::ShotUpOpen),
-        ("Down", Field::ShotDown, Field::ShotDownOpen),
+    for (key, near, v, open) in [
+        (
+            "Left",
+            Field::ShotLeftNear,
+            Field::ShotLeft,
+            Field::ShotLeftOpen,
+        ),
+        (
+            "Right",
+            Field::ShotRightNear,
+            Field::ShotRight,
+            Field::ShotRightOpen,
+        ),
+        ("Up", Field::ShotUpNear, Field::ShotUp, Field::ShotUpOpen),
+        (
+            "Down",
+            Field::ShotDownNear,
+            Field::ShotDown,
+            Field::ShotDownOpen,
+        ),
     ] {
-        add(key, lrud_text(e.number(v), e.flag(open)));
+        add(key, lrud_text(e.number(near), e.number(v), e.flag(open)));
     }
     add(
         "BackAzimuth",
