@@ -34,7 +34,7 @@ export function revokeSession(db: Db, token: string, now: number): void {
 
 /** Ends every session of this email (a removed member is signed out everywhere). */
 export function revokeAllFor(db: Db, email: string, now: number): void {
-  db.prepare('UPDATE sessions SET revoked_at = ? WHERE email = ? AND revoked_at IS NULL').run(now, norm(email));
+  for (const table of ['sessions', 'studio_sessions']) db.prepare(`UPDATE ${table} SET revoked_at = ? WHERE email = ? AND revoked_at IS NULL`).run(now, norm(email));
 }
 
 export const sessionCookie = (token: string, secure: boolean) =>

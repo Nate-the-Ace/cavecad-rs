@@ -15,8 +15,9 @@ export type SigninDeps = { db: Db; publicUrl: string; secure: boolean; codes: Co
 /** Where to go once signed in, plus the cookie to set (none for the desktop). */
 function finish(d: SigninDeps, req: IncomingMessage, who: Identity, returnTo: string, desktop: Desktop, now: number): { next: string; cookie: string | null } {
   if (desktop) {
-    const code = createHandoff(d.db, who, desktop.challenge, now);
-    return { next: `cavecad://auth?code=${encodeURIComponent(code)}&state=${encodeURIComponent(desktop.state)}`, cookie: null };
+    const app = desktop.studio ? 'cavestudio' : 'cavecad';
+    const code = createHandoff(d.db, who, desktop.challenge, now, app);
+    return { next: `${app}://auth?code=${encodeURIComponent(code)}&state=${encodeURIComponent(desktop.state)}`, cookie: null };
   }
   // A fresh sign-in replaces whatever session this browser was carrying, so the old token cannot linger.
   revokeSession(d.db, readCookie(req.headers.cookie, sessionCookieName(d.secure)), now);
@@ -105,7 +106,7 @@ export async function handleSignin(d: SigninDeps, req: IncomingMessage, res: Ser
       if (!r.ok) {
         const back = new URLSearchParams({ error: r.error === 'unverified' ? 'unverified' : 'google' });
         if (r.returnTo && r.returnTo !== '/') back.set('return', r.returnTo);
-        if (r.desktop) { back.set('desktop', '1'); back.set('challenge', r.desktop.challenge); back.set('state', r.desktop.state); }
+        if (r.desktop) { back.set('desktop', r.desktop.studio ? 'studio' : '1'); back.set('challenge', r.desktop.challenge); back.set('state', r.desktop.state); }
         res.writeHead(302, { Location: `/signin?${back.toString()}`, 'Set-Cookie': clearOauthCookie, 'Cache-Control': 'no-store' }).end();
         return true;
       }
@@ -143,9 +144,10 @@ const jsonInScript = (v: unknown) => JSON.stringify(v).replace(/</g, '\\u003c');
 function page(q: URLSearchParams, google: boolean): string {
   const keep = new URLSearchParams();
   for (const k of ['return', 'desktop', 'challenge', 'state']) if (q.get(k)) keep.set(k, q.get(k)!);
-  // Only a cavecad://auth link may be offered here: anything else in ?next= would be a script-injection hole.
+  // Only a cavecad://auth or cavestudio://auth link may be offered here: anything else in ?next= would be a script-injection hole.
   const nextLink = q.get('next') ?? '';
-  const done = q.get('done') === 'desktop' && /^cavecad:\/\/auth\?[A-Za-z0-9_%=&.-]+$/.test(nextLink) ? nextLink : '';
+  const done = q.get('done') === 'desktop' && /^cave(?:cad|studio):\/\/auth\?[A-Za-z0-9_%=&.-]+$/.test(nextLink) ? nextLink : '';
+  const app = q.get('desktop') === 'studio' || done.startsWith('cavestudio:') ? 'CaveStudio' : 'CaveCAD';
   const k = q.get('error') ?? '';
   const err = Object.hasOwn(ERRORS, k) ? ERRORS[k] : '';
   return `<!doctype html>
@@ -163,7 +165,7 @@ button,.btn{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid va
 #code{letter-spacing:.4em;text-align:center;font-size:22px}
 </style></head><body><main class="card">
 <img src="/favicon.svg" alt="" width="48" height="48">
-${done ? `<h1>You're signed in</h1><p>You can go back to CaveCAD now.</p><a class="btn primary" href="${esc(done)}">Open CaveCAD</a><script>location.href=${jsonInScript(done)}</script>` : `
+${done ? `<h1>You're signed in</h1><p>You can go back to ${app} now.</p><a class="btn primary" href="${esc(done)}">Open ${app}</a><script>location.href=${jsonInScript(done)}</script>` : `
 <h1>Sign in to CaveCAD</h1>
 ${err ? `<p class="bad" role="alert">${esc(err)}</p>` : ''}
 ${google ? `<a class="btn" href="/auth/google?${esc(keep.toString())}">Continue with Google</a><p class="or">or</p>` : ''}
@@ -181,7 +183,7 @@ $('f1').hidden=true;$('f2').hidden=false;$('sentto').textContent='If '+email+' c
 $('f1').onsubmit=(e)=>{e.preventDefault();ask()};
 $('again').onclick=()=>{$('f2').hidden=true;$('f1').hidden=false;ask()};
 $('f2').onsubmit=async(e)=>{e.preventDefault();msg('');const r=await post('/signin/verify',{email:$('email').value.trim(),code:$('code').value,...keep});
-if(r.ok){if(r.body.next.startsWith('cavecad:')){document.querySelector('main').innerHTML='<h1>You\\'re signed in</h1><p>You can go back to CaveCAD now.</p>'}location.href=r.body.next;return}
+if(r.ok){if(/^cave(cad|studio):/.test(r.body.next)){document.querySelector('main').innerHTML='<h1>You\\'re signed in</h1><p>You can go back to ${app} now.</p>'}location.href=r.body.next;return}
 msg(r.body.error==='wrong'?'That code isn\\'t right. '+r.body.triesLeft+(r.body.triesLeft===1?' try':' tries')+' left.':'That code has expired. Ask for a new one.')};
 </script>`}
 </main></body></html>`;

@@ -67,20 +67,25 @@ const wrappedList = (v: unknown): R.Wrapped[] => {
 /** A query-string number (absent is 0); anything but a whole number of at least 0 is a bad request. */
 const intParam = (s: string | null): number => int(s === null ? 0 : /^\d+$/.test(s) ? Number(s) : NaN);
 
-/** Handles `/api/devices` and `/api/caves...` for a signed-in member. */
-export async function handleRooms(db: Db, memberId: string, req: IncomingMessage, res: ServerResponse, now: number): Promise<void> {
+/**
+ * Handles `/api/devices` and `/api/caves...` for a signed-in member. `studio`: a CaveStudio session, which only reads
+ * and has no device (a listed device would be sent locked caves' keys).
+ */
+export async function handleRooms(db: Db, memberId: string, req: IncomingMessage, res: ServerResponse, now: number, studio = false): Promise<void> {
   const url = new URL(req.url ?? '/', 'http://x');
   const path = url.pathname;
   const method = req.method ?? 'GET';
-  const device = String(req.headers['x-cave-device'] ?? '');
+  const device = studio ? '' : String(req.headers['x-cave-device'] ?? '');
   try {
     if (path === '/api/devices' && method === 'POST') {
       return send(res, 200, { device: R.registerDevice(db, memberId, text((await readJson(req)).publicKey, 200), now) });
     }
     // Lists only the caller's own devices, so it needs no device header (a new device asks before it has one).
     if (path === '/api/devices' && method === 'GET') return send(res, 200, { devices: R.myDevices(db, memberId) });
-    if (!device) throw new Error('bad-device');
-    R.checkDevice(db, memberId, device, now);
+    if (!studio) {
+      if (!device) throw new Error('bad-device');
+      R.checkDevice(db, memberId, device, now);
+    }
     if (path === '/api/caves' && method === 'GET') return send(res, 200, { caves: R.myCaves(db, memberId, device), gone: R.goneCaves(db, memberId), deleted: R.deletedCaves(db, memberId) });
     if (path === '/api/caves' && method === 'POST') {
       const b = await readJson(req);

@@ -213,6 +213,16 @@ CREATE TABLE IF NOT EXISTS sessions (
   revoked_at INTEGER
 );
 CREATE INDEX IF NOT EXISTS sessions_email ON sessions(email);
+CREATE TABLE IF NOT EXISTS studio_sessions (
+  token_hash TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  provider TEXT,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL,
+  revoked_at INTEGER
+);
+CREATE INDEX IF NOT EXISTS studio_sessions_email ON studio_sessions(email);
 CREATE TABLE IF NOT EXISTS email_codes (
   email TEXT PRIMARY KEY,
   code_hmac TEXT NOT NULL,
@@ -268,6 +278,9 @@ export function openDb(path: string): Db {
   if (!memberCols.some((c) => c.name === 'notice_version')) db.exec('ALTER TABLE members ADD COLUMN notice_version INTEGER NOT NULL DEFAULT 0');
   // A picture the member chose for themself, as a small image data URL (null: their initials are shown).
   if (!memberCols.some((c) => c.name === 'avatar')) db.exec('ALTER TABLE members ADD COLUMN avatar TEXT');
+  // Which app a sign-in hand-off is for: a CaveStudio code never becomes a full CaveCAD session.
+  const handoffCols = db.prepare('PRAGMA table_info(handoffs)').all() as { name: string }[];
+  if (!handoffCols.some((c) => c.name === 'app')) db.exec("ALTER TABLE handoffs ADD COLUMN app TEXT NOT NULL DEFAULT 'cavecad'");
   // A raised hand in live presence: up until its person lowers it or a cave owner does (0: down; else when raised).
   const presenceCols = db.prepare('PRAGMA table_info(presence)').all() as { name: string }[];
   if (!presenceCols.some((c) => c.name === 'hand')) db.exec('ALTER TABLE presence ADD COLUMN hand INTEGER NOT NULL DEFAULT 0');

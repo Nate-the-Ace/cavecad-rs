@@ -18,6 +18,7 @@ import { handlePrefs } from './prefs.ts';
 import { cancelInvited, inviteGuest, ownsAnyCave } from './rooms.ts';
 import { createSession, revokeAllFor, SESSION_MS } from './sessions.ts';
 import { redeemHandoff } from './handoff.ts';
+import { createStudioSession, findStudioSession, revokeStudioSession, studioMay } from './studio.ts';
 import { storageReport } from './storage.ts';
 import { approveRequest, dismissAll, dismissRequest, ipKey, listRequests, submitRequest } from './requests.ts';
 import { clientIp } from './signin.ts';
@@ -80,6 +81,9 @@ function refusedCrossSite(d: ApiDeps, req: IncomingMessage, res: ServerResponse,
   return false;
 }
 
+/** The bearer token a request carries; '' when none. */
+const bearerOf = (req: IncomingMessage) => /^Bearer (\S+)$/.exec(String(req.headers.authorization ?? ''))?.[1] ?? '';
+
 /** Handles one `/api/...` request. */
 export async function handleApi(d: ApiDeps, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const now = (d.now ?? Date.now)();
@@ -103,6 +107,17 @@ export async function handleApi(d: ApiDeps, req: IncomingMessage, res: ServerRes
       const who = redeemHandoff(d.db, String(b.code ?? ''), String(b.verifier ?? ''), now);
       if (!who) return send(res, 400, { error: 'sign-in-failed' });
       return send(res, 200, { token: createSession(d.db, who, 'desktop', now), expires_in: SESSION_MS / 1000 });
+    }
+    // CaveStudio's hand-off (studio.ts): its code gets a session that can only read caves.
+    if (path === '/api/studio-token' && method === 'POST') {
+      const b = await readJson(req);
+      const who = redeemHandoff(d.db, String(b.code ?? ''), String(b.verifier ?? ''), now, 'cavestudio');
+      if (!who) return send(res, 400, { error: 'sign-in-failed' });
+      return send(res, 200, { token: createStudioSession(d.db, who, now), expires_in: SESSION_MS / 1000 });
+    }
+    if (path === '/api/studio-signout' && method === 'POST') {
+      revokeStudioSession(d.db, bearerOf(req), now);
+      return send(res, 200, { ok: true });
     }
     // Anyone may send a feedback report (feedback.ts): the server holds the relay's key and forwards it.
     if (path === '/api/feedback' && method === 'POST') {
@@ -129,7 +144,9 @@ export async function handleApi(d: ApiDeps, req: IncomingMessage, res: ServerRes
     throw e;
   }
 
-  const who = await d.whoIs(req as unknown as RequestLike);
+  const studio = findStudioSession(d.db, bearerOf(req), now);
+  if (studio && !studioMay(method, path)) return send(res, 403, { error: 'read-only' });
+  const who = studio ?? (await d.whoIs(req as unknown as RequestLike));
   if (!who) return send(res, 401, { error: 'signed-out' });
   const token = String(req.headers['x-cave-signup'] ?? '') || undefined;
   const r = M.resolve(d.db, who, { adminEmail: d.adminEmail, now, token });
@@ -166,7 +183,7 @@ export async function handleApi(d: ApiDeps, req: IncomingMessage, res: ServerRes
     const sc = /^\/api\/caves\/([A-Za-z0-9_-]{8,64})\/scans(?:\/([0-9a-f]{64}))?$/.exec(path);
     if (sc) return d.scansDir ? await handleScans(d.db, d.scansDir, me.id, req, res, sc[1], sc[2] ?? '', now) : send(res, 404, { error: 'not-found' });
     if (path === '/api/devices' || path === '/api/caves' || path.startsWith('/api/caves/')) {
-      await handleRooms(d.db, me.id, req, res, now);
+      await handleRooms(d.db, me.id, req, res, now, studio !== null);
       // a deleted cave's pages go with it (a file another cave still uses stays)
       if (d.scansDir && method === 'DELETE' && /^\/api\/caves\/[A-Za-z0-9_-]{8,64}$/.test(path) && res.statusCode === 200) sweepScans(d.db, d.scansDir);
       // and its old Capture shots' files (no route serves them any more)

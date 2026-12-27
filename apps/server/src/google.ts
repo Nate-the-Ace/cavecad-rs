@@ -13,7 +13,8 @@ const ISSUERS = ['https://accounts.google.com', 'accounts.google.com'];
 const COOKIE = 'cavecad_oauth';
 const LIFE_MS = 600_000;
 
-export type Desktop = { challenge: string; state: string } | null;
+/** An app waiting for its hand-off: CaveCAD's own, or CaveStudio (`studio`). */
+export type Desktop = { challenge: string; state: string; studio?: true } | null;
 export type GoogleConfig = { clientId: string; clientSecret: string; redirectUri: string; stateSecret: string; fetch?: typeof fetch; keys?: (kid?: string) => Promise<JsonWebKey[]> };
 type Kept = { state: string; verifier: string; returnTo: string; desktop: Desktop; exp: number };
 
@@ -34,17 +35,18 @@ export function safeReturn(v: unknown): string {
 
 /** The desktop hand-off parameters, only when they have exactly the shape the app sends. */
 export function validDesktop(v: { desktop?: unknown; challenge?: unknown; state?: unknown }): Desktop {
-  if (String(v.desktop) !== '1') return null;
+  const studio = v.desktop === 'studio';
+  if (String(v.desktop) !== '1' && !studio) return null;
   if (typeof v.challenge !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(v.challenge)) return null;
   if (typeof v.state !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(v.state)) return null;
-  return { challenge: v.challenge, state: v.state };
+  return { challenge: v.challenge, state: v.state, ...(studio ? { studio } : {}) };
 }
 
 let defaultKeys: ((kid?: string) => Promise<JsonWebKey[]>) | null = null;
 
 export function googleStart(c: GoogleConfig, p: { returnTo: string; desktop: Desktop }, now: number): { location: string; cookie: string } {
   const verifier = b64(randomBytes(32));
-  const kept: Kept = { state: b64(randomBytes(16)), verifier, returnTo: safeReturn(p.returnTo), desktop: p.desktop && validDesktop({ desktop: '1', ...p.desktop }), exp: now + LIFE_MS };
+  const kept: Kept = { state: b64(randomBytes(16)), verifier, returnTo: safeReturn(p.returnTo), desktop: p.desktop && validDesktop({ desktop: p.desktop.studio ? 'studio' : '1', ...p.desktop }), exp: now + LIFE_MS };
   const body = b64(Buffer.from(JSON.stringify(kept)));
   const u = new URL(AUTH);
   for (const [k, v] of Object.entries({ response_type: 'code', client_id: c.clientId, redirect_uri: c.redirectUri, scope: 'openid email profile', state: kept.state, code_challenge: b64(createHash('sha256').update(verifier).digest()), code_challenge_method: 'S256', prompt: 'select_account' })) u.searchParams.set(k, v);
