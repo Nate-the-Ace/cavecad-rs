@@ -191,6 +191,10 @@ export async function handleApi(d: ApiDeps, req: IncomingMessage, res: ServerRes
       if (d.capturesDir && method === 'DELETE' && gone && res.statusCode === 200) sweepCaptures(d.db, d.capturesDir, gone[1]);
       return;
     }
+    // What CaveStudio shows on its user button. Not `/api/me`: its pass unlocks CaveCAD itself.
+    if (path === '/api/studio-me' && method === 'GET') {
+      return send(res, 200, { name: me.displayName, email: me.email, colour: me.colour, avatar: me.avatar });
+    }
     if (path === '/api/me' && method === 'GET') {
       return send(res, 200, { status: 'member', member: me, drives: M.listDrives(d.db, me.id), firstVisit: r.firstVisit, noticeSeen: M.noticeSeen(d.db, me.id), signups: getSetting(d.db, 'signups'), ...via, pass: signPass(d.passKey, { memberId: me.id, email: me.email, role: me.role }, now) });
     }

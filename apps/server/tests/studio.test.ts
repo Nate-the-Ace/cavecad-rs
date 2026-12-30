@@ -106,6 +106,21 @@ test('CaveStudio reads a cave and can change nothing', async () => {
   }
 });
 
+test('CaveStudio learns whose session it is, and nothing more', async () => {
+  const { db, server, call, cad } = await start();
+  try {
+    const picture = 'data:image/jpeg;base64,AAAA';
+    await call(cad, 'PATCH', '/api/me', { displayName: 'Pat Reed', colour: '#8e6cef', avatar: picture });
+    const token = createStudioSession(db, who(OWNER), Date.now());
+    assert.deepEqual((await call(token, 'GET', '/api/studio-me')).json, { name: 'Pat Reed', email: OWNER, colour: '#8e6cef', avatar: picture });
+    assert.equal((await call(token, 'PATCH', '/api/studio-me', { displayName: 'X' })).status, 403);
+    assert.equal((await call(null, 'GET', '/api/studio-me')).status, 401);
+    assert.equal((await call(createStudioSession(db, who('nobody@example.com'), Date.now()), 'GET', '/api/studio-me')).status, 403);
+  } finally {
+    server.close();
+  }
+});
+
 test('only GET is ever allowed', () => {
   for (const m of ['POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'get']) assert.equal(studioMay(m, '/api/caves'), false);
   assert.equal(studioMay('GET', `/api/caves/${CAVE}/stream/../entries`), false);

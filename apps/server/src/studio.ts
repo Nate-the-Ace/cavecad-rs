@@ -31,7 +31,7 @@ export function revokeStudioSession(db: Db, token: string, now: number): void {
   if (token) db.prepare('UPDATE studio_sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL').run(now, hash(token));
 }
 
-/** Everything a CaveStudio session may ask: the cave list, a cave's survey, and its photos and pages. All reads. */
+/** Everything a CaveStudio session may ask: who it belongs to, the cave list, a cave's survey, and its photos and pages. All reads. */
 export function studioMay(method: string, path: string): boolean {
-  return method === 'GET' && /^\/api\/caves(?:\/[A-Za-z0-9_-]{8,64}\/(?:snapshot|stream|scans(?:\/[0-9a-f]{64})?))?$/.test(path);
+  return method === 'GET' && /^\/api\/(?:studio-me|caves(?:\/[A-Za-z0-9_-]{8,64}\/(?:snapshot|stream|scans(?:\/[0-9a-f]{64})?))?)$/.test(path);
 }
