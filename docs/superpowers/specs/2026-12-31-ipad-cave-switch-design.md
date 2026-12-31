@@ -1,6 +1,6 @@
 # iPad in-cave / out-of-cave switch: design
 
-Date: 2026-12-31. Status: eight questions answered by Nathan on the mockup; two left (below). Not built.
+Date: 2026-12-31. Status: ten questions answered by Nathan on the mockup; one left (below). Not built.
 Mockup: `docs/prototypes/ipad-cave-switch-mockup.html`. Starts from phone cave mode
 (`2026-12-23-phone-cave-mode-design.md`), which holds wherever this says nothing else.
 
@@ -26,15 +26,20 @@ they need the regular interface.
 9. **The transition is smooth**: the Map stays on screen and resizes while everything else slides. A requirement, not
    polish: it is what ties the two modes together.
 10. **The in-cave views show the grid** (`lib/sketch-grid.ts`, the person's own grid settings).
+11. **Going back in starts a new trip by default, and any earlier trip can be picked instead**, whatever its date: some
+    teams call a whole multi-day expedition one trip, others do not, so nothing may assume one trip a day. Get ready has
+    New trip | Earlier trip; Earlier trip lists every trip in the cave, newest first.
+12. **With the laser on a phone, the iPad still shows the shots as they sync**, so any device can check the data, but
+    small, to give the room to the sketch: one strip under the Map with the newest shot, and Shots to open the list. L R U
+    D and Next station are the laser phone's; Photo / Clip / Note come from tapping a station, as on a phone without the X1.
 
 Kept from the phone: shots come from the X1's own button (no Shoot), Previous shot removes nothing, Danger, L R U D,
 Photo / Clip / Note, Undo per view, and reopening in cave mode after a restart.
 
 ## Open
 
-- Back in on the same day: carry on the trip just left (shown, recommended) or a new trip each time? Since going out ends
-  the trip, a new one each time would split a day's survey at every look at the dock.
-- With the laser on a phone, does the iPad show the card with shots as they sync, or only the Map and tools?
+- With the laser on a phone, does going out on the iPad leave the trip running on that phone (shown, recommended, and the
+  phone spec's decision 15: only the X1's phone ends the trip), or end it for everyone?
 
 ## To settle before building
 
