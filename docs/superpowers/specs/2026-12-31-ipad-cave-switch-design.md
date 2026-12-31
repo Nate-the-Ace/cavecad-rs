@@ -103,7 +103,11 @@ station's name on Next, the picked line's name on Done, the readings. The header
 their words.
 
 Held upright, the tools stay in the same dock down the right side, text or no text: moving them to the bottom broke the
-workflow (Nathan, 2026-12-31). Only the strip changes: two rows.
+workflow (Nathan, 2026-12-31). Only the strip changes: two rows, or one with button text off on an iPad 800 points wide or
+more (11 and 13 inch); there the walls show no unit of their own, the tape beside them does.
+
+The Bluetooth link is a round button between the switch and the user icon, not in the strip (Nathan, 2026-12-31): grey not
+connected, blue connecting, green connected, amber lost, red failed, with an icon for each. A tap connects.
 
 The user icon stays at the top right in the cave, and the switch stands to its left, never over it (Nathan, 2026-12-31).
 Button text can be switched there, in Options > Display, without leaving the cave.

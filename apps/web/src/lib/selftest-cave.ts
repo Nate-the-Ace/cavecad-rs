@@ -95,6 +95,8 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
   const steps = Math.min(200_000, Number(params.get('steps') ?? 1000) || 1000);
   const pace = Number(params.get('pace') ?? 0) || 0;
   const rnd = seeded(seed);
+  let wide0 = innerWidth;
+  let turnedAt = -Infinity;
   const textWas = option('inCaveText', true);
   const int = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
   const pick = <T,>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)];
@@ -420,7 +422,12 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
     const features = drawnNow();
     if (!mayLoseDrawn && features < drawn) problem('drawing lost', `${drawn} to ${features} after "${what}"`);
     drawn = features;
-    if (padCave.on && !padCave.moving) {
+    if (innerWidth !== wide0) {
+      wide0 = innerWidth;
+      turnedAt = performance.now();
+    }
+    // a turned iPad has a second to settle; after that everything must be in place
+    if (padCave.on && !padCave.moving && performance.now() - turnedAt > 1000) {
       const a = $('.mapdock')?.getBoundingClientRect();
       const b = room();
       if (!a || Math.abs(a.left - b.left) + Math.abs(a.top - b.top) + Math.abs(a.width - b.width) + Math.abs(a.height - b.height) > 2) problem('map out of place', `${JSON.stringify(a)} in ${JSON.stringify(b)}`);

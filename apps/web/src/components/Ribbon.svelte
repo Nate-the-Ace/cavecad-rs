@@ -60,6 +60,7 @@
   import { byGroup } from '../lib/properties';
   import { loadSubjects, sharedProps } from '../lib/property-defs';
   import DrawingScale from './DrawingScale.svelte';
+  import LinkButton from './LinkButton.svelte';
   import UserMenu from './UserMenu.svelte';
   import CaveSwitch from './CaveSwitch.svelte';
   import { inCaveHere } from '../lib/pad-cave.svelte';
@@ -483,7 +484,7 @@
     {/each}
     <div class="account">
       {#if can('server')}<PresenceBar /><RoomStatus />{/if}
-      {#if inCaveHere}<CaveSwitch />{/if}
+      {#if inCaveHere}<CaveSwitch /><LinkButton />{/if}
       <UserMenu />
     </div>
   </nav>

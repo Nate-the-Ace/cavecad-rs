@@ -5,6 +5,7 @@
   import { untrack } from 'svelte';
   import { Check, ChevronRight, CornerDownLeft, Eraser, Maximize, Minus, Redo2, Route, Shapes, Spline, TriangleAlert, Undo2, Pentagon } from '@lucide/svelte';
   import CaveSwitch from './CaveSwitch.svelte';
+  import LinkButton from './LinkButton.svelte';
   import UserMenu from './UserMenu.svelte';
   import PadShelf from './PadShelf.svelte';
   import PhoneSurveyCard from './PhoneSurveyCard.svelte';
@@ -106,6 +107,7 @@
     <button class="test" onclick={() => (padCave.way = padCave.way === 'once' ? 'each' : 'once')}>Test {padCave.way === 'once' ? 'A' : 'B'}{padCave.measured && ` · ${padCave.measured}`}</button>
     {/if}
     <CaveSwitch />
+    <LinkButton />
     <UserMenu />
   </header>
 
@@ -159,7 +161,7 @@
   .back-to { margin-right: auto; height: 36px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--warn); border-radius: 6px; background: none; color: var(--warn); font-size: 18px; font-weight: 600; white-space: nowrap; }
   .view { font-size: 18px; font-weight: 600; color: var(--accent); }
   .test { margin-left: auto; height: 34px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 6px; background: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
-  header > :global(.user) { flex: none; margin-left: -8px; } /* where the ribbon has it, so it stands still in the slide */
+  header > :global(.link), header > :global(.user) { flex: none; margin-left: -8px; } /* where the ribbon has them, so they stand still in the slide */
   header :global(.user .win) { top: calc(env(safe-area-inset-top) + 45px); max-height: calc(100vh - env(safe-area-inset-top) - 57px); }
   .slot { flex: 1; min-height: 0; order: 1; }
   .strip { flex: none; order: 3; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); transform: translateY(100%); transition: transform var(--slide) cubic-bezier(0.65, 0, 0.35, 1); }
@@ -194,5 +196,8 @@
   /* held upright the tools stay in the same dock (Nathan, 2026-12-31); only the strip takes a second row */
   @media (orientation: portrait) {
     .pad { --strip: calc(2 * var(--bar) + 2px); }
+  }
+  @media (orientation: portrait) and (min-width: 800px) {
+    .icons { --strip: calc(var(--bar) + 1px); }
   }
 </style>

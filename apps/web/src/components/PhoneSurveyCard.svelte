@@ -6,7 +6,7 @@
   // shot | Next station. Closed: one line. Looking back: Previous shot (ShotReview). No Shoot, laser, feature shot or
   // sweep start: every shot is taken with the X1's own button.
   import { untrack } from 'svelte';
-  import { Bluetooth, Check, ChevronDown, ChevronLast, ChevronLeft, ChevronRight, ChevronUp, X } from '@lucide/svelte';
+  import { Check, ChevronDown, ChevronLast, ChevronLeft, ChevronRight, ChevronUp, X } from '@lucide/svelte';
   import ShotReview from './ShotReview.svelte';
   import CameraButton from './CameraButton.svelte';
   import NoteButton from './NoteButton.svelte';
@@ -202,7 +202,6 @@
     </div>
   {/if}
   <div class="nums">
-    <button class="link" class:ok={survey.status === 'connected'} class:lost={survey.status === 'lost'} title={linkLabel(survey.status, survey.device)} aria-label={linkLabel(survey.status, survey.device)} disabled={linked && survey.status !== 'lost'} onclick={() => live.connect('auto')}>{#if icons && !linked}<Bluetooth size={20} />{:else}<span class="dot"></span>{#if !linked}<span>Connect</span>{/if}{/if}</button>
     {#if past}
       <span class="big past" role="group" aria-label="Tape"><b>{pastTape[0]}</b><i>{pastTape[1]}</i></span>
       <span class="big past" role="group" aria-label="Compass"><b>{angle(past.azimuth) || '—'}</b><i>°</i></span>
@@ -341,9 +340,6 @@
   .nums, .acts { display: flex; height: var(--bar, 48px); min-width: 0; }
   .nums { flex: 1; }
   .nums > *, .acts > :global(*) { border: 0; border-right: 1px solid var(--line); border-radius: 0; margin: 0; }
-  .link { flex: none; min-width: 30px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: none; color: var(--text); font-size: 16px; }
-  .link.ok .dot { background: #30a46c; }
-  .link.lost .dot { background: var(--warn); }
   .big, .wall { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; }
   .big { flex-grow: 1.35; transition: background 0.3s; }
   .big.flash { background: color-mix(in srgb, var(--accent) 25%, var(--panel)); }
@@ -371,7 +367,6 @@
   .icons .acts > :global(.cam > button), .icons .acts > :global(.note > button), .icons .act { position: relative; width: 44px; height: 44px; }
   .icons .acts > :global(.cam > button > span), .icons .acts > :global(.note > button > span), .icons .act span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .icons input, .icons .big :global(input), .icons .wall :global(input) { min-height: 42px; }
-  .icons .link { min-width: 44px; }
   .icons .next { min-width: 88px; }
   .icons .ahead { width: 88px; }
   .icons .ahead .next { min-width: 0; }
@@ -391,5 +386,17 @@
     .icons .acts > :global(.cam), .icons .acts > :global(.note), .icons .acts > .act { flex: 1 1 44px; }
     .icons .next, .icons .ahead { flex: 2 2 88px; }
     .icons .ahead .next { flex: 1; }
+  }
+  /* no button text on the 11 and 13 inch held upright: one row. The walls leave their unit to the tape. */
+  @media (orientation: portrait) and (min-width: 800px) {
+    .pad.icons { flex-direction: row; }
+    .icons .nums { flex: 1; border-bottom: 0; }
+    .icons .big { flex-grow: 1.05; }
+    .icons .big:first-child { flex-grow: 1.5; } /* 123.45 and its unit */
+    .icons .nums :global(.field) { padding: 0 2px; }
+    .icons .big :global(input), .icons .big input, .icons .big.past b { font-size: 22px; }
+    .icons .wall :global(.unit) { display: none; }
+    .icons .acts > :global(.cam), .icons .acts > :global(.note), .icons .acts > .act { flex: 0 0 44px; }
+    .icons .next, .icons .ahead { flex: none; max-width: 132px; }
   }
 </style>
