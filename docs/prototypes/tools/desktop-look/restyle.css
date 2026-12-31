@@ -169,3 +169,67 @@
 .workspace .panel .tbl th { padding: 3px 2px; letter-spacing: -0.02em; }
 .user .win .tile.on .nm { color: var(--text-strong); }
 .dv-tab.dv-inactive-tab { color: var(--muted); }
+
+/* ==== 2026-12-31, Nathan: sharp corners, and tabs that join what they open (CLAUDE.md, Interface rules) ==== */
+.shell.docked :is(button, input, select, textarea):not(.icon, .link, .sw, [type='range'], [type='checkbox']), .user .win, .user .win select, .menu, .veil > .box, .box .ends .chip { border-radius: 0; }
+/* ribbon tabs: the strip is a step back, the open tab is the ribbon's own colour with no line under it */
+.shell > header .tabs { background: var(--bg); box-shadow: inset 0 -1px 0 var(--line); }
+.shell > header .bar { border-top: 0; }
+.shell > header .tabs > button { box-shadow: inset 0 -1px 0 var(--line); }
+.shell > header .tabs > button.on { background: var(--panel); color: var(--text-strong); box-shadow: inset 0 3px 0 var(--accent); }
+/* panel tabs: the open one is the colour of the panel or canvas under it */
+.dv-tabs-and-actions-container { background: var(--bg); border-bottom: 0; box-shadow: inset 0 -1px 0 var(--line); }
+.dv-groupview .dv-tab { box-shadow: inset 0 -1px 0 var(--line); background: var(--bg); }
+.dv-groupview .dv-tab.dv-active-tab { background: var(--panel); color: var(--text-strong); box-shadow: inset 0 3px 0 var(--line); }
+.dv-groupview:has(.mapdock, .profile) .dv-tab.dv-active-tab { background: var(--panel-2); }
+.dv-groupview.dv-active-group .dv-tab.dv-active-tab { color: var(--text-strong); box-shadow: inset 0 3px 0 var(--accent); background: var(--panel); }
+.dv-groupview.dv-active-group:has(.mapdock, .profile) .dv-tab.dv-active-tab { background: var(--panel-2); }
+/* the user window's sections: tabs on their side */
+.user .win .body { border-top: 1px solid var(--line); }
+.user .win .tabs { background: var(--bg); border-right: 0; box-shadow: inset -1px 0 0 var(--line); }
+.user .win .tabs button { box-shadow: inset -1px 0 0 var(--line); }
+.user .win .tabs button.on { background: var(--panel); color: var(--text-strong); box-shadow: inset 3px 0 0 var(--accent); }
+
+/* ==== the Cave Shelf (Nathan, 2026-12-31) ==== */
+:root { --sh: 38px; }
+:root.touch { --sh: 46px; --row: 40px; --fs: 15px; --fs-num: 17px; }
+.box .rail { background: var(--bg); }
+.box .rail input[type='search'] { height: var(--sh); }
+.box .rail .cave { width: 100%; padding: 5px 10px; }
+.box .cave .name { font-size: calc(var(--fs) + 3px); }
+.box .cave .sub, .box .group { font-size: max(13px, calc(var(--fs) - 1px)); }
+.box .rail .group.fold { padding: 0 10px; height: var(--sh); min-height: 0; font-size: calc(var(--fs) + 1px); }
+.box .rail > .row button, .box .detail .ttl { height: var(--sh); min-height: 0; }
+.box .detail .ttl h2 { font-size: 22px; }
+.box .ttl button.star { width: var(--sh); height: 100%; min-height: 0; }
+.box .acts > button, .box .acts .menuwrap > button { min-height: 0; }
+.box .acts .menuwrap > button { width: var(--sh); }
+.box .detail > .facts { display: flex; flex: none; padding: 0; border-bottom: 1px solid var(--line); }
+.facts > div { flex: 1 1 auto; padding: 4px 12px 5px; }
+.facts > div + div { border-left: 1px solid var(--line); }
+.facts span { display: block; font-size: 13px; color: var(--muted); }
+.facts b { font-size: 21px; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.touch .facts span { font-size: 15px; }
+.touch .facts b { font-size: 24px; }
+.box .detail .stored { padding: 4px 12px; font-size: max(13px, calc(var(--fs) - 1px)); }
+.box .detail .endsbox { padding: 0; border-top: 1px solid var(--line); }
+.box .ends { gap: 0; padding: 0; align-items: stretch; }
+.box .ends .lead { display: flex; align-items: center; padding: 0 12px; font-size: var(--fs); }
+.box .ends .chip { height: calc(var(--row) + 4px); padding: 0 14px; border: 0; border-left: 1px solid var(--line); font-size: calc(var(--fs) + 1px); font-weight: 600; }
+.box .ends .chip:last-child { border-right: 1px solid var(--line); }
+.box .ends .chip.on { box-shadow: var(--lit); }
+.box .table th { background: var(--bg); font-size: max(13px, calc(var(--fs) - 1px)); }
+.box .table td { height: calc(var(--row) + 4px); }
+.box .onlyhere { padding: 0 0 0 12px; height: var(--sh); font-size: calc(var(--fs) + 1px); border-top: 1px solid var(--line); }
+.box .onlyhere .linkish { height: 100%; padding: 0 14px; border-left: 1px solid var(--line); text-decoration: none; color: var(--text); font-weight: 600; }
+.full .veil > .box { width: 100vw; height: 100vh; border: 0; }
+
+/* Nathan, 2026-12-31: no line between a group's buttons and its name, "too segmented that way" */
+.shell > header .gname { border-top: 0; }
+:root { --ribbon-h: calc(var(--ribbon-body) + var(--ribbon-name)); }
+.touch .box .rail { width: 236px; }
+.touch .box .table :is(th, td) { padding: 0 7px; }
+.touch .box .table :is(th, td):first-child { padding-left: 12px; }
+.touch .box .table td { font-size: 15px; white-space: nowrap; }
+.touch .box .endpick { height: calc(var(--row) + 4px); border-width: 0 1px; padding: 0 12px; font-size: 16px; font-weight: 600; background: none; }
+.touch .box .rail > .row button { padding: 0 4px; gap: 5px; font-size: 15px; white-space: nowrap; }

@@ -13,7 +13,8 @@ decision 15 of `docs/superpowers/specs/2026-12-31-ipad-cave-switch-design.md`.
 | Readings, wall numbers | 24 px bold, 20 px semibold, tabular digits |
 | Words | 13 to 20 px; symbol tile names 12 px |
 | Between controls | `1px solid var(--line)`, no gap |
-| Corners | bars, docks and menus 0; controls boxed in the header 6 px; buttons over the map 8 px; the switch is a pill |
+| Corners | square, except the avatar and the X1 button |
+| View tabs | full height of the header, open tab in the canvas's colour with no line under it |
 | Picked | `--accent` on `--accent-bg`, `inset 0 0 0 2px var(--accent)` |
 | Primary | solid `--accent` with `--on-accent` (Done, Next) |
 | Looking back, waiting | `--warn` |
@@ -31,14 +32,25 @@ It uses the same colour variables as the desktop, so the desktop needs no colour
 
 ## Proposed desktop rules
 
-1. Controls meet edge to edge with a one-pixel line. No gaps, no boxes inside boxes.
+1. Controls meet edge to edge with a one-pixel line. No gaps, no boxes inside boxes. No line between a ribbon group's buttons and
+   its name (Nathan, 2026-12-31: "too segmented that way").
 2. Bars are as thin as their words allow; the room goes to the drawing.
 3. No word under 13 px. Numbers are the largest and boldest thing in a panel, with tabular digits.
 4. Everything that is on looks the same: tint and a 2 px inset outline.
 5. Solid blue only for the one main action of a bar or window.
 6. Amber needs attention or looks back; red is Danger, deleting and errors.
-7. Docked things are square; what stands alone over the drawing is rounded.
+7. Square corners on every control and window; only avatar, X1 button, swatches and status dots are round (Nathan, 2026-12-31).
+   Tabs join what they open: the open tab has the canvas's or panel's own colour, no line under it, and an accent edge on top.
 8. Theme colours stay the ones people choose.
+
+## Cave Shelf (Nathan, 2026-12-31: "needs work to adhere to the updated design paradigm")
+
+- Search, cave rows, title bar buttons, open ends and trips all run edge to edge; the picked cave and open end are lit as everything else.
+- The facts line becomes a row of cells, name above and large value below, as in `CaveFacts.svelte` (Get ready). Build one shared piece.
+- On touch: bars 46 px, rows 40 px or more, words 15 px and up.
+- `CaveShelf.svelte` says "Kept in this browser" and "This browser may clear saved caves" without asking `isDesktop()`, so the iPad and
+  desktop apps say it too. A wording fix, kept apart from the restyle.
+- It is also embedded in the phone's Caves tab (`PhoneShell`) and in Get ready (`PhoneGetReady`): check both, change neither's layout.
 
 ## Proposed tokens
 
@@ -50,11 +62,11 @@ It uses the same colour variables as the desktop, so the desktop needs no colour
 | `--tabs-h` (new) | 42 px | 38 px | 42 px |
 | `--ribbon-body` | 59 px | 53 px (two rows and a line) | 65 px |
 | `--ribbon-name` | 20 px | 19 px | 20 px |
-| `--ribbon-h` | 98 px | 73 px | 86 px |
+| `--ribbon-h` | 98 px | 72 px | 85 px |
 | dock tab row | 35 px | 30 px | 36 px |
-| `--radius` | 8 px | 0 docked, 8 px windows | same |
+| `--radius` | 8 px | 0 | 0 |
 
-Measured at 1440 by 900: tabs and ribbon 140 px today, 111 compact, 128 roomy; the Map is 700 px tall today, 734 compact, 709 roomy.
+Measured at 1440 by 900: tabs and ribbon 140 px today, 110 compact, 127 roomy; the Map is 700 px tall today, 735 compact, 710 roomy.
 
 ## Watch when building
 

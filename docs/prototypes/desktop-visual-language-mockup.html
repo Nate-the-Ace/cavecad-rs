@@ -24,6 +24,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .view.side { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: #374d62; }
 @media (max-width: 1100px) { .view.side { grid-template-columns: 1fr; } }
 .view img { display: block; width: 100%; }
+.view[data-pad='1'] { max-width: 760px; margin: 0 auto; }
+.view.side[data-pad='1'] { max-width: 1400px; grid-template-columns: 1fr 1fr; }
 .pic { position: relative; }
 .pic b { position: absolute; left: 0; bottom: 0; padding: 3px 10px; background: #000c; font-size: 13px; }
 .pic b.r { left: auto; right: 0; }
@@ -48,7 +50,7 @@ ol li { margin: 4px 0; }
 .live .g { display: flex; flex-direction: column; border-right: 1px solid var(--line); }
 .live .g:last-child { border-right: 0; }
 .live .cells { display: flex; }
-.live .gn { height: 19px; line-height: 19px; text-align: center; font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding: 0 8px; }
+.live .gn { height: 19px; line-height: 19px; text-align: center; font-size: 13px; color: var(--muted); padding: 0 8px; }
 .live .t { height: 53px; min-width: 62px; padding: 0 10px; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .live .t + .t { border-left: 1px solid var(--line); }
 .live .c { height: 26px; padding: 0 10px; border: 0; background: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
@@ -70,18 +72,11 @@ ol li { margin: 4px 0; }
 .nowords .t span { display: none; }
 .nowords .t { min-width: 44px; padding: 0; }
 .nogn .gn { display: none; }
-.win { width: 210px; background: var(--panel); color: var(--text); border: 1px solid var(--line); box-shadow: 0 8px 24px #0006; overflow: hidden; }
-.win.round { border-radius: 8px; }
-.win b { display: block; padding: 8px 10px; border-bottom: 1px solid var(--line); }
-.win p { margin: 0; padding: 8px 10px; }
-.win div { display: flex; border-top: 1px solid var(--line); }
-.win button { flex: 1; height: 32px; border: 0; background: none; font-weight: 600; }
-.win button + button { color: var(--danger); border-left: 1px solid var(--line); }
 </style>
 </head>
 <body>
 <div class="ctl" id="ctl">
-  <div data-k="screen"><button data-v="map">Map</button><button data-v="home">Home</button><button data-v="layers">Layers</button><button data-v="menu">Menu</button><button data-v="shelf">Dialog</button><button data-v="settings">Settings</button></div>
+  <div data-k="screen"><button data-v="shelf">Cave Shelf</button><button data-v="pad">Shelf on iPad</button><button data-v="map">Map</button><button data-v="home">Home</button><button data-v="layers">Layers</button><button data-v="menu">Menu</button><button data-v="settings">Settings</button></div>
   <div data-k="theme"><button data-v="dark">Dark</button><button data-v="light">Light</button></div>
   <div data-k="size"><button data-v="compact">Compact</button><button data-v="roomy">Roomy</button></div>
   <div data-k="mode"><button data-v="wipe">Slide</button><button data-v="side">Side by side</button><button data-v="today">Today</button><button data-v="new">New</button></div>
@@ -94,7 +89,7 @@ ol li { margin: 4px 0; }
   <h2>What changes in size</h2>
   <table>
     <tr><th></th><th>Today</th><th>Compact</th><th>Roomy</th></tr>
-    <tr><td>Tabs and ribbon</td><td>140 px</td><td>111 px</td><td>128 px</td></tr>
+    <tr><td>Tabs and ribbon</td><td>140 px</td><td>110 px</td><td>127 px</td></tr>
     <tr><td>Panel tab row</td><td>35 px</td><td>30 px</td><td>36 px</td></tr>
     <tr><td>A row of a list or a control</td><td>22 to 24 px</td><td>26 px</td><td>32 px</td></tr>
     <tr><td>Smallest word</td><td>10 px</td><td>13 px</td><td>13 px</td></tr>
@@ -104,13 +99,14 @@ ol li { margin: 4px 0; }
 
   <h2>The rules</h2>
   <ol>
-    <li>Controls meet edge to edge with a one-pixel line between them. No gaps, no boxes inside boxes.</li>
+    <li>Controls meet edge to edge with a one-pixel line between them. No gaps, no boxes inside boxes. A group's name has no line above it: it belongs to its buttons.</li>
     <li>Room goes to the drawing: bars are as thin as their words allow.</li>
     <li>No word under 13 px. Numbers are the largest and boldest thing in a panel, all digits the same width.</li>
     <li>Everything that is on looks the same: blue tint and a blue inset outline. Today there are three looks for it.</li>
     <li>Solid blue is for the one main action of a bar or window (Open, Add shot).</li>
     <li>Amber needs attention or looks back. Red is for Danger, deleting and errors.</li>
-    <li>Docked things are square. Only things that stand alone over the drawing have round corners.</li>
+    <li>Every control and window has square corners. Only the avatar, the X1 button, colour swatches and status dots are round.</li>
+    <li>Tabs are not buttons: the open tab is the colour of what it opens, with no line between them and a blue edge on top.</li>
     <li>Colours stay the ones people choose in Settings: no theme colour changes.</li>
   </ol>
 
@@ -138,7 +134,7 @@ ol li { margin: 4px 0; }
   <p>Click a picture to pick it.</p>
 
   <div class="item" data-fb="density"><h3><span class="n">1</span>. Compact or roomy?</h3>
-    <p>Suggested: compact. It gives the drawing 34 px more height than today, and words still grow.</p>
+    <p>Suggested: compact. It gives the drawing 35 px more height than today, and words still grow.</p>
     <div class="picks">
       <div data-choice="compact"><img data-shot="map" data-size="compact" width="430" alt="Compact"><div class="nm">Compact</div></div>
       <div data-choice="roomy"><img data-shot="map" data-size="roomy" width="430" alt="Roomy"><div class="nm">Roomy</div></div>
@@ -197,22 +193,23 @@ ol li { margin: 4px 0; }
   <circle cx="12" cy="10" r="3" /></svg><span>Locate</span></button></div><div class="nm">A setting that hides them</div></div>
     </div></div>
 
-  <div class="item" data-fb="corners"><h3><span class="n">6</span>. Windows such as the Cave Shelf: round or square corners?</h3>
-    <p>Suggested: round, 8 px. Menus and panels are square either way.</p>
+  <div class="item" data-fb="pad"><h3><span class="n">6</span>. Cave Shelf on an iPad held upright: a window or the whole screen?</h3>
+    <p>Suggested: the whole screen. It has nothing behind it you need, and a long list of caves and trips gets the height.</p>
     <div class="picks">
-      <div data-choice="round"><div class="win round t-dark" data-theme-box><b>Remove cave</b><p>Pitfall Cave</p><div><button>Cancel</button><button>Remove</button></div></div><div class="nm">Round</div></div>
-      <div data-choice="square"><div class="win t-dark" data-theme-box><b>Remove cave</b><p>Pitfall Cave</p><div><button>Cancel</button><button>Remove</button></div></div><div class="nm">Square</div></div>
+      <div data-choice="window"><img data-shot="pad" data-size="new" width="330" alt="Window"><div class="nm">Window</div></div>
+      <div data-choice="full"><img data-shot="pad" data-size="full" width="330" alt="Whole screen"><div class="nm">Whole screen</div></div>
     </div></div>
 </div>
 
 <script>
-const state = { screen: 'map', theme: 'dark', size: 'compact', mode: 'wipe' };
-const src = (screen, look) => `desktop-look/${screen}-${state.theme}-${look}.webp`;
+const state = { screen: 'shelf', theme: 'dark', size: 'compact', mode: 'wipe' };
+const src = (screen, look) => `desktop-look/${screen}-${state.theme}-${look}.webp?v=3`;
 const view = document.getElementById('view');
 let x = 50;
 function draw() {
   document.querySelectorAll('#ctl [data-k]').forEach((g) => g.querySelectorAll('button').forEach((b) => { const on = state[g.dataset.k] === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }));
-  const today = src(state.screen, 'today'), next = src(state.screen, state.size);
+  const today = src(state.screen, 'today'), next = src(state.screen, state.screen === 'pad' ? 'new' : state.size);
+  view.dataset.pad = state.screen === 'pad' ? '1' : '';
   view.className = 'view ' + state.mode;
   view.innerHTML = state.mode === 'wipe'
     ? `<div class="pic wipe" style="--x:${x}%"><img src="${next}" alt="New" draggable="false"><img class="top" src="${today}" alt="Today" draggable="false"><i></i><b>Today</b><b class="r">New</b></div>`
