@@ -38,14 +38,18 @@ export interface ScanPageData {
   trips: string[];
   /** The placement it resolves, or null (Not placed). */
   at: Placement | null;
-  /** Metres the survey has bent under it since it was matched, or null. */
+  /** The most (metres) the survey has bent under a sketch on it since it was placed, or null. */
   drift: number | null;
 }
 
-/** The ONE placement a page's Fit and look act on (decision 22): on the trip its records are kept on (`holder`, from
- * the engine's `scanHolder`), in `view` (the Scans panel's); none when it has no holder or is not placed there. */
-export function placementFor(path: string, holder: string, view: string, placed: (trip: string) => boolean): ScanRef | null {
-  return holder && placed(holder) ? { trip: holder, view, path } : null;
+/** What stands in for the trip where a page's sketches are meant all together: `path` is then the page. */
+export const WHOLE_PAGE = 'page';
+
+/** The placement a page's Fit and look act on: all of its sketches (each keeps its own; the first is what is read), or null with none on it. */
+export function pagePlacement(path: string, sketches: { kind: string | null; view: string; look: ScanLook; fit: FitMode; names: unknown[]; spot: unknown }[]): Placement | null {
+  const placed = sketches.filter((k) => k.kind && k.spot);
+  if (!placed.length) return null;
+  return { ref: { trip: WHOLE_PAGE, view: [...new Set(placed.map((k) => k.view))].join('\n'), path }, look: placed[0].look, mode: placed[0].fit, matches: placed.reduce((n, k) => n + k.names.length, 0) };
 }
 
 /** A page's trips in words: their names; "No trip" for a page that is placed but on no station a trip surveyed (spots
@@ -135,7 +139,7 @@ export function scanPageProps<S extends Subject>(io: ScanIO, page: (s: S) => Sca
       applies: isPage,
       read: (s) => {
         const d = page(s);
-        return d.at ? viewWords(d.at.ref.view) : 'Not placed';
+        return d.at ? [...new Set(d.at.ref.view.split('\n').map(viewWords))].join(', ') : 'Not placed';
       },
       write: readOnly,
     },

@@ -1,4 +1,4 @@
-//! Doors for Trim & Place: the sketches looped on scan pages (`cave_scans::Sketch`), how each one stands, and where it
+//! Doors for the Scans panel: the sketches looped on scan pages (`cave_scans::Sketch`), how each one stands, and where it
 //! goes in the working views. Thin wrappers; the rules are in `cave-scans`. Every edit is one undo step in
 //! `scans`, with hiding and completing pages: the panel has one Undo.
 
@@ -481,19 +481,6 @@ fn home_view(doc: &Document, k: &Sketch, f: &Frames) -> String {
     }
 }
 
-/// Keeps a sketch as right against the survey as it is now ("Still fits"). It stays complete.
-#[wasm_bindgen]
-pub fn sketch_keep(sketch: &str) -> String {
-    on(sketch, |doc, s| {
-        let k = cave_scans::sketch(doc, s).ok_or(ScanError::NoSuchSketch)?;
-        let f = frames(doc, false);
-        match seen_in(&f, &home_view(doc, &k, &f)) {
-            Some(at) => cave_scans::keep_sketch(doc, s, at),
-            None => Ok(Vec::new()),
-        }
-    })
-}
-
 /// Takes a station (by its name) off a sketch.
 #[wasm_bindgen]
 pub fn sketch_remove_pin(sketch: &str, name: &str) -> String {
@@ -694,7 +681,7 @@ mod tests {
     }
 
     #[test]
-    fn a_changed_shot_is_told_and_still_fits_ends_it() {
+    fn a_changed_shot_shows_in_how_far_the_survey_bent() {
         for kind in ["plan", "profile"] {
             open_demo(CAVE);
             let s = add(0.0);
@@ -719,16 +706,7 @@ mod tests {
             assert!(!r.starts_with("error"), "{r}");
             let bent = one()["moved"].as_f64().unwrap();
             assert!(bent > 0.3, "{kind}: {bent}");
-            assert_eq!(sketch_keep(&s), "ok");
-            assert!(one()["moved"].as_f64().unwrap() < 1e-6);
-            assert_eq!(one()["done"], true, "it stays complete");
-            assert!(undo("scans"));
-            assert!((one()["moved"].as_f64().unwrap() - bent).abs() < 1e-9);
         }
-        assert_eq!(
-            sketch_keep("nonsense"),
-            format!("error: {}", words(ScanError::NoSuchSketch))
-        );
     }
 
     #[test]

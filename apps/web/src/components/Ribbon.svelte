@@ -72,7 +72,7 @@
   import { fillLabel } from '../lib/fills';
   import { onMount, untrack } from 'svelte';
   import { PANELS, panelState, resetLayout, showPanel, surveyLayout, workLayout } from '../lib/workspace.svelte';
-  import { CONTEXT_ID, NO_CTX, PANEL_PREFIX, contextTabs, onActiveChange, onContextEnd, onContextStart, type Ctx } from '../lib/panel-tabs';
+  import { CONTEXT_ID, NO_CTX, PANEL_PREFIX, contextTabs, keepsPanelTab, onActiveChange, onContextEnd, onContextStart, type Ctx } from '../lib/panel-tabs';
   import { Check, Trash2, Library, FilePlus, FolderOpen, FolderTree, Save, Ruler, Footprints, Scissors, Map as MapIcon, LayoutDashboard, Activity, Shapes, ScanLine, ChevronDown, Mountain, Crosshair, Tent, Cloud, MessageSquare, Brush, SprayCan, Keyboard, EyeOff, Send, FolderInput } from '@lucide/svelte';
   import { entrancePick, surface } from '../lib/surface.svelte';
   import { aliases } from '../lib/aliases.svelte';
@@ -294,6 +294,7 @@
       if (m === lastMode) return;
       const was = lastMode;
       lastMode = m;
+      if (m === 'pick' && keepsPanelTab(active, cave.picks.map((p) => p.kind))) return;
       if (m) {
         const [s, c] = onContextStart({ active, before }, ctx, !!was);
         active = s.active;

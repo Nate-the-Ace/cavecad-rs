@@ -47,8 +47,6 @@ export const place = $state({
 /** Nothing here can be changed by someone who only watches. */
 export const watching = (): boolean => room.role === 'watcher';
 
-/** The pages Trim & Place lists. */
-export const placePages = (): string[] => scans.shown.filter((p) => scanKind(p) !== 'pdf' && !(place.hideDone && place.done.includes(p) && p !== scans.selected));
 /** The page on show ('' for none): none for a PDF kept before they were brought in as pictures. */
 export const pageOn = (): string => (scanKind(scans.selected) === 'pdf' ? '' : scans.selected);
 export const picked = (): ScanSketch | null => place.list.find((k) => k.id === place.sel && k.page === pageOn()) ?? null;
@@ -170,12 +168,6 @@ export function take(name: string): void {
   );
   if (ok) place.ask = null;
 }
-
-/** Says the sketch still fits the survey as it is now. */
-export const stillFits = (): boolean => act(() => engine.sketchKeep(place.sel));
-
-/** The survey moved this far (metres) under a sketch before it is worth saying: about a foot, less is the slack of a hand-drawn sketch. */
-export const MOVED_M = 0.3;
 
 /** Page complete: marks it and turns to the next that is not; on a complete page, takes that back and stays. */
 export function togglePageDone(): void {

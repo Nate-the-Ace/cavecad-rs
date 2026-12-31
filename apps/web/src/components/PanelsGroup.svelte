@@ -1,7 +1,7 @@
 <script lang="ts">
   // The View tab's Panels group: Map, Profile and Section as buttons, then as many of the other panels as the ribbon has room
   // for (`spare`), and the rest in one dropdown. The ribbon measures the group at its narrowest: three buttons and More.
-  import { Activity, BookOpenText, Check, ChevronDown, Compass, FileImage, Layers, Map as MapIcon, MessageCircle, NotebookPen, ScanLine, ScanSearch, Scissors, Shapes, SquareTerminal, SwatchBook, Triangle, Users } from '@lucide/svelte';
+  import { Activity, BookOpenText, Check, ChevronDown, Compass, FileImage, Layers, Map as MapIcon, MessageCircle, NotebookPen, ScanLine, Scissors, Shapes, SquareTerminal, SwatchBook, Triangle, Users } from '@lucide/svelte';
   import type { Component } from 'svelte';
   import { PANELS, panelState, togglePanel } from '../lib/workspace.svelte';
   import { showInstruments } from '../lib/features';
@@ -11,9 +11,9 @@
   let { measure = false, spare = 0 }: { measure?: boolean; /** Pixels the ribbon has left beside every group at its narrowest. */ spare?: number } = $props();
 
   const MAIN: [string, Component<any>][] = [['map', MapIcon], ['profile', Activity], ['section', Scissors]];
-  const ICONS: Record<string, Component<any>> = { notebook: NotebookPen, scans: ScanLine, place: ScanSearch, stations: Triangle, symbols: Shapes, layers: Layers, sheet: FileImage, patterns: SwatchBook, survey: Compass, rooms: Users, chat: MessageCircle, handbook: BookOpenText, console: SquareTerminal };
+  const ICONS: Record<string, Component<any>> = { notebook: NotebookPen, scans: ScanLine, stations: Triangle, symbols: Shapes, layers: Layers, sheet: FileImage, patterns: SwatchBook, survey: Compass, rooms: Users, chat: MessageCircle, handbook: BookOpenText, console: SquareTerminal };
   // the most used first: the first ones get the buttons
-  const others = $derived(['notebook', 'scans', 'place', 'stations', 'symbols', 'layers', 'sheet', 'patterns', ...(showInstruments ? ['survey'] : []), ...(can('rooms') ? ['rooms', 'chat'] : []), 'handbook', 'console'].filter((id) => PANELS[id]));
+  const others = $derived(['notebook', 'scans', 'stations', 'symbols', 'layers', 'sheet', 'patterns', ...(showInstruments ? ['survey'] : []), ...(can('rooms') ? ['rooms', 'chat'] : []), 'handbook', 'console'].filter((id) => PANELS[id]));
   const GAP = 4; // between buttons, as .tools
   let widths = $state<Record<string, number>>({});
   let moreW = $state(0);

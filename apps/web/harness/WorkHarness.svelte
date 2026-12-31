@@ -1,14 +1,16 @@
 <script lang="ts">
   // The harness's desktop page (`?work`): the app's real ribbon and dock on a test cave, opened straight in the engine,
   // without the app's sign-in and policy screens. `?work=plumb` opens Plumbline Pit, `&panel=place` a panel. A drawn
-  // field-book page can be made from the survey for Trim & Place: `window.__page(name, view, stations)`; `&pages` starts
+  // field-book page can be made from the survey for Scans: `window.__page(name, view, stations)`; `&pages` starts
   // with a plan and a profile of the two longest runs.
   import { onMount, untrack } from 'svelte';
+  import ContextMenu from '../src/components/ContextMenu.svelte';
+  import ScanFolders from '../src/components/ScanFolders.svelte';
   import Ribbon from '../src/components/Ribbon.svelte';
-  import { cave, changed } from '../src/lib/cave.svelte';
+  import { cave, changed, option } from '../src/lib/cave.svelte';
   import { DEMOS } from '../src/lib/demos';
   import { engine, loadEngine } from '../src/lib/engine';
-  import { addFiles } from '../src/lib/scans.svelte';
+  import { addFiles, startLocalScans } from '../src/lib/scans.svelte';
   import { initWorkspace, showPanel } from '../src/lib/workspace.svelte';
 
   const q = new URLSearchParams(location.search);
@@ -58,6 +60,16 @@
     }
   }
 
+  // the desktop's look, as App.svelte sets it
+  $effect.pre(() => {
+    const on = document.documentElement.classList;
+    on.add('desk');
+    on.toggle('roomy', option('roomy', false));
+    on.toggle('nowords', !option('buttonWords', true));
+  });
+
+  // a page hidden or shown again by Undo is listed again, as in the app
+  onMount(() => startLocalScans());
   onMount(async () => {
     await loadEngine();
     const want = q.get('work') || 'pitfall';
@@ -83,7 +95,7 @@
   });
 </script>
 
-{#if ready}<div class="app"><Ribbon /><div class="dock" bind:this={host}></div></div>{/if}
+{#if ready}<div class="app"><Ribbon /><div class="dock workspace" bind:this={host}></div></div><ContextMenu /><ScanFolders />{/if}
 
 <style>
   .app { position: fixed; inset: 0; display: flex; flex-direction: column; }

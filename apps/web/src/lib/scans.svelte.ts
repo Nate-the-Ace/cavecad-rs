@@ -1179,30 +1179,6 @@ export function mapUrl(path: string): string | null {
   return u;
 }
 
-/**
- * Aligning: a spot on the scan waiting for what it is. `view` says which drawing the scan is being
- * placed in (`map`, `profile:<run>` or `section:<station>`); `point` is a place clicked in that
- * drawing, which the Scans panel picks up as the spot's match.
- */
-export const align = $state({
-  on: false,
-  pending: null as { px: number; py: number } | null,
-  /** Which drawing the scan is being placed in: the Map, the Profile's run on show, or the Cross Section's station on show. */
-  kind: 'map' as 'map' | 'profile' | 'section',
-  view: 'map',
-  /** Cross Section: the second pick is a wall straight out from the station, which sets the scale. */
-  wall: true,
-  point: { x: 0, y: 0, seq: 0 },
-});
-
-/** Whether a drawing is the one a scan is being aligned in and is waiting for a clicked place. */
-export const waitingForPoint = (view: string): boolean => align.on && align.pending !== null && align.view === view;
-
-/** Hands a place clicked in a drawing to the Scans panel. */
-export function givePoint(x: number, y: number) {
-  align.point = { x, y, seq: align.point.seq + 1 };
-}
-
 const images = new Map<string, HTMLImageElement>();
 
 /**
@@ -1305,8 +1281,6 @@ export function placedOutline(p: ScanPlacement): [number, number][] | null {
   return scanOutline(p, img && img.naturalWidth > 0 ? { w: img.naturalWidth, h: img.naturalHeight } : null);
 }
 
-/** Trimming: the outline being traced, point by point. */
-export const trimming = $state({ on: false, draft: [] as [number, number][] });
 
 /** True when the page is here to draw; a page of the cave not fetched yet starts coming (and `scans.fetched` says when). */
 export const have = (path: string) => {
@@ -1332,7 +1306,7 @@ export function toggleFolder(path: string) {
 }
 
 // Dev-only handle for tests and debugging in the browser console.
-if (import.meta.env.DEV) (window as unknown as { __scans: unknown }).__scans = { addFiles, select, scans, align };
+if (import.meta.env.DEV) (window as unknown as { __scans: unknown }).__scans = { addFiles, select, scans };
 
 const ROOTS_KEY = 'cavecad.scans.roots';
 

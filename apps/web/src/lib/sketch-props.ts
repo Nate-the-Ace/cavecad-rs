@@ -1,4 +1,4 @@
-// A sketch's settings as registry properties (Trim & Place, spec 2026-12-31-trim-and-place-design): what it is, whether
+// A sketch's settings as registry properties (Scans, spec 2026-12-31-trim-and-place-design): what it is, whether
 // it is complete, and the turn a person gave one that is placed on a single station. Its fit and look are the ones every
 // placed scan has (lib/scan-props.ts). Engine-free (the engine comes in as `SketchIO`), checked in tests/place.check.ts.
 import type { ScanSketch } from './engine';

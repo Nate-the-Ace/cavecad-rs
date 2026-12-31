@@ -1,25 +1,31 @@
 <script lang="ts">
-  // Trim & Place's page: drag draws a loop round a sketch, a click inside the picked one is a station, a click on
+  // The page in the Scans panel: drag draws a loop round a sketch, a click inside the picked one is a station, a click on
   // another picks it, and a point can be grabbed and moved with everything that follows from it moving too. Wheel or two
-  // fingers zoom, Shift-drag or the middle button pans. The picked sketch's card and the name box sit on the page.
-  import { Activity, AlertTriangle, Check, Clock, Expand, Map as MapIcon, Scissors, Trash2, X } from '@lucide/svelte';
+  // fingers zoom, Shift-drag or the middle button pans. The picked sketch's card and the name box sit on the page; a card with no room
+  // beside its sketch goes under the page instead, never over a spot still to be clicked.
+  import { Activity, AlertTriangle, Check, ChevronDown, CircleDashed, Clock, Map as MapIcon, Maximize, Scissors, Trash2, X } from '@lucide/svelte';
   import { untrack } from 'svelte';
   import { cave } from '../lib/cave.svelte';
   import { engine, type ScanSketch, type SketchKind } from '../lib/engine';
   import { formatLength } from '../lib/units';
   import { mapUrl, scans } from '../lib/scans.svelte';
-  import { act, addSketch, complete, pageOn, picked, pickSketch, place, removeSketch, setKind, take, watching, trying } from '../lib/place.svelte';
-  import { area, boxOf, nextName, offers, sketchTitle, snapWall, stateWords } from '../lib/place-words';
+  import { act, addSketch, complete, pageOn, picked, pickSketch, place, removeSketch, setKind, take, trying, turnOf, watching } from '../lib/place.svelte';
+  import { area, boxOf, nextName, offers, quarter, sketchTitle, slideWall, snapWall, stateWords } from '../lib/place-words';
   import PanelUndo from './PanelUndo.svelte';
 
   let {
     surveyed,
     walls,
+    slim = false,
+    open = $bindable(false),
   }: {
     /** Every station's name. */
     surveyed: string[];
     /** Left, right, up and down measured at the picked section's station. */
     walls: [number | null, number | null, number | null, number | null] | null;
+    /** The list has no room beside the page: it opens from the page's name. */
+    slim?: boolean;
+    open?: boolean;
   } = $props();
 
   let box = $state<HTMLDivElement>();
@@ -35,6 +41,8 @@
   let drag = $state<{ what: number | 'wall'; x: number; y: number } | null>(null);
 
   const page = $derived(pageOn());
+  /** Quarter turns the page is looked at with. */
+  const turn = $derived(turnOf(page));
   const url = $derived.by(() => {
     void scans.fetched;
     void scans.shown;
@@ -45,11 +53,10 @@
   /** The picked sketch, with the point being moved where the pointer has it. */
   const k = $derived.by((): ScanSketch | null => {
     if (!kept || !drag) return kept;
-    if (drag.what === 'wall') return kept.wall ? { ...kept, wall: snapWall(kept.names[0], drag.x, drag.y) } : kept;
+    if (drag.what === 'wall') return kept.wall ? { ...kept, wall: snapWall(kept.names[0], drag.x, drag.y, turn) } : kept;
     const names = kept.names.map((n, i) => (i === drag!.what ? { ...n, x: drag!.x, y: drag!.y } : n));
-    return { ...kept, names, wall: kept.wall && slid(kept.wall, drag.x, drag.y) };
+    return { ...kept, names, wall: kept.wall && slideWall(kept.wall, kept.names[0], drag.x, drag.y) };
   });
-  const slid = (wall: NonNullable<ScanSketch['wall']>, x: number, y: number) => (wall.side === 'left' || wall.side === 'right' ? { ...wall, y } : { ...wall, x });
   const standing = $derived(trying.now?.standing ?? k);
   const words = $derived(k && standing ? stateWords(standing.state, { ...k, ready: standing.ready }) : null);
   const twin = $derived(k?.twin ? list.find((q) => q.id === k.twin) : null);
@@ -84,7 +91,8 @@
   function fit() {
     const s = place.size;
     if (!s) return;
-    view = { x: s.w / 2, y: s.h / 2, z: Math.max(s.w / Math.max(1, w), s.h / Math.max(1, h)) * 1.03 };
+    const [pw, ph] = turn % 2 ? [s.h, s.w] : [s.w, s.h];
+    view = { x: s.w / 2, y: s.h / 2, z: Math.max(pw / Math.max(1, w), ph / Math.max(1, h)) * 1.03 };
     fitted = true;
   }
   const measure = (e: Event) => {
@@ -102,17 +110,33 @@
       drag = null;
     });
   });
+  let tall = 0;
   $effect(() => {
     void w;
     void h;
     void place.size;
-    untrack(() => fitted && fit());
+    void turn;
+    untrack(() => {
+      if (fitted) fit();
+      // the card went under the page, or came back: what is on show stays where it is
+      else if (tall && h !== tall) pan(0, (h - tall) / 2);
+      tall = h;
+    });
   });
+  /** Moves the page by screen pixels, from `from` when a drag began there. */
+  function pan(dx: number, dy: number, from = view) {
+    const [x, y] = quarter(dx * view.z, dy * view.z, -turn);
+    view = { ...view, x: from.x - x, y: from.y - y };
+  }
   const at = (e: { clientX: number; clientY: number }): [number, number] => {
     const r = svg!.getBoundingClientRect();
-    return [view.x + (e.clientX - r.left - w / 2) * view.z, view.y + (e.clientY - r.top - h / 2) * view.z];
+    const [x, y] = quarter((e.clientX - r.left - w / 2) * view.z, (e.clientY - r.top - h / 2) * view.z, -turn);
+    return [view.x + x, view.y + y];
   };
-  const toBox = (x: number, y: number): [number, number] => [(x - view.x) / view.z + w / 2, (y - view.y) / view.z + h / 2];
+  const toBox = (x: number, y: number): [number, number] => {
+    const [a, b] = quarter(x - view.x, y - view.y, turn);
+    return [a / view.z + w / 2, b / view.z + h / 2];
+  };
   function zoom(f: number, p: [number, number]) {
     const s = place.size;
     if (!s) return;
@@ -120,6 +144,7 @@
     const r = z / view.z;
     view = { x: p[0] - (p[0] - view.x) * r, y: p[1] - (p[1] - view.y) * r, z };
     fitted = false;
+    under = false;
   }
   function wheel(e: WheelEvent) {
     e.preventDefault();
@@ -187,8 +212,9 @@
       if (!down.pan && down.grab === null) loop = [at({ clientX: down.x, clientY: down.y })];
     }
     if (down.pan) {
-      view = { ...view, x: down.view.x - (e.clientX - down.x) * view.z, y: down.view.y - (e.clientY - down.y) * view.z };
+      pan(e.clientX - down.x, e.clientY - down.y, down.view);
       fitted = false;
+      under = false;
     } else if (down.grab !== null) {
       drag = { what: down.grab, x: p[0] + down.off[0], y: p[1] + down.off[1] };
       follow();
@@ -259,7 +285,7 @@
     if (k.kind === 'section') {
       if (!k.names.length) place.ask = { x, y, text: '', guess: true };
       else if (!k.wall) {
-        const s = snapWall(k.names[0], x, y);
+        const s = snapWall(k.names[0], x, y, turn);
         if (Math.hypot(s.x - k.names[0].x, s.y - k.names[0].y) > 5 * view.z) act(() => engine.sketchSetWall(k!.id, s.side, s.x, s.y));
       }
       return;
@@ -306,31 +332,44 @@
     if (!watching()) place.ask = { x: n.x, y: n.y, text: n.label, guess: true, was: n.label };
   };
 
-  // ---- where the card sits: under the sketch, else over it, else at the bottom ----
+  // ---- where the card sits: beside the sketch where there is room, else under the page ----
   let cardW = $state(300);
   let cardH = $state(70);
+  let barH = $state(30);
+  /** The card is under the page: once it has gone there it stays until another sketch is picked or the page is moved. */
+  let under = $state(false);
   const loopOf = (q: ScanSketch): [number, number][] => (q.outline.length || !place.size ? q.outline : [[0, 0], [place.size.w, 0], [place.size.w, place.size.h], [0, place.size.h]]);
   const card = $derived.by(() => {
-    if (!k) return { x: 0, y: 0 };
-    const [x0, y0, x1, y1] = boxOf(loopOf(k).length ? loopOf(k) : [[0, 0]]);
-    // under the sketch, over it, or in a corner: wherever it hides the fewest spots still to be clicked or moved
-    const [a, b, c] = [toBox(x0, y0), toBox(x0, y1), toBox(x1, y0)];
-    const left = Math.max(6, Math.min(w - cardW - 6, a[0]));
-    const [low, far] = [h - cardH - 8, w - cardW - 6];
-    const spots = [...k.names.map((n) => toBox(n.x, n.y)), ...(k.wall ? [toBox(k.wall.x, k.wall.y)] : []), ...(trying.now?.predicted ?? []).map((q) => toBox(q[2], q[3]))];
-    const places = [[left, b[1] + 8], [left, a[1] - cardH - 8], [c[0] + 8, a[1]], [6, low], [far, low], [far, 40], [6, 40]].filter(([x, y]) => x >= 6 && x <= Math.max(6, far) && y >= 6 && y <= Math.max(6, low));
-    const hides = ([x, y]: number[]) => spots.filter((s) => s[0] > x - 14 && s[0] < x + cardW + 14 && s[1] > y - 14 && s[1] < y + cardH + 14).length;
-    const best = places.reduce((m, q) => (hides(q) < hides(m) ? q : m), places[0] ?? [6, Math.max(6, low)]);
-    return { x: best[0], y: best[1] };
+    if (!k || under) return null;
+    const [x0, y0, x1, y1] = boxOf(loopOf(k).length ? loopOf(k).map((q) => toBox(...q)) : [toBox(0, 0)]);
+    const [far, low, high] = [w - cardW - 6, h - cardH - 6, barH + 6];
+    const [x, y] = [Math.max(6, Math.min(far, x0)), Math.max(high, Math.min(low, y0))];
+    const places = [[x, y1 + 8], [x, y0 - cardH - 8], [x1 + 8, y], [x0 - cardW - 8, y]];
+    return places.find(([a, b]) => a >= 6 && a <= far && b >= high && b <= low) ?? null;
+  });
+  const kId = $derived(k?.id); // the id alone: a point being moved makes `k` anew at every step
+  $effect(() => {
+    void kId;
+    void turn;
+    untrack(() => (under = false));
+  });
+  $effect(() => {
+    if (k && !loop && !drag && !card && h > 1) under = true;
   });
 
   const path = (o: [number, number][], close = true) => (o.length ? `M${o.map((p) => p.join(' ')).join('L')}${close ? 'Z' : ''}` : '');
-  const top = (q: ScanSketch) => boxOf(loopOf(q));
+  /** Where a sketch's name goes: the corner that is top left as the page is looked at. */
+  const top = (q: ScanSketch): [number, number] => {
+    const [x0, y0] = boxOf(loopOf(q).map(([x, y]) => quarter(x, y, turn)));
+    return quarter(x0, y0, -turn);
+  };
+  /** Words stay upright on a turned page. */
+  const upright = (x: number, y: number) => `translate(${x} ${y}) rotate(${-90 * turn})`;
   const tint = (q: ScanSketch) => (q.id === k?.id ? 'on' : q.twin ? 'warn' : stateWords(q.state, q).tone);
   /** Finished work is greyed; what is left stays bright. */
   const greyed = $derived(list.filter((q) => q.done && q.id !== k?.id && k?.twin !== q.id));
   const KINDS: [SketchKind, string, typeof MapIcon][] = [['plan', 'Plan', MapIcon], ['profile', 'Profile', Activity], ['section', 'Cross Section', Scissors]];
-  const wallTo = $derived(k?.kind === 'section' && k.names.length ? (k.wall ?? (hover && !place.ask && inside(k.outline, ...hover) ? snapWall(k.names[0], hover[0], hover[1]) : null)) : null);
+  const wallTo = $derived(k?.kind === 'section' && k.names.length ? (k.wall ?? (hover && !place.ask && inside(k.outline, ...hover) ? snapWall(k.names[0], hover[0], hover[1], turn) : null)) : null);
   const wallWords = $derived.by(() => {
     if (!wallTo) return '';
     const m = walls?.[['left', 'right', 'up', 'down'].indexOf(wallTo.side)];
@@ -339,84 +378,93 @@
   const z = $derived(view.z);
 </script>
 
-<div class="page" bind:this={box} bind:clientWidth={w} bind:clientHeight={h}>
-  {#if url}
+<div class="page" bind:this={box}>
+  <div class="view" bind:clientWidth={w} bind:clientHeight={h} style:bottom="{under && k && !loop ? cardH : 0}px">
+  {#if scans.kind === 'pdf' && scans.url}
+    <embed class="pdf" src={scans.url} type="application/pdf" title={scans.selected} />
+  {:else if url}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <svg bind:this={svg} viewBox="{view.x - (w / 2) * z} {view.y - (h / 2) * z} {w * z} {h * z}" class:grab={hot !== null} class:idle={watching()} onpointerdown={press} onpointermove={move} onpointerup={release} onpointercancel={letGo} onpointerleave={() => !down && (hover = null)} onwheel={wheel} oncontextmenu={(e) => e.preventDefault()}>
-      <image href={url} x="0" y="0" width={place.size?.w} height={place.size?.h} />
-      {#each greyed as q (q.id)}<path d={path(loopOf(q))} class="grey" />{/each}
-      {#each list as q (q.id)}
-        <path d={path(loopOf(q))} class="loop {tint(q)}" class:est={q.state.state === 'estimated'} style="stroke-width:{(q.id === k?.id ? 2.6 : 1.8) * z}px;{q.state.state === 'estimated' ? `stroke-dasharray:${7 * z} ${5 * z}` : ''}" />
-        {#if q.id !== k?.id}
-          {@const b = top(q)}
-          {@const t = sketchTitle(q) + (q.twin ? ', twice' : '')}
-          <rect x={b[0]} y={b[1] - 20 * z} width={(t.length * 7 + 14) * z} height={18 * z} rx={4 * z} class="tag {tint(q)}" />
-          <text x={b[0] + 7 * z} y={b[1] - 7 * z} class="tagtext" style="font-size:{12 * z}px">{t}</text>
-        {/if}
-      {/each}
-      {#if k && !loop}
-        {#each trying.now?.predicted ?? [] as [id, n, x, y] (id)}
-          <circle cx={x} cy={y} r={9 * z} class="ghost" style="stroke-width:{1.6 * z}px;stroke-dasharray:{3 * z} {3 * z}" />
-          <text {x} {y} dx={-10 * z} dy={-7 * z} class="ghosttext" style="font-size:{12 * z}px;stroke-width:{3 * z}px">{n}</text>
+    <svg bind:this={svg} viewBox="{(-w / 2) * z} {(-h / 2) * z} {w * z} {h * z}" class:grab={hot !== null} class:idle={watching()} onpointerdown={press} onpointermove={move} onpointerup={release} onpointercancel={letGo} onpointerleave={() => !down && (hover = null)} onwheel={wheel} oncontextmenu={(e) => e.preventDefault()}>
+      <g transform="rotate({90 * turn}) translate({-view.x} {-view.y})">
+        <image href={url} x="0" y="0" width={place.size?.w} height={place.size?.h} />
+        {#each greyed as q (q.id)}<path d={path(loopOf(q))} class="grey" />{/each}
+        {#each list as q (q.id)}
+          <path d={path(loopOf(q))} class="loop {tint(q)}" class:est={q.state.state === 'estimated'} style="stroke-width:{(q.id === k?.id ? 2.6 : 1.8) * z}px;{q.state.state === 'estimated' ? `stroke-dasharray:${7 * z} ${5 * z}` : ''}" />
+          {#if q.id !== k?.id}
+            {@const t = sketchTitle(q) + (q.twin ? ', twice' : '')}
+            <g transform={upright(...top(q))}>
+              <rect x="0" y={-20 * z} width={(t.length * 7 + 14) * z} height={18 * z} class="tag {tint(q)}" />
+              <text x={7 * z} y={-7 * z} class="tagtext" style="font-size:{12 * z}px">{t}</text>
+            </g>
+          {/if}
         {/each}
-        {#if wallTo}
-          <path d="M{k.names[0].x} {k.names[0].y}L{wallTo.x} {wallTo.y}" class="wall" style="stroke-width:{2 * z}px;{k.wall ? '' : `stroke-dasharray:${5 * z} ${4 * z}`}" />
-          <text x={wallTo.x} y={wallTo.y} dx={(wallTo.side === 'left' ? -8 : 8) * z} dy={-8 * z} class="walltext" class:end={wallTo.side === 'left'} style="font-size:{12 * z}px;stroke-width:{3 * z}px">{wallWords}</text>
+        {#if k && !loop}
+          {#each trying.now?.predicted ?? [] as [id, n, x, y] (id)}
+            <circle cx={x} cy={y} r={9 * z} class="ghost" style="stroke-width:{1.6 * z}px;stroke-dasharray:{3 * z} {3 * z}" />
+            <text transform={upright(x, y)} dx={-10 * z} dy={-7 * z} class="ghosttext" style="font-size:{12 * z}px;stroke-width:{3 * z}px">{n}</text>
+          {/each}
+          {#if wallTo}
+            <path d="M{k.names[0].x} {k.names[0].y}L{wallTo.x} {wallTo.y}" class="wall" style="stroke-width:{2 * z}px;{k.wall ? '' : `stroke-dasharray:${5 * z} ${4 * z}`}" />
+            <text transform={upright(wallTo.x, wallTo.y)} dx={(wallTo.side === 'left' ? -8 : 8) * z} dy={-8 * z} class="walltext" class:end={wallTo.side === 'left'} style="font-size:{12 * z}px;stroke-width:{3 * z}px">{wallWords}</text>
+          {/if}
+          {#each k.names as n, i (n.station || n.label || i)}
+            {#if hot === i || drag?.what === i}<circle cx={n.x} cy={n.y} r={12 * z} class="halo" />{/if}
+            <circle cx={n.x} cy={n.y} r={6 * z} class="pin" class:wait={!n.known} style="stroke-width:{1.8 * z}px" />
+            <g transform={upright(n.x, n.y)}>
+              <rect x={9 * z} y={5 * z} width={(n.label.length * 8 + 10) * z} height={17 * z} class="pinback" class:wait={!n.known} />
+              <text x={14 * z} y={18 * z} class="tagtext" style="font-size:{12.5 * z}px">{n.label}</text>
+            </g>
+          {/each}
+          {#if k.wall}
+            {#if hot === 'wall' || drag?.what === 'wall'}<circle cx={k.wall.x} cy={k.wall.y} r={12 * z} class="halo" />{/if}
+            <circle cx={k.wall.x} cy={k.wall.y} r={5 * z} class="wallend" style="stroke-width:{2 * z}px" />
+          {/if}
+          {#if place.ask}<circle cx={place.ask.x} cy={place.ask.y} r={8 * z} class="ghost" style="stroke-width:{2.5 * z}px" />{/if}
         {/if}
-        {#each k.names as n, i (n.station || n.label || i)}
-          {#if hot === i || drag?.what === i}<circle cx={n.x} cy={n.y} r={12 * z} class="halo" />{/if}
-          <circle cx={n.x} cy={n.y} r={6 * z} class="pin" class:wait={!n.known} style="stroke-width:{1.8 * z}px" />
-          <rect x={n.x + 9 * z} y={n.y + 5 * z} width={(n.label.length * 8 + 10) * z} height={17 * z} rx={4 * z} class="pinback" class:wait={!n.known} />
-          <text x={n.x + 14 * z} y={n.y + 18 * z} class="tagtext" style="font-size:{12.5 * z}px">{n.label}</text>
-        {/each}
-        {#if k.wall}
-          {#if hot === 'wall' || drag?.what === 'wall'}<circle cx={k.wall.x} cy={k.wall.y} r={12 * z} class="halo" />{/if}
-          <circle cx={k.wall.x} cy={k.wall.y} r={5 * z} class="wallend" style="stroke-width:{2 * z}px" />
-        {/if}
-        {#if place.ask}<circle cx={place.ask.x} cy={place.ask.y} r={8 * z} class="ghost" style="stroke-width:{2.5 * z}px" />{/if}
-      {/if}
-      {#if loop}<path d={path(loop, false)} class="loop on" style="stroke-width:{2.4 * z}px" />{/if}
+        {#if loop}<path d={path(loop, false)} class="loop on" style="stroke-width:{2.4 * z}px" />{/if}
+      </g>
     </svg>
     <img class="measure" src={url} alt="" onload={measure} />
+  {:else if page}
+    <div class="coming" role="status">Fetching the page…</div>
   {/if}
-
-  <div class="top">
-    <PanelUndo scope="scans" label="in the scans" />
-    <button class="sq" onclick={fit} disabled={!place.size} title="Fit the page" aria-label="Fit the page"><Expand size={15} /></button>
-    {#if place.message}<span class="msg" role="alert"><AlertTriangle size={13} /> {place.message}</span>{/if}
   </div>
 
-  {#if k && words && !loop}
-    <div class="card" bind:clientWidth={cardW} bind:clientHeight={cardH} style="left:{card.x}px;top:{card.y}px" class:lifted={drag !== null}>
+  <div class="strip corner" bind:clientHeight={barH}>
+    {#if slim}<button class="pick" aria-expanded={open} onclick={() => (open = !open)} title="Choose a page"><span class="nm">{scans.selected ? scans.selected.split('/').pop() : 'Pages'}</span> <ChevronDown size={14} /></button>{/if}
+    <PanelUndo scope="scans" label="in the scans" />
+    <button onclick={fit} disabled={!place.size} title="Fit the page" aria-label="Fit the page"><Maximize size={15} /></button>
+    {#if place.message}<span class="msg" role="alert"><AlertTriangle size={14} /> {place.message}</span>{/if}
+  </div>
+
+  {#if k && words && !loop && !(slim && open)}
+    <div class="card" class:under bind:offsetWidth={cardW} bind:offsetHeight={cardH} style={card ? `left:${card[0]}px;top:${card[1]}px` : ''} class:lifted={drag !== null}>
       <div class="r">
-        <span class="seg" role="group" aria-label="What this sketch is">
-          {#each KINDS as [id, name, Icon] (id)}<button class:on={k.kind === id} aria-pressed={k.kind === id} disabled={watching()} onclick={() => setKind(id)}><Icon size={14} /> {name}</button>{/each}
-        </span>
+        {#each KINDS as [id, name, Icon] (id)}<button class:on={k.kind === id} aria-pressed={k.kind === id} disabled={watching()} onclick={() => setKind(id)}><Icon size={14} /> {name}</button>{/each}
         <button class="sq" disabled={watching()} onclick={removeSketch} title="Delete this sketch" aria-label="Delete this sketch"><Trash2 size={14} /></button>
         <button class="go" disabled={!standing?.ready || watching()} onclick={complete} title={standing?.ready ? 'Keep this sketch and close' : words.text}><Check size={14} /> Complete</button>
       </div>
-      <div class="chips">
+      <div class="r">
         {#if k.kind}
           {#each k.names as n, i (n.station || n.label || i)}
             <span class="chip" class:wait={!n.known} title={n.known ? undefined : 'Not in the survey yet'}>
-              {#if !n.known}<Clock size={12} />{/if}
-              <button class="name" onclick={() => change(i)} title="Change the name">{n.label}</button>
-              <button class="x" disabled={watching()} onclick={() => act(() => engine.editGroup(() => (k!.wall ? engine.sketchSetWall(k!.id, '') : 'ok') && engine.sketchRemovePin(k!.id, n.label)))} aria-label="Take {n.label} back" title="Take back"><X size={12} /></button>
+              <button class="name" onclick={() => change(i)} title="Change the name">{#if !n.known}<Clock size={13} />{/if}{n.label}</button>
+              <button class="x" disabled={watching()} onclick={() => act(() => engine.editGroup(() => (k!.wall ? engine.sketchSetWall(k!.id, '') : 'ok') && engine.sketchRemovePin(k!.id, n.label)))} aria-label="Take {n.label} back" title="Take back"><X size={13} /></button>
             </span>
           {/each}
           {#if k.kind === 'section'}
-            {#if !k.names.length}<span class="chip slot next">Station</span>{/if}
-            {#if k.wall}<span class="chip">Wall {k.wall.side} <button class="x" disabled={watching()} onclick={() => act(() => engine.sketchSetWall(k!.id, ''))} aria-label="Take the wall back" title="Take back"><X size={12} /></button></span>
-            {:else}<span class="chip slot" class:next={k.names.length > 0}>Wall</span>{/if}
-          {:else if next || !k.names.length}<span class="chip slot next">{next || 'Station'}</span>{/if}
+            {#if !k.names.length}<span class="slot next">Station</span>{/if}
+            {#if k.wall}<span class="chip"><span class="name">Wall {k.wall.side}</span><button class="x" disabled={watching()} onclick={() => act(() => engine.sketchSetWall(k!.id, ''))} aria-label="Take the wall back" title="Take back"><X size={13} /></button></span>
+            {:else}<span class="slot" class:next={k.names.length > 0}>Wall</span>{/if}
+          {:else if next || !k.names.length}<span class="slot next">{next || 'Station'}</span>{/if}
         {/if}
-        <span class="r st {words.tone}">
-          {#if words.tone === 'wait'}<Clock size={13} />{:else if words.tone === 'warn'}<AlertTriangle size={13} />{:else}<Check size={13} />{/if}
+        <span class="st {words.tone}">
+          {#if words.tone === 'wait'}<Clock size={14} />{:else if words.tone === 'warn'}<AlertTriangle size={14} />{:else if words.tone === 'est'}<CircleDashed size={14} />{:else}<Check size={14} />{/if}
           {words.tone === 'wait' && k.kind !== 'section' ? 'Waiting' : words.text}
         </span>
       </div>
       {#if twin}
-        <div class="r st warn"><AlertTriangle size={13} /> Same drawing as {sketchTitle(twin)}{twin.by_name ? `, by ${twin.by_name}` : ''} <button class="show" onclick={() => pickSketch(twin!.id)}>Show it</button></div>
+        <div class="r"><span class="st warn"><AlertTriangle size={14} /> Same drawing as {sketchTitle(twin)}{twin.by_name ? `, by ${twin.by_name}` : ''}</span> <button class="end" onclick={() => pickSketch(twin!.id)}>Show it</button></div>
       {/if}
     </div>
   {/if}
@@ -435,7 +483,10 @@
 </div>
 
 <style>
-  .page { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); }
+  .page { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--bg); font-size: var(--fs); }
+  .view { position: absolute; inset: 0; overflow: hidden; }
+  .pdf { width: 100%; height: 100%; }
+  .coming { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); }
   svg:not(:global(.lucide)) { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; }
   svg.grab { cursor: move; }
   svg.idle { cursor: grab; }
@@ -460,40 +511,39 @@
   .pinback { fill: #2f7bf0; }
   .pin.wait, .pinback.wait { fill: #b86f06; }
   .wallend { fill: #fff; stroke: #2f7bf0; }
-  button { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; font: inherit; font-size: 12px; white-space: nowrap; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
-  button:hover:not(:disabled) { background: var(--hover); }
-  button:disabled { opacity: 0.4; cursor: default; }
-  .top { position: absolute; left: 8px; top: 8px; display: flex; gap: 5px; align-items: center; }
-  .top :global(button) { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; padding: 0; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; }
-  .top :global(button:disabled) { opacity: 0.4; cursor: default; }
-  .msg { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; font-size: 12px; color: var(--warn); background: var(--panel); border: 1px solid var(--warn); border-radius: var(--radius); }
-  .card { position: absolute; display: flex; flex-direction: column; gap: 6px; padding: 7px; max-width: min(480px, calc(100% - 12px)); background: var(--panel); border: 1px solid var(--accent); border-radius: 9px; box-shadow: 0 6px 20px #0005; }
+  .strip.corner { position: absolute; z-index: 2; }
+  .pick { font-weight: 600; }
+  .pick .nm { max-width: 200px; overflow: hidden; text-overflow: ellipsis; }
+  .msg { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--warn); }
+  .card, .ask { position: absolute; box-sizing: border-box; background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 6px 20px #0005; }
+  .card { width: max-content; max-width: min(560px, calc(100% - 12px)); }
+  .card.under { left: 0; right: 0; bottom: 0; width: auto; max-width: none; border-width: 1px 0 0; box-shadow: none; }
   .card.lifted { opacity: 0.6; pointer-events: none; }
-  .r { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-  .sq { width: 26px; padding: 0; justify-content: center; }
-  .seg { display: inline-flex; }
-  .seg button { border-radius: 0; margin-left: -1px; }
-  .seg button:first-child { border-radius: var(--radius) 0 0 var(--radius); margin-left: 0; }
-  .seg button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
-  .seg .on { background: var(--accent-bg); color: var(--text-strong); border-color: var(--accent); }
-  .go { margin-left: auto; background: var(--accent); border-color: var(--accent); color: #fff; }
-  .go:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
-  .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-  .chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 4px 0 8px; font-size: 12px; border: 1px solid var(--line); border-radius: 11px; }
-  .chip.slot { padding: 0 9px; border-style: dashed; color: var(--muted); }
-  .chip.next { border-color: var(--accent); color: var(--text-strong); }
-  .chip.wait { border-color: var(--warn); color: var(--warn); }
-  .chip button { height: 18px; padding: 0; border: 0; background: none; color: inherit; }
-  .chip .name:hover { text-decoration: underline; background: none; }
-  .chip .x { width: 18px; justify-content: center; border-radius: 9px; }
-  .st { margin-left: 4px; font-size: 12px; flex-wrap: nowrap; }
+  .r { display: flex; flex-wrap: wrap; align-items: stretch; }
+  .r + .r { border-top: 1px solid var(--line); }
+  .card button, .chip, .slot, .st { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-height: calc(var(--row) + 4px); white-space: nowrap; }
+  .card button { padding: 0 11px; font: inherit; font-weight: 600; color: var(--text); background: none; border: 0; border-right: 1px solid var(--line); cursor: pointer; }
+  .card button:hover:not(:disabled) { background: var(--panel-2); }
+  .card button:disabled { opacity: 0.4; cursor: default; }
+  .card button.on { color: var(--on-accent); background: var(--accent); opacity: 1; }
+  .card .go { margin-left: auto; color: var(--on-accent); background: var(--accent); border-right: 0; }
+  .card .go:hover:not(:disabled) { background: var(--accent); filter: brightness(1.08); }
+  .card .end { margin-left: auto; border-right: 0; border-left: 1px solid var(--line); }
+  .chip { border-right: 1px solid var(--line); font-weight: 600; }
+  .chip .name { padding: 0 2px 0 11px; border: 0; }
+  .chip .x { padding: 0 7px; border: 0; color: var(--muted); }
+  .chip.wait .name { color: var(--warn); }
+  .slot { padding: 0 11px; color: var(--muted); border-right: 1px solid var(--line); }
+  .slot.next { color: var(--text-strong); box-shadow: inset 0 -2px 0 var(--accent); }
+  .st { padding: 0 11px; }
+  .r > .st:last-child { margin-left: auto; }
   .st.ok { color: var(--ok, #2f9a5f); }
   .st.est { color: var(--accent); }
   .st.wait, .st.warn { color: var(--warn); }
-  .show { margin-left: auto; }
-  .ask { position: absolute; z-index: 3; width: 192px; box-sizing: border-box; padding: 5px; background: var(--panel); border: 1px solid var(--accent); border-radius: 8px; box-shadow: 0 6px 20px #0005; }
-  .ask input { width: 100%; height: 28px; box-sizing: border-box; padding: 0 8px; font: inherit; font-size: 14px; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: var(--radius); }
-  .ask button { width: 100%; justify-content: space-between; border: 0; background: none; }
+  .ask { z-index: 3; width: 192px; }
+  .ask input { width: 100%; height: calc(var(--row) + 6px); box-sizing: border-box; padding: 0 10px; font: inherit; font-size: var(--fs-num); color: var(--text); background: var(--field); border: 0; outline: none; }
+  .ask button { display: flex; align-items: center; justify-content: space-between; width: 100%; height: calc(var(--row) + 2px); padding: 0 10px; font: inherit; color: var(--text); background: none; border: 0; border-top: 1px solid var(--line); cursor: pointer; }
+  .ask button:hover { background: var(--panel-2); }
   .ask button.on { background: var(--accent-bg); color: var(--text-strong); }
-  .note { font-size: 11px; color: var(--warn); }
+  .note { color: var(--warn); }
 </style>

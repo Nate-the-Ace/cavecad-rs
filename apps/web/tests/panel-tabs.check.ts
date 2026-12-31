@@ -1,7 +1,7 @@
 // Run: npm run test:paneltabs
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { CONTEXT_ID, NO_CTX, contextTabs, isRealSwitch, onActiveChange, onContextEnd, onContextStart, onPanelActive, onPanelLeave, PANEL_PREFIX, type Ctx, type TabState } from '../src/lib/panel-tabs.ts';
+import { CONTEXT_ID, NO_CTX, contextTabs, keepsPanelTab, isRealSwitch, onActiveChange, onContextEnd, onContextStart, onPanelActive, onPanelLeave, PANEL_PREFIX, type Ctx, type TabState } from '../src/lib/panel-tabs.ts';
 
 const P = (id: string) => PANEL_PREFIX + id;
 const switchTo = (s: TabState, ctx: Ctx, from: string, to: string, busy = false, hasTab = true) => onActiveChange(s, ctx, { from, to, real: true, busy, hasTab });
@@ -50,6 +50,13 @@ assert.equal(quietly({ active: P('sheet'), before: 'Draw' }, 'sheet', 'console',
 assert.equal(quietly({ active: P('sheet'), before: 'Draw' }, 'sheet', '').active, 'Draw');
 // opening a panel from View > Panels while on the View tab: View stays
 assert.equal(quietly({ active: 'View', before: 'View' }, 'map', 'rooms').active, 'View');
+
+// a page clicked in Scans leaves the Scans tab in front; the same page picked elsewhere, or a station, does not
+assert.equal(keepsPanelTab(P('scans'), ['scanpage', 'scanpage']), true);
+assert.equal(keepsPanelTab(P('scans'), ['scanpage', 'station']), false);
+assert.equal(keepsPanelTab(P('scans'), []), false);
+assert.equal(keepsPanelTab(P('map'), ['scanpage']), false);
+assert.equal(keepsPanelTab('Home', ['scanpage']), false);
 
 // the command or pick tab: where its end goes back to
 const start = (st: TabState, cx: Ctx, wasOn = false) => onContextStart(st, cx, wasOn);

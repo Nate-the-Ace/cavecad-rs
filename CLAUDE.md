@@ -96,7 +96,7 @@ trip's `TripScanAlign` map is read (older caves) and not written. Records are `S
 (`match|map`), so an app that is not updated still takes the edits: a new kind or field makes it drop the whole batch it
 arrives in. Never put things two people may edit at once into one map, list or JSON field.
 
-## Sketches on scan pages (Trim & Place)
+## Scans: sketches on scan pages
 
 Spec `docs/superpowers/specs/2026-12-31-trim-and-place-design.md`. A sketch (`cave_scans::Sketch`) is a loop on a page with
 what it is, its stations, a section's wall, fit, turn, look and complete; each part is a `ScanTrim` record of its own with a
@@ -105,14 +105,19 @@ edited in the form they are kept in. Where a sketch goes is `cave_scans::stand` 
 stations, or needing something), always worked out, never stored. New sketches bend with `mls`; `rubber` (thin-plate) is only
 for old scans until the cave is switched. A waiting name is matched like a photo's and Bring in ties it (`tie_names`).
 
-The panel is `panels/PlacePanel.svelte` (state and actions `lib/place.svelte.ts`, engine-free words `lib/place-words.ts`,
-drawing `lib/place-draw.ts`, page `components/PlacePage.svelte`, small view `components/PlaceResult.svelte`, tab
-`components/tabs/place-tab.ts`), desktop only. Doors are `cave-wasm/src/sketches.rs`, one Undo step each in scope `place`;
-`sketch_try` works out a drag and writes nothing. The Map, Profile and Cross Section get new sketches with the older scans
-from `scan_placements` / `scan_profile_placements`; `placedRef` (`lib/scan-ref.ts`) names either. A sketch's settings are
-registry subjects `sketch` (`lib/sketch-props.ts`). Checks: `npm run test:place`, `npm run test:placetwo` (two engines
-through the real server; `OLD_WASM=<folder>` adds an older app). Try it by hand: `npm run harness`, then
-`?work=pitfall&panel=place&pages` or `?work=plumbline&panel=place&pages` (`&pages` draws sample pages).
+One panel, Scans (`panels/ScansPanel.svelte`, desktop dock only; plan `docs/superpowers/plans/2026-12-31-one-scans-panel.md`):
+the list (`components/ScanList.svelte`, rows from `lib/scan-list.ts`), the page with its loops and card
+(`components/PlacePage.svelte`) and the tab (`components/tabs/scans-tab.ts`). State and actions are `lib/place.svelte.ts`,
+engine-free words `lib/place-words.ts`, drawing `lib/place-draw.ts`; adding, keeping, hiding and deleting pages stay in
+`lib/scans.svelte.ts`. Doors are `cave-wasm/src/sketches.rs`, one Undo step each in scope `scans`; `sketch_try` works out a
+drag and writes nothing. A page is listed once: under its first trip once a sketch on it is placed, else in its folder.
+A sketch bends with the survey by itself: never ask a person to check or keep its matches (Nathan, 2026-12-31). The panel
+opens no other panel and has no small map; the open Map, Profile and Cross Section show the live bend. They get new
+sketches with the older scans from `scan_placements` / `scan_profile_placements`; `placedRef` (`lib/scan-ref.ts`) names
+either. A sketch's settings are registry subjects `sketch` (`lib/sketch-props.ts`). A saved layout that names a panel this
+version does not have opens without it (`lib/known-panels.ts`). Checks: `npm run test:place`, `test:scanlist`,
+`test:placetwo` (two engines through the real server; `OLD_WASM=<folder>` adds an older app). Try it by hand: `npm run
+harness`, then `?work=pitfall&panel=scans&pages` or `?work=plumbline&panel=scans&pages` (`&pages` draws sample pages).
 
 ## In-cave survey and sketchpad
 

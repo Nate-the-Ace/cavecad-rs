@@ -112,13 +112,13 @@ export const STEPS: TourStep[] = [
   {
     id: 'scans-add', title: 'Add scans', target: 'scans-add', next: true, place: 'below', setup: 'showScans',
     text: {
-      free: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave and go inside its file when you save it. Once a page is matched to stations, it goes with the trips that surveyed them.',
-      member: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave on the CaveCAD server, so your other devices and anyone you share the cave with see them too. Once a page is matched to stations, it goes with the trips that surveyed them.',
+      free: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave and go inside its file when you save it. Once a sketch is placed, its page is listed under the trip that surveyed its stations.',
+      member: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave on the CaveCAD server, so your other devices and anyone you share the cave with see them too. Once a sketch is placed, its page is listed under the trip that surveyed its stations.',
     },
   },
   {
-    id: 'scans-align', title: 'Put the page on the Map', target: 'scans-align', next: true, place: 'below', setup: 'showScans',
-    text: 'Align under map matches spots on the page to stations. Click a station mark on the scan, then click the same station on the Map (or choose it from the list). Two matches place the page under the Map, and the page now goes with the trips of the stations you matched (Pitfall Cave has no scans, so this button wakes up once you add one); with three or more you can choose how it fits: Rigid, Stretch or Rubber sheet. Click Done (or press Esc) when it lines up, and trace over it with the Draw tools.',
+    id: 'scans-place', title: 'Put a sketch on the survey', target: 'panel:Scans', next: true, place: 'above', setup: 'showScans',
+    text: 'Each page shows here, large. Draw round a sketch on it, say whether it is a Plan, a Profile or a Cross Section, then click its stations and name them. Two stations place it on the survey; from the third on it bends to fit. Click Complete when it is right, and trace over it with the Draw tools. (Pitfall Cave has no scans, so there is nothing to draw round yet.)',
   },
   // ---- drawing ----
   {

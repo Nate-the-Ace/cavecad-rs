@@ -113,7 +113,7 @@ Mockup: `docs/prototypes/one-scans-panel-mockup.html`. Plan: `docs/superpowers/p
 - **No small Map in the panel** (`PlaceResult.svelte` goes). The open Map, Profile and Cross Section panels draw the sketch live
   while a dot is dragged, and the turn handle of a one-station plan moves there. Scans never opens them: where panels go is the
   person's own choice (Saved layouts). It therefore no longer opens inside the Map's cell but where Scans is today.
-- **Check matches** goes (dots can always be dragged); **Keep matches** is **Still fits** on the sketch's card. Search, folders, hide,
+- **Check matches** goes (dots can always be dragged); **Keep matches** goes too: a sketch bends with the survey by itself and never asks. Search, folders, hide,
   delete, mark complete, Reveal, Reopen folder, Keep with cave and dropped files move in. One Undo for the whole panel.
 - **Slim** (a narrow panel): the list folds into the page's name. **Touch:** hold for the menu, with Pick several in it.
 - **Look:** the new visual language (`docs/prototypes/desktop-look/LOOK.md` on `claude/friendly-brahmagupta-adfe6e`): square corners,

@@ -56,9 +56,3 @@ export function cleanName(text: string, i: number): string {
 export function panelIds(layout: unknown): string[] {
   return isObject(layout) && isObject(layout.panels) ? Object.keys(layout.panels) : [];
 }
-
-/** True when a layout can be brought back here: it holds at least one panel and every one is a panel this workspace has. */
-export function fitsPanels(layout: unknown, has: (id: string) => boolean): boolean {
-  const ids = panelIds(layout);
-  return ids.length > 0 && ids.every(has);
-}

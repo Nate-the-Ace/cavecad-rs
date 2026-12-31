@@ -25,7 +25,7 @@
   },
   "scans.png": {
     "source": "apps/web/src/panels/ScansPanel.svelte",
-    "hash": "79fe396a72f60635454b999d31d89d380b967ab820679ec3cdb68fc65d085887"
+    "hash": "a06cef9b0bba4d7da802f947fd4fdcbeee07a24a8f46841f61787da48aacb472"
   },
   "photos.png": {
     "source": "apps/web/src/panels/PhotosPanel.svelte",

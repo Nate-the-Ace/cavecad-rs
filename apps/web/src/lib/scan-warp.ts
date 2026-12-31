@@ -2,7 +2,7 @@
 // exactly through every match. Here it is evaluated at the corners of a grid laid over the scan, and
 // the picture is drawn grid cell by grid cell (two triangles each), so it bends with the spline.
 
-/** The engine's spline (see `Tps` in cave-scans): scans placed before Trim & Place. */
+/** The engine's spline (see `Tps` in cave-scans): scans placed before sketches were looped. */
 export interface Spline {
   origin: [number, number];
   scale: number;

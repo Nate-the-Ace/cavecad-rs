@@ -52,7 +52,7 @@ import { planFrame } from '../lib/snap-types';
   import { cave, changed, option, setOption, selectedIds, selectIds, toggleSelected, setPick, togglePick, wireFilter, haloFade, haloOn, haloReach, toolStyle, gatherSelected } from '../lib/cave.svelte';
   import { scanTripShown } from '../lib/layers.svelte';
   import { drawScan } from '../lib/scan-draw';
-  import { cleanScan, cleaned, givePoint, have, placedOutline, scanImage, scans, scansUnder, waitingForPoint } from '../lib/scans.svelte';
+  import { cleanScan, cleaned, have, placedOutline, scanImage, scans, scansUnder } from '../lib/scans.svelte';
   import { placedRef } from '../lib/scan-ref';
   import { drawScanOutline } from '../lib/scan-draw';
   import { engine, loadEngine, SCAN_LOOK_DEFAULT, type ScanPlacement, type SectionStation, type StationSection } from '../lib/engine';
@@ -516,13 +516,6 @@ import { planFrame } from '../lib/snap-types';
       return;
     }
     canvas.focus();
-    if (e.button === 0 && cave.station && waitingForPoint(`section:${cave.station}`)) {
-      // Aligning a scan: this place is what the spot picked on the scan is.
-      const r = canvas.getBoundingClientRect();
-      const w = toWorld(e.clientX - r.left, e.clientY - r.top);
-      givePoint(w[0], w[1]);
-      return;
-    }
     if (e.pointerType === 'pen') {
       guard.pen(e);
       // A pen landing means anything a resting hand started was never a gesture.

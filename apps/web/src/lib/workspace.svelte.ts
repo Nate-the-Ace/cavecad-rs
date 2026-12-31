@@ -43,8 +43,7 @@ import { CAPTURE } from './capture-build';
 import { layoutKeeps, nonMemberPhase, requestFate } from './account-api';
 import { phone, showPhoneTab } from './phone.svelte';
 import type { Group } from '../components/Ribbon.svelte';
-import PlacePanel from '../panels/PlacePanel.svelte';
-import { placeTab } from '../components/tabs/place-tab';
+import { knownPanels } from './known-panels';
 
 const LAYOUT_KEY = 'cavecad.layout.v1';
 
@@ -73,9 +72,7 @@ export const PANELS: Record<string, PanelDef> = {
   notebook: { title: 'Notebook', component: NotebookPanel, height: 320, tab: notebookTab },
   // instrument work is not ready yet: a saved layout that holds the Survey panel is dropped for the default
   ...(showInstruments ? { survey: { title: 'Device Capture', component: SurveyPanel, width: 380 } } : {}),
-  scans: { title: 'Scans', component: ScansPanel, width: 520, tab: scansTab },
-  // the pages Scans keeps, looped and matched to stations (spec 2026-12-31-trim-and-place-design)
-  place: { title: 'Trim & Place', component: PlacePanel, width: 900, tab: placeTab, openWithin: 'notebook' }, // never over the Map: it shows the sketch being dragged
+  scans: { title: 'Scans', component: ScansPanel, width: 720, tab: scansTab, openWithin: 'notebook' }, // never over the Map: it shows the sketch being dragged
   photos: { title: 'Photos', component: PhotosPanel, width: 420, openWithin: 'scans' },
   videos: { title: 'Videos', component: VideosPanel, width: 420, openWithin: 'photos' },
   notes: { title: 'Notes', component: NotesPanel, width: 380, openWithin: 'scans' },
@@ -165,12 +162,17 @@ function prune(a: DockviewApi): boolean {
   return removed;
 }
 
+/** A saved arrangement without the panels this version does not have (null when none are left). */
+const known = <T,>(layout: T): T | null => knownPanels(layout, (id) => id in PANELS);
+
 function restore(a: DockviewApi): boolean {
   try {
     const saved = localStorage.getItem(LAYOUT_KEY);
     if (!saved) return false;
-    a.fromJSON(JSON.parse(saved));
-    // A layout naming a panel this version does not have is stale. One holding a member panel is kept whole: a free
+    const layout = known(JSON.parse(saved));
+    if (!layout) return false;
+    a.fromJSON(layout);
+    // A panel this version does not have is left out, the rest stays where it was. A layout holding a member panel is kept whole: a free
     // user just does not get that panel (the copy remembered here keeps it, for when a member signs in again).
     if (!a.panels.length || !a.panels.every((p) => p.id in PANELS)) return false;
     prune(a);
@@ -323,7 +325,7 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
     apply: (layout) => {
       const before = a.toJSON();
       try {
-        a.fromJSON(layout as Parameters<DockviewApi['fromJSON']>[0]);
+        a.fromJSON(known(layout as Parameters<DockviewApi['fromJSON']>[0]) ?? before);
       } catch {
         try {
           a.fromJSON(before);
@@ -392,7 +394,9 @@ export function applyDock(layout: unknown): boolean {
   if (!api || !layout) return false;
   const before = api.toJSON();
   try {
-    api.fromJSON(layout as Parameters<DockviewApi['fromJSON']>[0]);
+    const mine = known(layout as Parameters<DockviewApi['fromJSON']>[0]);
+    if (!mine) return false;
+    api.fromJSON(mine);
     if (!api.panels.length || !api.panels.every((p) => p.id in PANELS)) throw new Error('unknown panels');
     refreshOpen();
     return true;

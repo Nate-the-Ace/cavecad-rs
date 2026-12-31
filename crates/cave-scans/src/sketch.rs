@@ -1,4 +1,4 @@
-//! The sketches looped on scan pages: what each one is, the stations on it, and who made it. This is what Trim & Place
+//! The sketches looped on scan pages: what each one is, the stations on it, and who made it. This is what the Scans panel
 //! edits (spec `docs/superpowers/specs/2026-12-31-trim-and-place-design.md`).
 //!
 //! A sketch is a [`Kind::ScanTrim`] entity with an id of its own, a page and a loop, and a marked view
@@ -633,23 +633,6 @@ pub fn moved(doc: &Document, s: &Sketch, names: &Names, positions: &Positions) -
         anchors,
     }
     .drift(positions)
-}
-
-/// Keeps a sketch as right against the survey as it is now (`positions`, as measured in its view). It stays complete.
-pub fn keep_sketch(
-    doc: &Document,
-    id: Id,
-    positions: &Positions,
-) -> Result<Vec<Action>, ScanError> {
-    let names = Names::of(doc);
-    edit(doc, id, |s| {
-        for p in &mut s.pins {
-            if let Some(at) = names.station(doc, &p.at).and_then(|st| positions.get(&st)) {
-                p.seen = Some(*at);
-            }
-        }
-        Ok(())
-    })
 }
 
 /// Says what the sketch is. Stations stay when a plan is made a profile or back; a section starts afresh.

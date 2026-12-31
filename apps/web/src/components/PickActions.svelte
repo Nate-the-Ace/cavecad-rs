@@ -1,7 +1,7 @@
 <script lang="ts">
   // The Actions group of a picked selection's tab (spec 2026-12-13-ribbon-registry, decision 5): only what applies to
   // the pick (lib/ribbon-groups.ts `actionsFor`). Each runs the same code the old hand-drawn tabs ran.
-  import { Check, Merge, ArrowUpDown, Scissors, RefreshCw, Image as ImageIcon, Layers, BookOpen, ScanLine, Trash2, Users, UserMinus, Crosshair, Maximize2, ListChecks, SquarePlus } from '@lucide/svelte';
+  import { Check, Merge, ArrowUpDown, Scissors, RefreshCw, Image as ImageIcon, Layers, BookOpen, ScanLine, Trash2, Users, UserMinus, Maximize2, ListChecks, SquarePlus } from '@lucide/svelte';
   import { moveToOtherLevel, otherLevelTitle } from '../lib/line-level';
   import PanelUndo from './PanelUndo.svelte';
   import { cave, changed, clearPick, option, requestRefit, selectIds } from '../lib/cave.svelte';
@@ -17,7 +17,7 @@
   import type { AnySubject, DrawnInfo } from '../lib/property-defs';
   import { deleteTripAsked } from '../lib/trip-actions';
   import { caverFocus } from '../lib/caver-focus.svelte';
-  import { align, select, trimming } from '../lib/scans.svelte';
+  import { turnTo } from '../lib/place.svelte';
   import type { MemberSubject, ScanPageSubject } from '../lib/property-defs';
   import { addViewframe, pickFrame, vf } from '../lib/viewframe.svelte';
   import { doneGrid, grid, gridParams, shownStations } from '../lib/section-grid.svelte';
@@ -110,15 +110,12 @@
     run(engine.editGroup(() => members.map((m) => engine.tripRemoveMember(m.data.trip, m.data.caver)).find((r) => r !== 'ok') ?? 'ok'));
     clearPick();
   }
-  /** Align under map or Trim to outline on the picked page, in the Scans panel (its trips follow from its matches). */
-  function openPage(mode: 'align' | 'trim') {
+  /** The picked page in the Scans panel. */
+  function openPage() {
     const d = page?.data;
     if (!d) return;
     showPanel('scans');
-    select(d.path);
-    align.on = mode === 'align';
-    trimming.on = mode === 'trim';
-    trimming.draft = [];
+    turnTo(d.path);
   }
   const swaps = $derived.by(() => {
     void cave.version;
@@ -241,11 +238,8 @@
     <button class="tool" title="Take them off the trip (the caver stays in the cave)" onclick={takeOff}><UserMinus size={22} strokeWidth={1.6} /><span>Take off trip</span></button>
   {/if}
   {#if acts.has('undo-notebook')}<div class="undo"><PanelUndo scope="notebook" label="in the notebook" /></div>{/if}
-  {#if acts.has('align')}
-    <button class="tool" disabled={!(facts.pages === 1 && facts.pageLinked)} title={facts.pages === 1 && facts.pageLinked ? 'Match spots on this page to stations, in the Scans panel' : facts.pages === 1 ? 'Unhide this page first' : 'One page at a time'} onclick={() => openPage('align')}><Crosshair size={22} strokeWidth={1.6} /><span>Align under map</span></button>
-  {/if}
-  {#if acts.has('trim')}
-    <button class="tool" disabled={!(facts.pages === 1 && facts.pageLinked)} title={facts.pages === 1 && facts.pageLinked ? 'Trace round the sketch, in the Scans panel' : facts.pages === 1 ? 'Unhide this page first' : 'One page at a time'} onclick={() => openPage('trim')}><Scissors size={22} strokeWidth={1.6} /><span>Trim to outline</span></button>
+  {#if acts.has('open-page')}
+    <button class="tool" disabled={!(facts.pages === 1 && facts.pageLinked)} title={facts.pages === 1 && facts.pageLinked ? 'Show this page in the Scans panel' : facts.pages === 1 ? 'Unhide this page first' : 'One page at a time'} onclick={openPage}><ScanLine size={22} strokeWidth={1.6} /><span>Open in Scans</span></button>
   {/if}
   {#if acts.has('undo-scans')}<div class="undo"><PanelUndo scope="scans" label="in the scans" /></div>{/if}
   {#if !facts.drawn.length}<button class="tool" onclick={done}><Check size={22} strokeWidth={1.6} /><span>Done</span></button>{/if}

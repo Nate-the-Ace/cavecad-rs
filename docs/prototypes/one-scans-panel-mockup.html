@@ -61,7 +61,7 @@
   <symbol id="cave" viewBox="0 0 24 24"><path d="M3 20 9 6l4 7 3-4 5 11z"/></symbol><symbol id="torch" viewBox="0 0 24 24"><path d="M7 3h10v4l-3 4v10h-4V11L7 7zM12 14v2"/></symbol><symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol><symbol id="many" viewBox="0 0 24 24"><path d="m3 6 2 2 3-4M3 14l2 2 3-4M12 6h9M12 14h9M12 20h9"/></symbol>
 </svg>
 <h1>Scans: one panel, in the new look</h1>
-<div class="try" id="try"><span><b>Show</b><span class="seg"><button data-go="normal">Working cave</button><button data-go="moved">Survey moved</button><button data-go="empty">No scans yet</button><button data-go="drop">Drop 2 files</button><button data-go="watch">View only</button></span></span>
+<div class="try" id="try"><span><b>Show</b><span class="seg"><button data-go="normal">Working cave</button><button data-go="empty">No scans yet</button><button data-go="drop">Drop 2 files</button><button data-go="watch">View only</button></span></span>
 <span><b>Beside it</b><span class="seg"><button data-side="both">Map and Notebook</button><button data-side="map">Map</button><button data-side="nb">Notebook</button><button data-side="none">Nothing</button></span></span>
 <span><b>Width</b><span class="seg"><button data-w="wide">Wide</button><button data-w="slim">Slim</button></span></span>
 <span><b>Size</b><span class="seg"><button data-size="">Compact</button><button data-size="roomy">Roomy</button><button data-size="touch">iPad</button></span></span>
@@ -91,7 +91,7 @@
 <h2>Where each old Scans job goes</h2>
 <ol>
   <li><b>Trim to outline, Align under map, Place in, Sketch, Station:</b> gone. A loop and clicked stations do all of it.</li>
-  <li><b>Check matches:</b> gone, since dots can always be dragged. <b>Keep matches</b> is Still fits on the sketch's card.</li>
+  <li><b>Check matches:</b> gone, since dots can always be dragged. <b>Keep matches:</b> gone too. A sketch bends with the survey by itself and never asks (Nathan, 2026-12-31).</li>
   <li><b>Keep with cave:</b> at the foot of the list, only while a page needs it. <b>Choose folders…</b> opens the same window as today.</li>
   <li><b>Undo:</b> one for the whole panel. Deleting asks first and cannot be undone.</li>
   <li><b>Phone:</b> has no Scans screen today, and that does not change.</li>
@@ -104,7 +104,7 @@ const P = (id, folder, name, trips, sk, x = {}) => ({ id, folder, name, trips, s
 const S = (kind, names, st = 'ok', x = {}) => ({ kind, names, st, ...x });
 const FRESH = () => ({ off: [], pages: [
   P('a1', 'Spring', 'Page 1.jpg', [1], [S('plan', 'A1 to A6')], { done: true }), P('a2', 'Spring', 'Page 2.jpg', [1], [S('plan', 'A6 to A12'), S('profile', 'A6 to A12')], { done: true }), P('a3', 'Spring', 'Page 3.jpg', [1], [S('section', 'A4'), S('section', 'A9'), S('section', 'A11')]),
-  P('b1', 'Summer', 'Page 1.jpg', [2], [S('plan', 'B1 to B7', 'ok', { moved: true }), S('section', 'B3')]), P('b2', 'Summer', 'Page 2.jpg', [2, 3], [S('plan', 'B7 to B14'), S('plan', 'C4', 'est')]), P('b3', 'Summer', 'Gear list.jpg', [], [], { hidden: true }),
+  P('b1', 'Summer', 'Page 1.jpg', [2], [S('plan', 'B1 to B7'), S('section', 'B3')]), P('b2', 'Summer', 'Page 2.jpg', [2, 3], [S('plan', 'B7 to B14'), S('plan', 'C4', 'est')]), P('b3', 'Summer', 'Gear list.jpg', [], [], { hidden: true }),
   P('c1', 'Fall', 'Page 1.png', [], [S('plan', 'D1 to D5', 'wait'), S('profile', 'D1 to D5', 'wait')]), P('c2', 'Fall', 'Page 2.png', [], [], { local: true }), P('c3', 'Fall', 'Page 3.png', [], [], { local: true }), P('c4', 'Fall', 'Cover.png', [], [], { hidden: true }),
 ] });
 let d = FRESH(), past = [], next = [];
@@ -132,7 +132,7 @@ function sketchArt(p, i) {
   else { const k = 5, pts = Array.from({ length: k }, (_, j) => [x + 50 + (w - 100) * j / (k - 1), y + h / 2 + (r() - .5) * h * .45]); const side = (o) => 'M' + pts.map(([a, b]) => `${a} ${b + o + (r() - .5) * 8}`).join('L'); art = `<path d="${side(-24)}"/><path d="${side(24)}"/>`; pins = s.st === 'est' ? [pts[2]] : pts; }
   const first = s.names.split(' to '), nm = (j) => j === 0 ? first[0] : j === pins.length - 1 && first[1] ? first[1] : '';
   pins = pins.map(([a, b], j) => { const o = s.off?.[j] ?? [0, 0]; return [a + o[0], b + o[1]]; });
-  const grey = p.done || (!sel && s.st === 'ok' && !s.moved);
+  const grey = p.done || (!sel && s.st === 'ok');
   return `<g class="sketch" data-sk="${i}"><rect x="${x + 8}" y="${y + 8}" width="${w - 16}" height="${h - 16}" rx="26" fill="${grey ? '#5c646c' : '#fff'}" fill-opacity="${grey ? .42 : 0}" stroke="${col}" stroke-width="${sel ? 3.5 : 2}"/><g fill="none" stroke="#35353c" stroke-width="3.200" stroke-linejoin="round">${art}</g>${pins.map(([a, b], j) => `<circle class="pin" data-pin="${i},${j}" cx="${a}" cy="${b}" r="${sel ? 10 : 7}" fill="${col}" stroke="#fff" stroke-width="2"/><text x="${a + 11}" y="${b - 10}" font-size="22" pointer-events="none" font-style="italic" font-family="serif" fill="#35353c">${nm(j)}</text>`).join('')}</g>`;
 }
 function pageArt(p) {
@@ -163,10 +163,10 @@ function ribbon() {
     + g('List', b('hidedone', 'eyeoff', 'Hide complete', false, u.hideDone, `aria-pressed="${u.hideDone}"`), b('folders', 'gear', 'Choose folders…', w));
 }
 function row(p, icon) {
-  const moved = p.sk.some((s) => s.moved), wait = p.sk.some((s) => s.st === 'wait');
-  const end = `${moved ? `<span class="warn" title="The survey moved under this page">${I('moved')}</span>` : ''}${wait ? `<span class="warn" title="Waiting for the survey">${I('clock')}</span>` : ''}${p.local ? `<span title="Not kept with the cave yet">${I('cloud')}</span>` : ''}${icon === 'trip' ? `<span>${p.folder}</span>` : ''}`;
+  const wait = p.sk.some((s) => s.st === 'wait');
+  const end = `${wait ? `<span class="warn" title="Waiting for the survey">${I('clock')}</span>` : ''}${p.local ? `<span title="Not kept with the cave yet">${I('cloud')}</span>` : ''}${icon === 'trip' ? `<span>${p.folder}</span>` : ''}`;
   let h = `<button class="pg ${p.id === u.on && !u.multi ? 'on' : u.sel.has(p.id) ? 'sel' : ''}" data-p="${p.id}" title="${label(p)}">${u.multi ? I(u.sel.has(p.id) ? 'check' : 'page', u.sel.has(p.id) ? 'ok' : '') : p.done ? I('check', 'ok') : I('page')}<span class="nm">${p.name}</span><span class="end">${end}</span></button>`;
-  if (p.id === u.on && !u.multi) h += p.sk.map((s, i) => `<button class="sk ${i === u.sk ? 'on' : ''}" data-sk="${i}">${I(s.kind)}<span class="nm">${s.names}</span><span class="end">${s.moved ? I('moved', 'warn') : s.st === 'wait' ? I('clock', 'warn') : s.st === 'est' ? 'Estimated' : I('check', 'ok')}</span></button>`).join('');
+  if (p.id === u.on && !u.multi) h += p.sk.map((s, i) => `<button class="sk ${i === u.sk ? 'on' : ''}" data-sk="${i}">${I(s.kind)}<span class="nm">${s.names}</span><span class="end">${s.st === 'wait' ? I('clock', 'warn') : s.st === 'est' ? 'Estimated' : I('check', 'ok')}</span></button>`).join('');
   return h;
 }
 function side() {
@@ -179,7 +179,7 @@ function side() {
 function card() {
   const p = pg(), s = p?.sk[u.sk]; if (!s || u.toast) return '';
   const kind = { plan: 'Plan', profile: 'Profile', section: 'Cross Section' }[s.kind];
-  return `<div class="card"><div class="r"><span>${I(s.kind)}${kind}</span>${s.names.split(' to ').map((n) => `<span class="st">${n}</span>`).join('')}${s.moved ? '' : s.st === 'wait' ? `<span class="warn">${I('clock')}Waiting for the survey</span>` : s.st === 'est' ? '<span>Estimated</span>' : `<span class="ok">${I('check')}Placed</span>`}</div>${s.moved ? `<div class="r"><span class="warn">${I('moved')}Survey moved up to 0.42 m</span><button class="go" data-a="fits" ${u.watch ? 'disabled' : ''}>${I('check')}Still fits</button></div>` : ''}</div>`;
+  return `<div class="card"><div class="r"><span>${I(s.kind)}${kind}</span>${s.names.split(' to ').map((n) => `<span class="st">${n}</span>`).join('')}${s.st === 'wait' ? `<span class="warn">${I('clock')}Waiting for the survey</span>` : s.st === 'est' ? '<span>Estimated</span>' : `<span class="ok">${I('check')}Placed</span>`}</div></div>`;
 }
 const slim = () => u.width < 620;
 function panel() {

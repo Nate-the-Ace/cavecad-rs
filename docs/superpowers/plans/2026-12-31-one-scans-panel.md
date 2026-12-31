@@ -528,6 +528,8 @@ if (place.ask) {
 
 ---
 
+> **Changed by Nathan, 2026-12-31, while Task 6 was being built:** "the bending is intended to be automatic, do not ask". The Survey moved row, Still fits, the amber mark and `sketch_keep` (Task 2) are out. A sketch follows the survey by itself; how far it has bent is only read, as Drift in a page's settings.
+
 ### Task 5: The list and its menus
 
 **Goal:** `ScanList.svelte` draws the rows of task 3 with every page job of today's panel in its menus, in the new look.
@@ -538,19 +540,19 @@ if (place.ask) {
 - Read: `panels/ScansPanel.svelte:315-460` and its markup; the mockup's `side()`, `row()` and `menu()`
 
 **Acceptance Criteria:**
-- [ ] A page's menu: Mark complete / not complete, Hide, Reveal (words from `revealLabel`), Delete…; for several picked pages each says how many. A trip's or folder's: the same for all pages in it, Expand all, Collapse all. The Hidden heading's: Unhide all, Delete…; a hidden page's: Unhide, Delete….
-- [ ] Click shows and picks a page, Shift-click picks a run in screen order, ⌘/Ctrl-click adds or drops one (`listClick`, `menuIds`); picks are the registry's `scanpage` picks, so the ribbon's settings act on them.
-- [ ] The page on show lists its sketches under it (`inOrder`), with Survey moved, waiting, Estimated or placed as an icon with a `title`, and who placed it only in that `title`.
-- [ ] A page row shows amber when a sketch on it has `moved` of 0.3 m or more, a clock when one is waiting, a cloud when the cave does not keep it yet.
-- [ ] Touch: holding a row 450 ms opens its menu, and Pick several is in it. The hold's own click does nothing.
-- [ ] A watcher's menus hold only Reveal, Expand all and Collapse all.
-- [ ] Deleting asks through `ask` / `deleteAsked`, never `confirm`.
+- [x] A page's menu: Mark complete / not complete, Hide, Reveal (words from `revealLabel`), Delete…; for several picked pages each says how many. A trip's or folder's: the same for all pages in it, Expand all, Collapse all. The Hidden heading's: Unhide all, Delete…; a hidden page's: Unhide, Delete….
+- [x] Click shows and picks a page, Shift-click picks a run in screen order, ⌘/Ctrl-click adds or drops one (`listClick`, `menuIds`); picks are the registry's `scanpage` picks, so the ribbon's settings act on them.
+- [x] The page on show lists its sketches under it (`inOrder`), with waiting, Estimated or placed as an icon with a `title`, and who placed it only in that `title`.
+- [x] A page row shows a clock when one is waiting, a cloud when the cave does not keep it yet.
+- [x] Touch: holding a row 450 ms opens its menu, and Pick several is in it. The hold's own click does nothing.
+- [x] A watcher's menus hold only Reveal, Expand all and Collapse all.
+- [x] Deleting asks through `ask` / `deleteAsked`, never `confirm`.
 
 **Verify:** `cd apps/web && npx svelte-check && npm run test:scanlist && npm run test:pickrun` → 0 errors, all pass
 
 **Steps:**
 
-- [ ] **Step 1:** `ScanList.svelte` takes no props and reads `scans`, `place`, `cave.picks`. Its rows:
+- [x] **Step 1:** `ScanList.svelte` takes no props and reads `scans`, `place`, `cave.picks`. Its rows:
 
 ```ts
 const of = $derived.by(() => { void cave.version; return engine.scanPageTrips(); });
@@ -559,11 +561,11 @@ const rows = $derived(listRows({ pages: scans.shown, trips, of, done: new Set(pl
 const order = $derived(fileOrder(rows));
 ```
 
-- [ ] **Step 2:** move `pageClick`, `through`, `mark`, `fold`, `hideInCave`, `showAgain`, `deleteForGood`, `openHiddenMenu` and `onScreen` over from `ScansPanel.svelte`. `targets` becomes: a page, `menuIds(cave.picks, 'scanpage', order, path)`; a trip, every shown page whose `home` is it; a folder, `filesUnder` over pages with no home. A folder's Hide must not take pages that moved under a trip.
-- [ ] **Step 3:** `ScanReveal.svelte` takes over `reveal`, `saveRoot` and their two boxes unchanged, exporting `reveal(path)`.
-- [ ] **Step 4:** the search field is a full-width row on top, the Keep with cave line at the foot only while `notUploaded()` has pages and `room.role` is not `watcher`. Sizes only from `--row`, `--fs`, `--fs-num`; lines `1px solid var(--line)`; no radius.
-- [ ] **Step 5:** hold: `pointerdown` with `pointerType === 'touch'` starts a 450 ms timer, dropped on moving 8 px or lifting; when it fires, open the menu and stop the next `click` in the capture phase.
-- [ ] **Step 6:** commit `feat(web): the Scans list with its menus`.
+- [x] **Step 2:** move `pageClick`, `through`, `mark`, `fold`, `hideInCave`, `showAgain`, `deleteForGood`, `openHiddenMenu` and `onScreen` over from `ScansPanel.svelte`. `targets` becomes: a page, `menuIds(cave.picks, 'scanpage', order, path)`; a trip, every shown page whose `home` is it; a folder, `filesUnder` over pages with no home. A folder's Hide must not take pages that moved under a trip.
+- [x] **Step 3:** `ScanReveal.svelte` takes over `reveal`, `saveRoot` and their two boxes unchanged, exporting `reveal(path)`.
+- [x] **Step 4:** the search field is a full-width row on top, the Keep with cave line at the foot only while `notUploaded()` has pages and `room.role` is not `watcher`. Sizes only from `--row`, `--fs`, `--fs-num`; lines `1px solid var(--line)`; no radius.
+- [x] **Step 5:** hold: `pointerdown` with `pointerType === 'touch'` starts a 450 ms timer, dropped on moving 8 px or lifting; when it fires, open the menu and stop the next `click` in the capture phase.
+- [x] **Step 6:** commit `feat(web): the Scans list with its menus`.
 
 ---
 
@@ -576,21 +578,20 @@ const order = $derived(fileOrder(rows));
 - Modify: `components/PlacePage.svelte` (corner strip, card, Still fits, `scope="scans"`), `lib/place.svelte.ts` (`togglePageDone`, `placePages`, `keep`), `lib/scan-props.ts` (read-only Drift from `moved`)
 
 **Acceptance Criteria:**
-- [ ] The floating card never covers part of the picked sketch where a station may still be clicked. (Found 2026-12-31: in a low panel, with one station named, the card lay over the bottom of the sketch and the click landed on Complete.)
-- [ ] Under 620 px wide the list folds into the page's name in the corner strip; picking a page folds it away again. Wider, a divider sets the list's width, remembered on the device (the old panel's key).
-- [ ] No pages: only Add scans…, disabled for a watcher. Files dropped anywhere on the panel are added.
-- [ ] Previous and Next follow the list on screen. Page complete turns to `nextUnfinished`; pressed on a complete page it takes that back and stays.
-- [ ] Survey moved shows on the card from 0.3 m, the distance through `formatLength`, with Still fits. Below that, nothing.
-- [ ] ⌘Z / Ctrl+Z in the panel takes back the last change of any sort: a dot, a hidden page, a completed page.
-- [ ] Turning to a trip in the Notebook shows that trip's first page only while Scans is open, and never brings Scans to the front. Picking a page turns the Notebook to its `home` trip.
-- [ ] The tab fits `--ribbon-body` at Compact, Roomy and touch, with button words off too.
-- [ ] A PDF still opens and is brought in as pictures, as today.
+- [x] The floating card never covers part of the picked sketch where a station may still be clicked. (Found 2026-12-31: in a low panel, with one station named, the card lay over the bottom of the sketch and the click landed on Complete.)
+- [x] Under 620 px wide the list folds into the page's name in the corner strip; picking a page folds it away again. Wider, a divider sets the list's width, remembered on the device (the old panel's key).
+- [x] No pages: only Add scans…, disabled for a watcher. Files dropped anywhere on the panel are added.
+- [x] Previous and Next follow the list on screen. Page complete turns to `nextUnfinished`; pressed on a complete page it takes that back and stays.
+- [x] ⌘Z / Ctrl+Z in the panel takes back the last change of any sort: a dot, a hidden page, a completed page.
+- [x] Turning to a trip in the Notebook shows that trip's first page only while Scans is open, and never brings Scans to the front. Picking a page turns the Notebook to its `home` trip.
+- [x] The tab fits `--ribbon-body` at Compact, Roomy and touch, with button words off too.
+- [x] A PDF still opens and is brought in as pictures, as today.
 
 **Verify:** `cd apps/web && npx svelte-check && npm run test:place && npm run test:placetwo && npm run test:scanprops && npm run test:panelsstayput` → 0 errors, all pass
 
 **Steps:**
 
-- [ ] **Step 1:** in `place.svelte.ts`:
+- [x] **Step 1:** in `place.svelte.ts`:
 
 ```ts
 /** Says the sketch still fits the survey as it is now. */
@@ -610,11 +611,11 @@ export function togglePageDone(order: string[]): void {
 
 `place.order` holds the list's `fileOrder` (written by `ScanList`), so the tab's Previous, Next and Page complete use what is on screen; `step` uses it too.
 
-- [ ] **Step 2:** `ScansPanel.svelte` is `PlacePanel`'s script with `ScanList` in place of its `.side`, no `PlaceResult`, `data-panel="scans"`, scope `scans`, plus these moved from the old panel: `drop`, the 30-second `refreshCavePages`, and the two effects between trip and page, rewritten with `home`. `panelState.active === 'scans'` replaces `'place'`.
-- [ ] **Step 3:** the tab's groups, as in the mockup: Add (Add scans… with `data-tour="scans-add"`, Reopen folder), Page (Previous, Next, Page complete, Turn), Sketch (Whole page is one sketch, Fit, Delete sketch), List (Hide complete, Choose folders… opening `scanFoldersWindow`). No Notebook button: it is in the View tab.
-- [ ] **Step 4:** Turn: the page view turns by a quarter for the eye only, kept per page on the device. Pins, loops and what is stored stay in scan pixels.
-- [ ] **Step 5:** browser check of every line above, dark and light, Compact, Roomy and iPad size, beside the mockup.
-- [ ] **Step 6:** commit `feat(web): one Scans panel`.
+- [x] **Step 2:** `ScansPanel.svelte` is `PlacePanel`'s script with `ScanList` in place of its `.side`, no `PlaceResult`, `data-panel="scans"`, scope `scans`, plus these moved from the old panel: `drop`, the 30-second `refreshCavePages`, and the two effects between trip and page, rewritten with `home`. `panelState.active === 'scans'` replaces `'place'`.
+- [x] **Step 3:** the tab's groups, as in the mockup: Add (Add scans… with `data-tour="scans-add"`, Reopen folder), Page (Previous, Next, Page complete, Turn), Sketch (Whole page is one sketch, Fit, Delete sketch), List (Hide complete, Choose folders… opening `scanFoldersWindow`). No Notebook button: it is in the View tab.
+- [x] **Step 4:** Turn: the page view turns by a quarter for the eye only, kept per page on the device. Pins, loops and what is stored stay in scan pixels.
+- [x] **Step 5:** browser check of every line above, dark and light, Compact, Roomy and iPad size, beside the mockup.
+- [x] **Step 6:** commit `feat(web): one Scans panel`.
 
 ---
 
@@ -627,17 +628,17 @@ export function togglePageDone(order: string[]): void {
 - Modify: `lib/workspace.svelte.ts` (`PANELS.place`), `lib/scans.svelte.ts` (`align`, `trimming`, `waitingForPoint`, `givePoint`), `panels/ProfilePanel.svelte:555`, `panels/SectionPanel.svelte:508`, `components/PickActions.svelte` (`openPage`), `lib/property-defs.ts`, `components/PanelsGroup.svelte`, `lib/capabilities.ts`, `lib/run-function.ts`, `components/tabs/NotebookTab.svelte`, `lib/tour.ts`, `tests/tour.check.ts`, `tests/panels-stay-put.check.ts`, `handbook/pages/scans.md`, `handbook/index.json`, `handbook/shots.json`, `CLAUDE.md`, `docs/DESIGN.md`
 
 **Acceptance Criteria:**
-- [ ] `git grep -nE "PlacePanel|PlaceResult|scans-view|trimming|waitingForPoint|Trim & Place|Align under map|Trim to outline" -- apps/web/src apps/web/tests` finds nothing.
-- [ ] A layout saved on a build that had Trim & Place opens with everything else where it was.
-- [ ] A picked page's ribbon has Open in Scans in place of Align and Trim.
-- [ ] The tutorial's third scan step points at the page in the Scans panel and says to draw round a sketch; steps keep their order.
-- [ ] A cave with trims and matches from the released version opens with each as a sketch, placed exactly as before (matrices equal to 1e-9).
+- [x] `git grep -nE "PlacePanel|PlaceResult|scans-view|trimming|waitingForPoint|Trim & Place|Align under map|Trim to outline" -- apps/web/src apps/web/tests` finds nothing.
+- [x] A layout saved on a build that had Trim & Place opens with everything else where it was.
+- [x] A picked page's ribbon has Open in Scans in place of Align and Trim.
+- [x] The tutorial's third scan step points at the page in the Scans panel and says to draw round a sketch; steps keep their order.
+- [x] A cave with trims and matches from the released version opens with each as a sketch, placed exactly as before (matrices equal to 1e-9).
 
 **Verify:** `cd apps/web && npx svelte-check && npm test` → 0 errors, all pass (`test:handbook:strict` needs new pictures, step 5)
 
 **Steps:**
 
-- [ ] **Step 1:** before restoring any layout, take unknown panels out rather than dropping the layout. In `workspace.svelte.ts`, for dockview's `{ grid, panels, activeGroup }`:
+- [x] **Step 1:** before restoring any layout, take unknown panels out rather than dropping the layout. In `workspace.svelte.ts`, for dockview's `{ grid, panels, activeGroup }`:
 
 ```ts
 /** A saved layout without the panels this version does not have; null when none are left. */
@@ -657,11 +658,11 @@ export function knownPanels<T extends { grid: { root: any }; panels: Record<stri
 
 Put it in `lib/known-panels.ts` so `tests/docktidy.check.ts` can test it without Svelte: a layout with `place` beside `map` in one cell, and one with `place` alone in a cell. A maximized or floating group that held only `place` is dropped the same way (`layout.floatingGroups`, same `data` shape).
 
-- [ ] **Step 2:** remove files and references; `npx svelte-check` names what is left.
-- [ ] **Step 3:** a cave test: write old trims and matches with `scan_add_anchor` and `scan_set_trim`, compare `scan_placements` before and after opening the panel and picking each sketch.
-- [ ] **Step 4:** `CLAUDE.md`: a short "Scans" section (one panel, one home trip per page, live panels through `lib/live-scan.ts`, scope `scans`), and the media and trips paragraphs' mentions of the old panel.
-- [ ] **Step 5:** Handbook: fold what is still true in `place.md` into `scans.md`, redirect the id `place` to it, record the Scans pictures again.
-- [ ] **Step 6:** commit `feat(web)!: Trim & Place and the old Scans panel are gone`.
+- [x] **Step 2:** remove files and references; `npx svelte-check` names what is left.
+- [x] **Step 3:** a cave test: write old trims and matches with `scan_add_anchor` and `scan_set_trim`, compare `scan_placements` before and after opening the panel and picking each sketch.
+- [x] **Step 4:** `CLAUDE.md`: a short "Scans" section (one panel, one home trip per page, live panels through `lib/live-scan.ts`, scope `scans`), and the media and trips paragraphs' mentions of the old panel.
+- [x] **Step 5:** Handbook: fold what is still true in `place.md` into `scans.md`, redirect the id `place` to it, record the Scans pictures again.
+- [x] **Step 6:** commit `feat(web)!: Trim & Place and the old Scans panel are gone`.
 
 ---
 
@@ -688,6 +689,5 @@ Put it in `lib/known-panels.ts` so `tests/docktidy.check.ts` can test it without
 
 ## Risks
 
-- **A name that waited for its survey** gets no baseline when its station arrives, so Survey moved cannot fire for that dot until it is moved or Still fits is pressed. Writing it by itself would be an edit nobody made, and could overwrite another person's drag.
 - **The look is not in the app yet.** Tasks 5 to 7 wait for it; building them in the old look would mean doing them twice.
 - **Two other branches touch `ScansPanel.svelte`** (`claude/friendly-brahmagupta-adfe6e`, `claude/admiring-bassi-7dc5ca`). Task 6 rewrites it: compare their changes to it with the old file first and carry over what is not here.

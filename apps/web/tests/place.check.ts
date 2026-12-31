@@ -1,7 +1,7 @@
-// Trim & Place's words, lists and bend (lib/place-words.ts, lib/sketch-props.ts, lib/scan-warp.ts).
+// The sketches' words, lists and bend (lib/place-words.ts, lib/sketch-props.ts, lib/scan-warp.ts).
 // Run: node --experimental-strip-types tests/place.check.ts
 import assert from 'node:assert/strict';
-import { area, bump, inOrder, nextName, offers, sketchTitle, snapWall, stateWords, waitingFor } from '../src/lib/place-words.ts';
+import { area, bump, inOrder, nextName, offers, quarter, sketchTitle, slideWall, snapWall, stateWords, waitingFor } from '../src/lib/place-words.ts';
 import { sketchProps } from '../src/lib/sketch-props.ts';
 import { placedRef, parseScanRef, scanRefId, SKETCH } from '../src/lib/scan-ref.ts';
 import { warpAt } from '../src/lib/scan-warp.ts';
@@ -42,6 +42,13 @@ assert.deepEqual(waitingFor([late, { ...late, id: '2', names: [pin('b2 ', false)
 
 assert.deepEqual(snapWall({ x: 10, y: 10 }, 2, 12), { x: 2, y: 10, side: 'left' });
 assert.deepEqual(snapWall({ x: 10, y: 10 }, 12, 30), { x: 10, y: 30, side: 'down' });
+// on a page looked at turned a quarter clockwise, what is down the page is to the left
+assert.deepEqual(snapWall({ x: 10, y: 10 }, 12, 30, 1), { x: 10, y: 30, side: 'left' });
+assert.deepEqual(snapWall({ x: 10, y: 10 }, 40, 12, 1), { x: 40, y: 10, side: 'down' });
+assert.deepEqual(snapWall({ x: 10, y: 10 }, 40, 12, 3), { x: 40, y: 10, side: 'up' });
+for (const n of [0, 1, 2, 3]) assert.deepEqual(quarter(...quarter(3, 5, n), -n), [3, 5], `turned ${n} and back`);
+assert.deepEqual(slideWall({ x: 40, y: 10 }, { x: 10, y: 10 }, 12, 18), { x: 40, y: 18 }, 'a wall beside its station follows it up and down');
+assert.deepEqual(slideWall({ x: 10, y: 40 }, { x: 10, y: 10 }, 12, 18), { x: 12, y: 40 }, 'one below follows it across');
 assert.equal(area([[0, 0], [10, 0], [10, 10], [0, 10]]), 100);
 
 // a sketch is picked by its own id, a scan placed before as ever

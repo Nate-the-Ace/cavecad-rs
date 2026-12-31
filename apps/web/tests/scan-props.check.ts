@@ -1,6 +1,6 @@
 // A scan page's settings, a placement's Fit and look (lib/scan-props.ts, spec 2026-12-14-trips-scans-registry).
 import { commonProps, sharedValue, writeAll, type Subject } from '../src/lib/properties.ts';
-import { placementFor, scanFitProp, scanLookProps, scanPageProps, scanWhat, tripWords, type Placement, type ScanPageData } from '../src/lib/scan-props.ts';
+import { pagePlacement, scanFitProp, scanLookProps, scanPageProps, scanWhat, tripWords, type Placement, type ScanPageData } from '../src/lib/scan-props.ts';
 
 let bad = false;
 const ok = (c: boolean, m: string) => {
@@ -20,11 +20,10 @@ const io = {
   look: () => look0,
   setLook: (t: string, v: string, p: string, l: typeof look0) => (calls.push(`look ${t}:${v}:${p}=${l.clean},${l.strength},${l.opacity}`), 'ok'),
 };
-const yes = () => true;
-ok(placementFor('a/p.jpg', 't2', 'map', yes)?.trip === 't2', 'the trip its records are kept on');
-ok(placementFor('a/p.jpg', '', 'map', yes) === null, 'nothing kept (a cave with no trips): none');
-ok(placementFor('a/q.jpg', 't1', 'map', () => false) === null, 'not placed in that view: none');
-
+const sk = (o: object) => ({ kind: 'plan', view: 'map', look: look0, fit: 'rubber' as const, names: [1, 2, 3], spot: {}, ...o });
+ok(pagePlacement('a/p.jpg', []) === null && pagePlacement('a/p.jpg', [sk({ spot: null })]) === null, 'no sketch placed: none');
+const at2 = pagePlacement('a/p.jpg', [sk({ spot: null, view: 'section:s1' }), sk({}), sk({ view: 'profile:A', names: [1, 2] })])!;
+ok(at2.ref.trip === 'page' && at2.ref.path === 'a/p.jpg' && at2.ref.view === 'map\nprofile:A' && at2.matches === 5 && at2.mode === 'rubber', "a page's settings stand for all its placed sketches");
 const placed = (mode: Placement['mode'], matches = 4): Placement => ({ ref: { trip: 't1', view: 'map', path: 'a/p.jpg' }, look: look0, mode, matches });
 const page = (path: string, o: Partial<ScanPageData> = {}): S => ({ type: 'scanpage', id: path, data: { page: { path, complete: false, hidden: false, trips: ['t1'], at: null, drift: null, ...o }, place: o.at ?? null } });
 const pageProps = scanPageProps<S>(io, (s) => s.data.page!, () => [['t1', 'Nov 29 · Lower Pitfall'], ['t2', 'Dec 6 · Upper series']], (m) => `${m.toFixed(1)} m`);
@@ -43,6 +42,7 @@ ok(tripWords(['t9'], (t) => t.toUpperCase()) === 'T9', 'trip words use the names
 ok(tripWords([], (t) => t, true) === 'No trip' && tripWords([], (t) => t) === 'Not placed', 'placed on no surveyed station reads No trip, not Not placed');
 ok(trips.read(page('a/s.jpg', { trips: [], at: placed('rigid') })) === 'No trip' && p('scanpage.placed').read(page('a/s.jpg', { trips: [], at: placed('rigid') })) === 'Map', 'a page placed only by points: Trips and Placed agree');
 
+ok(p('scanpage.placed').read(page('a/p.jpg', { at: at2 })) === 'Map, Profile', 'a page placed in two views says both');
 const fit = scanFitProp<S>(io, (s) => s.data.place);
 const scanS = (pl: Placement | null): S => ({ type: 'scan', id: 'x', data: { place: pl } });
 ok(!fit.applies(page('a/p.jpg')) && !fit.applies(scanS(placed(null))) && fit.applies(scanS(placed('rigid'))), 'Fit only with a placement that has matches');

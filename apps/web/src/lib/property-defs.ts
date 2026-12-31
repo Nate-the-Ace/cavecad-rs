@@ -23,8 +23,8 @@ import { isStampKind } from './symbols';
 import { noteProp, scanPage, type NoteData } from './note-prop';
 import { applyAll, applyTick, commonProps, type Prop, type Subject, type Value } from './properties';
 import { memberProps, parseMemberId, tripProps, type MemberData, type TripData, type TripSettingsIO } from './trip-props';
-import { placementFor, scanFitProp, scanLookProps, scanPageProps, type Placement, type ScanIO, type ScanPageData } from './scan-props';
-import { align, isHidden, setHidden } from './scans.svelte';
+import { WHOLE_PAGE, pagePlacement, scanFitProp, scanLookProps, scanPageProps, type Placement, type ScanIO, type ScanPageData } from './scan-props';
+import { isHidden, setHidden } from './scans.svelte';
 import { frameProps, gridProps, sheetProps, splitFrame, titleProps, type FrameData, type GridData, type SheetData } from './sheet-props';
 import { orderedScales } from './sheet.svelte';
 import { gridParams, gridSet, shownStations } from './section-grid.svelte';
@@ -55,7 +55,7 @@ export type VoiceSubject = Subject<VoiceNoteInfo> & { type: 'voice' };
 export type MeasureSubject = Subject<MeasureInfo> & { type: 'measure' };
 /** A caver of the cave, picked in the Cavers view (its Note is the note kept about them). */
 export type CaverSubject = Subject<CaverRow> & { type: 'caver' };
-/** A sketch on a scan page, from Trim & Place (its pick id is a placed scan's, lib/scan-ref.ts). */
+/** A sketch on a scan page, looped in Scans (its pick id is a placed scan's, lib/scan-ref.ts). */
 export type SketchSubject = Subject<ScanSketch> & { type: 'sketch' };
 /** A trip (spec 2026-12-14-trips-scans-registry). */
 export type TripSubject = Subject<TripData> & { type: 'trip' };
@@ -451,6 +451,15 @@ const placeOf = (s: Subject): Placement | null => {
   }
   return s.type === 'scanpage' ? (s as ScanPageSubject).data.at : null;
 };
+/** Changes every placed sketch on a page as one undo step. */
+const eachOn = (page: string, change: (k: ScanSketch) => string): string =>
+  engine.editGroup(() => {
+    for (const k of engine.sketchList(cave.adjusted)) {
+      const r = k.page === page && k.spot ? change(k) : 'ok';
+      if (r !== 'ok') return r;
+    }
+    return 'ok';
+  });
 const scanIO: ScanIO = {
   setComplete: (paths, on) => engine.scanSetComplete(paths, on),
   // through the scans list, so a page hidden or shown leaves or comes back to the tree at once
@@ -458,10 +467,10 @@ const scanIO: ScanIO = {
     const m = setHidden(paths, on);
     return m ? `error: ${m}` : 'ok';
   },
-  // a sketch from Trim & Place keeps its own fit and look, under its id
-  setMode: (trip, view, path, mode) => (trip === SKETCH ? engine.sketchSetFit(path, mode) : engine.scanSetMode(trip, view, path, mode)),
-  look: (trip, view, path) => (trip === SKETCH ? engine.sketchList(cave.adjusted).find((k) => k.id === path)?.look : engine.scanLook(trip, view, path)) ?? SCAN_LOOK_DEFAULT,
-  setLook: (trip, view, path, look) => (trip === SKETCH ? engine.sketchSetLook(path, look) : engine.scanSetLook(trip, view, path, look)),
+  // a sketch keeps its own fit and look, under its id; a page's go to every sketch on it
+  setMode: (trip, view, path, mode) => (trip === WHOLE_PAGE ? eachOn(path, (k) => engine.sketchSetFit(k.id, mode)) : trip === SKETCH ? engine.sketchSetFit(path, mode) : engine.scanSetMode(trip, view, path, mode)),
+  look: (trip, view, path) => (trip === SKETCH || trip === WHOLE_PAGE ? engine.sketchList(cave.adjusted).find((k) => (trip === SKETCH ? k.id === path : k.page === path && k.spot))?.look : engine.scanLook(trip, view, path)) ?? SCAN_LOOK_DEFAULT,
+  setLook: (trip, view, path, look) => (trip === WHOLE_PAGE ? eachOn(path, (k) => engine.sketchSetLook(k.id, look)) : trip === SKETCH ? engine.sketchSetLook(path, look) : engine.scanSetLook(trip, view, path, look)),
 };
 /** The cave's trips as choices ([id, `date · name`]). */
 const tripChoices = (): [string, string][] => tripDays().map((t) => [t.id, tripLabel(t)]);
@@ -702,16 +711,16 @@ export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn
   if (sel.scanPages?.length) {
     const pageTrips = engine.scanPageTrips();
     const done = new Set(engine.scanCompleted());
-    const view = align.view;
+    const all = engine.sketchList(cave.adjusted);
     for (const raw of sel.scanPages) {
       const path = scanPage(raw);
-      const ref = placementFor(path, engine.scanHolder(path), view, (t) => !!engine.scanAlignment(t, view, path) || !!engine.scanTrim(t, view, path));
-      const al = ref ? engine.scanAlignment(ref.trip, ref.view, ref.path) : null;
-      const at: Placement | null = ref ? { ref, look: engine.scanLook(ref.trip, ref.view, ref.path) ?? SCAN_LOOK_DEFAULT, mode: al?.mode ?? null, matches: al?.anchors.length ?? 0 } : null;
+      const mine = all.filter((k) => k.page === path);
+      const at = pagePlacement(path, mine);
+      const moved = mine.flatMap((k) => (k.moved === null ? [] : [k.moved]));
       out.push({
         type: 'scanpage',
         id: path,
-        data: { path, complete: done.has(path), hidden: isHidden(path), trips: pageTrips.find((p) => p.path === path)?.trips ?? [], at, drift: al?.drift ?? null },
+        data: { path, complete: done.has(path), hidden: isHidden(path), trips: pageTrips.find((p) => p.path === path)?.trips ?? [], at, drift: moved.length ? Math.max(...moved) : null },
       });
     }
   }

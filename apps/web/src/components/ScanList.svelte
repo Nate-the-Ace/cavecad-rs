@@ -2,7 +2,7 @@
   // The Scans panel's list (Nathan, 2026-12-31): a page is under the one trip it goes with or, with no trip yet, in its
   // folder; the page on show has its sketches under it. A page's jobs (complete, hide, reveal, delete) are in its
   // right-click menu, held for on a touch screen, and act on every picked page. Rows come from lib/scan-list.ts.
-  import { Activity, AlertTriangle, Check, ChevronDown, ChevronRight, CircleDashed, Clock, CloudUpload, EyeOff, Folder, Map as MapIcon, Move, NotebookText, RectangleVertical, Scissors, Search, X } from '@lucide/svelte';
+  import { Activity, AlertTriangle, Check, ChevronDown, ChevronRight, CircleDashed, Clock, CloudUpload, EyeOff, Folder, Map as MapIcon, NotebookText, RectangleVertical, Scissors, Search, X } from '@lucide/svelte';
   import { tick } from 'svelte';
   import ScanReveal from './ScanReveal.svelte';
   import { onServer as caveOnServer, pages } from '../lib/cave-pages.svelte';
@@ -12,7 +12,7 @@
   import { engine, type ScanSketch, type SketchKind } from '../lib/engine';
   import { listClick, menuIds } from '../lib/pick-run';
   import { inOrder, sketchTitle, stateWords } from '../lib/place-words';
-  import { MOVED_M, pickSketch, place, turnTo, watching } from '../lib/place.svelte';
+  import { pickSketch, place, turnTo, watching } from '../lib/place.svelte';
   import { loadSubjects, writeById } from '../lib/property-defs';
   import { deleteAsked, takeOut } from '../lib/scan-folders.svelte';
   import { fileOrder, listRows, type ListRow } from '../lib/scan-list';
@@ -35,15 +35,8 @@
   });
   const homes = $derived(new Map(of.filter((p) => p.home && trips.some((t) => t.id === p.home)).map((p) => [p.path, p.home!])));
   const pickedPages = $derived(new Set(cave.picks.filter((p) => p.kind === 'scanpage').map((p) => p.id)));
-  /** What a page's row says about its sketches. */
-  const marks = $derived.by(() => {
-    const out = new Map<string, { moved: boolean; waiting: boolean }>();
-    for (const k of place.list) {
-      const m = out.get(k.page) ?? { moved: false, waiting: false };
-      out.set(k.page, { moved: m.moved || (k.moved ?? 0) >= MOVED_M, waiting: m.waiting || k.state.state === 'waiting' });
-    }
-    return out;
-  });
+  /** Pages with a sketch whose stations are not surveyed yet. */
+  const waiting = $derived(new Set(place.list.filter((k) => k.state.state === 'waiting').map((k) => k.page)));
   /** Pages shown here that the cave does not keep yet (read from a folder on this computer). */
   const local = $derived.by(() => {
     void scans.paths.length;
@@ -179,14 +172,12 @@
           <span class="end" title="Complete / pages">{#if r.done === r.count}<span class="ok"><Check size={14} /></span>{/if}{r.done}/{r.count}</span>
         </button>
       {:else}
-        {@const m = marks.get(r.path)}
         {@const on = r.path === scans.selected}
         <button class="pg" class:on={on && !place.several} class:sel={pickedPages.has(r.path)} data-row={r.path} role="treeitem" aria-selected={place.several ? pickedPages.has(r.path) : on} aria-current={on ? 'page' : undefined} title={r.path} style:padding-left="{10 + r.depth * 14}px" onclick={(e) => click(e, r.path, order)}>
           {#if place.several ? pickedPages.has(r.path) : done.has(r.path)}<span class="ok"><Check size={14} /></span>{:else}<RectangleVertical size={14} />{/if}
           <span class="nm">{r.name}</span>
           <span class="end">
-            {#if m?.moved}<span class="warn" title="The survey moved under this page"><Move size={14} /></span>{/if}
-            {#if m?.waiting}<span class="warn" title="Waiting for the survey"><Clock size={14} /></span>{/if}
+            {#if waiting.has(r.path)}<span class="warn" title="Waiting for the survey"><Clock size={14} /></span>{/if}
             {#if local.has(r.path)}<span title="Not kept with the cave yet"><CloudUpload size={14} /></span>{/if}
             {#if r.folder}<span class="dir">{base(r.folder)}</span>{/if}
           </span>
@@ -195,12 +186,11 @@
           {#each inOrder(place.list.filter((k) => k.page === r.path)) as k (k.id)}
             {@const s = stateWords(k.state, k)}
             {@const twin = twinOf(k)}
-            {@const moved = (k.moved ?? 0) >= MOVED_M}
             {@const Icon = k.kind ? ICON[k.kind] : RectangleVertical}
-            {@const say = twin ? `Same drawing as ${sketchTitle(twin)}${by(twin.by_name, ', by ')}` : moved ? 'Survey moved' : s.text}
+            {@const say = twin ? `Same drawing as ${sketchTitle(twin)}${by(twin.by_name, ', by ')}` : s.text}
             <button class="sk" class:on={k.id === place.sel} role="treeitem" aria-selected={k.id === place.sel} aria-label="{sketchTitle(k)}. {say}" style:padding-left="{30 + r.depth * 14}px" title="{say}{by(k.by_name, '. Placed by ')}" onclick={() => (pickSketch(k.id), onpick?.())}>
               <Icon size={14} /><span class="nm">{sketchTitle(k)}</span>
-              <span class="end {twin || moved ? 'warn' : s.tone}">{#if twin}<AlertTriangle size={14} />{:else if moved}<Move size={14} />{:else if s.tone === 'warn'}<AlertTriangle size={14} />{:else if s.tone === 'wait'}<Clock size={14} />{:else if s.tone === 'est'}<CircleDashed size={14} />{:else}<Check size={14} />{/if}</span>
+              <span class="end {twin ? 'warn' : s.tone}">{#if twin}<AlertTriangle size={14} />{:else if s.tone === 'warn'}<AlertTriangle size={14} />{:else if s.tone === 'wait'}<Clock size={14} />{:else if s.tone === 'est'}<CircleDashed size={14} />{:else}<Check size={14} />{/if}</span>
             </button>
           {/each}
         {/if}

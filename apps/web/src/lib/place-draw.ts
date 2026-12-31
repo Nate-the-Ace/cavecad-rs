@@ -1,4 +1,4 @@
-// Drawing sketches in Trim & Place's small view: from a picture shrunk once, through a grid coarse enough to keep up
+// Drawing sketches bent: from a picture shrunk once, through a grid coarse enough to keep up
 // with a point being dragged and fine when it is let go.
 import type { SketchSpot } from './engine';
 import { drawWarped, warpAt, warpGrid } from './scan-warp';

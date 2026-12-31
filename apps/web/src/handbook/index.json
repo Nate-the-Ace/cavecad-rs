@@ -77,12 +77,6 @@
     "panel": "scans"
   },
   {
-    "id": "place",
-    "group": "Panels",
-    "title": "Trim & Place",
-    "panel": "place"
-  },
-  {
     "id": "photos",
     "group": "Panels",
     "title": "Photos",

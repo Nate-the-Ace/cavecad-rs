@@ -1,4 +1,4 @@
-// Trim & Place in words and lists: what a sketch is called, how it stands, the order of the list, and which station
+// Sketches on scanned pages in words and lists: what a sketch is called, how it stands, the order of the list, and which station
 // name to offer (spec 2026-12-31-trim-and-place-design). Engine-free: tests/place.check.ts.
 import type { ScanSketch, SketchKind, SketchState } from './engine';
 
@@ -99,10 +99,23 @@ export function waitingFor(list: ScanSketch[]): { name: string; ids: string[] }[
   return [...out.values()].sort((a, b) => natural(a.name, b.name));
 }
 
-/** A wall is straight out from the station: the nearest of left, right, up and down. */
-export function snapWall(from: { x: number; y: number }, x: number, y: number): { x: number; y: number; side: 'left' | 'right' | 'up' | 'down' } {
-  const [dx, dy] = [x - from.x, y - from.y];
-  return Math.abs(dx) >= Math.abs(dy) ? { x, y: from.y, side: dx < 0 ? 'left' : 'right' } : { x: from.x, y, side: dy < 0 ? 'up' : 'down' };
+/** A step across the page, seen with the page turned `n` quarters clockwise. */
+export function quarter(x: number, y: number, n: number): [number, number] {
+  const q = ((n % 4) + 4) % 4;
+  return q === 1 ? [-y || 0, x] : q === 2 ? [-x || 0, -y || 0] : q === 3 ? [y, -x || 0] : [x, y];
+}
+
+/** A wall is straight out from the station: the nearest of left, right, up and down as the page is looked at (`turn` quarters). */
+export function snapWall(from: { x: number; y: number }, x: number, y: number, turn = 0): { x: number; y: number; side: 'left' | 'right' | 'up' | 'down' } {
+  const [dx, dy] = quarter(x - from.x, y - from.y, turn);
+  const wide = Math.abs(dx) >= Math.abs(dy);
+  const [ux, uy] = quarter(wide ? dx : 0, wide ? 0 : dy, -turn);
+  return { x: from.x + ux, y: from.y + uy, side: wide ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down' };
+}
+
+/** The wall's end after its station moved from `was` to `x`, `y`: still straight out from it. */
+export function slideWall<W extends { x: number; y: number }>(wall: W, was: { x: number; y: number }, x: number, y: number): W {
+  return Math.abs(wall.x - was.x) >= Math.abs(wall.y - was.y) ? { ...wall, y } : { ...wall, x };
 }
 
 export function area(o: [number, number][]): number {

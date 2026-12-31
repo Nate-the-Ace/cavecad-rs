@@ -64,7 +64,6 @@ export const WRITES: readonly string[] = [
   'sketchSetFit',
   'sketchSetTurn',
   'sketchSetDone',
-  'sketchKeep',
   'sketchSetLook',
   'scanSetComplete',
   'scanSetHidden',

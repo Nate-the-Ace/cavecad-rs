@@ -23,10 +23,10 @@ check('the pick step lights the cave list and flashes the Pitfall row', ((s) => 
 check('only Pitfall can be picked while picking and opening', ['pick', 'open'].every((i) => free.find((x) => x.id === i)?.lockShelfTo === 'sample:pitfall'));
 check('symbols are covered (3 steps: button, panel and arm, place and scale)', ['symbols-button', 'symbols-panel', 'symbols-place'].every((i) => ids.includes(i)));
 check('clicking a symbol advances the panel step (not only Next)', free.find((x) => x.id === 'symbols-panel')?.completeWhen === 'symbolArmed');
-check('scans are covered (open the panel, add, align under the Map)', ['scans-button', 'scans-add', 'scans-align'].every((i) => ids.includes(i)));
+check('scans are covered (open the panel, add, place a sketch)', ['scans-button', 'scans-add', 'scans-place'].every((i) => ids.includes(i)));
 check('no step links a page to a trip by hand (its trips follow its stations)', !ids.includes('scans-link'));
-check('scans come after the Notebook and before drawing', ids.indexOf('notebook') < ids.indexOf('scans-button') && ids.indexOf('scans-align') < ids.indexOf('drawtab'));
-check('scan steps run in order: add, align', ids.indexOf('scans-add') < ids.indexOf('scans-align'));
+check('scans come after the Notebook and before drawing', ids.indexOf('notebook') < ids.indexOf('scans-button') && ids.indexOf('scans-place') < ids.indexOf('drawtab'));
+check('scan steps run in order: add, place', ids.indexOf('scans-add') < ids.indexOf('scans-place'));
 check('multi-select is covered (2 steps)', ['select', 'selection-tab'].every((i) => ids.includes(i)));
 check('symbols come after drawing and before Profile', ids.indexOf('draw') < ids.indexOf('symbols-button') && ids.indexOf('symbols-place') < ids.indexOf('profile'));
 check('the Wall step finishes on release of a stroke', free.find((x) => x.id === 'draw')?.completeWhen === 'mapStroke');
@@ -34,7 +34,7 @@ check('the symbol step asks for a drag (place and scale)', free.find((x) => x.id
 check('the multi-select step also rings the contextual tab when it appears', free.find((x) => x.id === 'select')?.also === 'tab-context');
 check('the Selection tab step pulses to draw the eye', free.find((x) => x.id === 'selection-tab')?.pulse === true);
 // a pulse says "click this": steps that only point at a button the tutorial does not use stay steady (Nathan, 2026-12-23)
-check('Add scans and Align under map do not pulse', ['scans-add', 'scans-align'].every((id) => !free.find((x) => x.id === id)?.pulse));
+check('Add scans and the Scans panel do not pulse', ['scans-add', 'scans-place'].every((id) => !free.find((x) => x.id === id)?.pulse));
 check('the Selection tab step switches the ribbon to that tab', free.find((x) => x.id === 'selection-tab')?.activate === true);
 check('the Selection tab step lights the ribbon body with its tab', (free.find((x) => x.id === 'selection-tab')?.union ?? []).includes('ribbon-body'));
 // a Cross Section the person opens: in the tutorial's grid (no Cross Section) it must join the Profile's cell, never split the Map

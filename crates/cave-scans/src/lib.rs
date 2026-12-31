@@ -30,9 +30,9 @@ pub use marks::{MAX_MARKS, MAX_NOTE, completed, note, scan_id, set_complete, set
 pub use mls::{Mls, folded, mls};
 pub use place::{Bend, Frames, Need, Spot, Standing, State, predicted, same_drawing, stand};
 pub use sketch::{
-    MAX_NAME, Names, Older, Pin, PinAt, Side, Sketch, SketchKind, Wall, add_sketch, keep_sketch,
-    moved, remove_pin, remove_sketch, set_done, set_fit, set_kind, set_outline, set_pin,
-    set_sketch_look, set_turn, set_wall, sketch, sketches, sketches_on, tie_names,
+    MAX_NAME, Names, Older, Pin, PinAt, Side, Sketch, SketchKind, Wall, add_sketch, moved,
+    remove_pin, remove_sketch, set_done, set_fit, set_kind, set_outline, set_pin, set_sketch_look,
+    set_turn, set_wall, sketch, sketches, sketches_on, tie_names,
 };
 pub use trim::{Outline, set_trim, simplify, trim, trim_id};
 pub use trips::{

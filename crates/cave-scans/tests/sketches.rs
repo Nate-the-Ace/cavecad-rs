@@ -1,4 +1,4 @@
-//! Sketches looped on scan pages (Trim & Place): kept by two people at once, over scans placed before, and placed by the
+//! Sketches looped on scan pages (the Scans panel): kept by two people at once, over scans placed before, and placed by the
 //! rules of the spec.
 
 use cave_doc::{Action, ActorId, Document, Field, History, Kind, Op, Value};
@@ -910,7 +910,7 @@ fn one_drawing_looped_twice_is_noticed() {
 }
 
 #[test]
-fn a_sketch_tells_when_the_survey_moved_under_it_and_still_fits_ends_that() {
+fn a_sketch_tells_how_far_the_survey_bent_under_it() {
     let (mut d, _, st) = cave();
     let s = new(
         &mut d,
@@ -926,8 +926,6 @@ fn a_sketch_tells_when_the_survey_moved_under_it_and_still_fits_ends_that() {
         let a = set_pin(&d, s, q);
         act(&mut d, a);
     }
-    let a = set_done(&d, s, true);
-    act(&mut d, a);
     let now = |bend: f64| -> Positions {
         (0..3)
             .map(|i| {
@@ -946,35 +944,6 @@ fn a_sketch_tells_when_the_survey_moved_under_it_and_still_fits_ends_that() {
         "all of it moved: nothing to look at"
     );
     assert!(moved(&d, &now(3.0)).unwrap() > 0.5);
-    let a = keep_sketch(&d, s, &now(3.0));
-    act(&mut d, a);
-    assert!(moved(&d, &now(3.0)).unwrap() < 1e-6);
-    assert!(sketch(&d, s).unwrap().done, "still complete");
-}
-
-#[test]
-fn one_says_it_still_fits_while_the_other_moves_a_station() {
-    for backwards in [false, true] {
-        let (mut a, _, st) = cave();
-        let s = new(
-            &mut a,
-            "s",
-            "p.png",
-            at(0.0, 0.0, 500.0, 300.0),
-            SketchKind::Plan,
-        );
-        for (i, x) in [100.0, 200.0, 300.0].into_iter().enumerate() {
-            put(&mut a, s, x, 50.0, PinAt::Station(st[i]));
-        }
-        let mut b = copy(&a, 2);
-        let now: Positions = (0..3).map(|i| (st[i], (i as f64, 0.0))).collect();
-        let e = keep_sketch(&a, s, &now);
-        act(&mut a, e);
-        put(&mut b, s, 222.0, 60.0, PinAt::Station(st[1]));
-        swap(&mut a, &mut b, backwards);
-        assert_eq!(sketch(&a, s), sketch(&b, s), "the same on both");
-        assert_eq!(sketch(&a, s).unwrap().pins.len(), 3);
-    }
 }
 
 #[test]
