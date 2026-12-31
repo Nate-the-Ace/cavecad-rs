@@ -30,7 +30,7 @@ A cave is started on a computer. It reaches a phone in one of two ways:
 - **The tools** are Wall, Other lines, Symbols and Eraser. Tap the lit one again to put it down. **Danger** is first in Symbols.
 - **The reading** fills from the X1. Without one, tap a number and type.
 - **Photo, video and audio** at the bottom are kept at the station you stand at. Video keeps its depth on a phone that measures it.
-- **Tap a station** to write a note, or see and add its pictures, clips and recordings.
+- **Tap a station** to write a note and see its pictures, clips and recordings. While its card is open, the camera, video and mic below add to that station.
 - **The arrow back** shows the shot before. Tap its numbers or names to correct them.
 
 Devices on the trip sync by themselves while they are near each other.

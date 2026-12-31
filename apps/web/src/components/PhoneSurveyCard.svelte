@@ -23,7 +23,7 @@
 
   /** `walls`: L R U D (Settings > Display; the X1's splays are the walls, so it is off unless asked for). `strip`: all of it in one row, for the iPad in the cave (components/PadCave.svelte, which shows the names). `icons`: no
    *  button text, closed up around the icons. */
-  let { strip = false, icons = false, walls = true, phone = false }: { strip?: boolean; icons?: boolean; walls?: boolean; phone?: boolean } = $props();
+  let { strip = false, icons = false, walls = true, phone = false, aim = null }: { strip?: boolean; icons?: boolean; walls?: boolean; phone?: boolean; aim?: { id: string; label: string } | null } = $props();
 
   let open = $state(true);
   const linked = $derived(isLinked(survey.status));
@@ -192,7 +192,7 @@
 {/snippet}
 
 {#if strip}
-<section class="pad" class:icons class:one={!walls && !phone} class:phone aria-label="Survey">
+<section class="pad" class:aimed={!!aim} class:icons class:one={!walls && !phone} class:phone aria-label="Survey">
   {#if past}
     {#if review.error}<div class="up"><p class="msg">{review.error}</p></div>{/if}
   {:else if typed || survey.status === 'lost' || survey.sweep || held || survey.stored.length || survey.message}
@@ -216,9 +216,9 @@
     {/each}{/if}
   </div>
   <div class="acts">
-    <CameraButton strip station={pastStation} scope="notebook" mode="photo" label="Photo" />
-    <CameraButton strip station={pastStation} scope="notebook" mode="clip" label="Clip" />
-    <NoteButton strip station={pastStation} scope="notebook" />
+    <CameraButton strip station={aim ?? pastStation} scope="notebook" mode="photo" label="Photo" />
+    <CameraButton strip station={aim ?? pastStation} scope="notebook" mode="clip" label="Clip" />
+    <NoteButton strip station={aim ?? pastStation} scope="notebook" />
     <button class="act" onclick={previousShot} disabled={past ? tripShots()[0] === review.shot : !survey.log.length && !cave.trip}><ChevronLeft size={20} /><span>Previous</span></button>
     {#if past && newest}<button class="next past" onclick={latest} aria-label="Latest">{#if !icons}Latest{/if}<ChevronLast size={24} /></button>
     {:else if past}<span class="ahead">
@@ -370,6 +370,7 @@
   .icons .next { min-width: 88px; }
   .icons .ahead { width: 88px; }
   .icons .ahead .next { min-width: 0; }
+  .aimed .acts > :global(:is(.cam, .note) > button) { color: var(--accent); }
   /* the phone: the reading over the buttons, finger sized */
   .pad.phone { --bar: 44px; flex-direction: column; }
   .phone .nums { flex: none; height: 38px; border-bottom: 1px solid var(--line); }

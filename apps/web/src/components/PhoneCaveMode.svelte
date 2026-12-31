@@ -67,6 +67,8 @@
     void cave.version;
     return engine.editState(DRAW_VIEW[view]).undo;
   });
+  /** The station whose card is open: the camera, video and mic below work on it instead of the one stood at. */
+  let aim = $state<{ id: string; label: string } | null>(null);
   const undo = () => engine.undo(DRAW_VIEW[view]) && changed();
 
   // looking back with Previous shot: the names are the old shot's, and a change renames that shot
@@ -103,7 +105,7 @@
   <div class="sketch">
     <PhoneSketch live={false} caveBar />
     <PhoneTools {left} />
-    <div class="props"><PadProps docked /></div>
+    <div class="props"><PadProps docked bind:aim /></div>
     {#if recorder.on}<div class="rec"><RecordingBar slim /></div>{/if}
     {#if choosing}
       <button class="scrim" aria-label="Close" onclick={() => (choosing = false)}></button>
@@ -114,11 +116,11 @@
   </div>
 
   <div class="foot">
-    {#if caveMode.primary}<PhoneSurveyCard strip phone icons walls={showWalls()} />{:else}
-      <div class="media" role="group" aria-label="At {survey.standing || survey.state.from || 'the standing station'}">
-        <CameraButton scope="notebook" mode="photo" strip label="Photo" />
-        <CameraButton scope="notebook" mode="clip" strip label="Video" />
-        <NoteButton scope="notebook" strip />
+    {#if caveMode.primary}<PhoneSurveyCard strip phone {aim} icons walls={showWalls()} />{:else}
+      <div class="media" class:aimed={!!aim} role="group" aria-label="At {aim?.label || survey.standing || survey.state.from || 'the standing station'}">
+        <CameraButton scope="notebook" mode="photo" strip station={aim ?? undefined} label="Photo" />
+        <CameraButton scope="notebook" mode="clip" strip station={aim ?? undefined} label="Video" />
+        <NoteButton scope="notebook" strip station={aim ?? undefined} />
       </div>
     {/if}
   </div>
@@ -140,6 +142,7 @@
   .out { touch-action: none; -webkit-touch-callout: none; background: linear-gradient(to right, var(--accent) calc(var(--held) * 100%), transparent 0); }
   .sketch { flex: 1; min-height: 0; position: relative; }
   .props { position: absolute; inset: 0; z-index: 34; pointer-events: none; }
+  .aimed :global(:is(.cam, .note) > button) { color: var(--accent); }
   .rec { position: absolute; left: 0; right: 0; bottom: 0; z-index: 35; }
   .scrim { position: absolute; inset: 0; z-index: 36; border: 0; background: none; }
   .views { position: absolute; right: 92px; top: 0; z-index: 37; min-width: 140px; background: var(--panel); border: 1px solid var(--line); border-top: 0; }

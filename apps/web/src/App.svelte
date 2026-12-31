@@ -434,7 +434,7 @@
   <TripSheet /><!-- one trip sheet for the phone and the desktop -->
   <MovedPage bind:open={moved} />
   <ContextMenu />
-  <SelectionCycle />
+  {#if !phone.on}<SelectionCycle />{/if}<!-- a finger picks the nearest thing: no list of what else is there -->
   <TextEditor />
   <SyncDetails />
   {#if info?.error}

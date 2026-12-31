@@ -12,7 +12,7 @@ The Photos panel shows the photos taken at stations: a squeeze, a formation, a l
 
 ## How to use it
 
-1. On the [phone](phone), press the camera at the bottom, or tap a station and press **Photo**. Take the picture with the phone's camera, or choose one from the library. The photo is saved to the station you stand at, and a sheet opens: type a caption if you like, change the station if it is wrong, press **Retake** for a better picture, or **Done** to go back to surveying.
+1. On the [phone](phone), press the camera at the bottom, or tap another station first to take it there. Take the picture with the phone's camera, or choose one from the library. The photo is saved to the station you stand at, and a sheet opens: type a caption if you like, change the station if it is wrong, press **Retake** for a better picture, or **Done** to go back to surveying.
 2. To see photos on the phone, tap their station: its pictures are on the card.
 3. On the desktop, open **Photos** from the View tab. Pick a station on the [Map](map) or in [Stations](stations) to see its photos large, with a strip of the others below.
 4. To add pictures on the desktop, pick a station, then choose **Add photos…** or drop pictures on the panel.

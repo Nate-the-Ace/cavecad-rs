@@ -12,7 +12,7 @@ The Notes panel holds the voice notes recorded at stations: say what you see ins
 
 ## How to use it
 
-1. On the [phone](phone), press the microphone at the bottom and talk, or tap a station and press **Audio**. Press it again to stop. A red bar shows how loud it hears you and the time. You can keep surveying while it records; a shot from the instrument still lands. A note stops by itself after 5 minutes.
+1. On the [phone](phone), press the microphone at the bottom and talk, or tap another station first to record there. Press it again to stop. A red bar shows how loud it hears you and the time. You can keep surveying while it records; a shot from the instrument still lands. A note stops by itself after 5 minutes.
 2. When it stops, the note is saved, and a sheet opens: play it back, type a title if you like, change the station if it is wrong, press **Re-record** to say it again, or **Done** to go back to surveying.
 3. Where your device can turn speech into text on the device itself (an iPhone, iPad or Mac that supports it, or an Android phone with Android 13 or later), the sheet also shows **Text**: the words appear while the device makes them, and you can correct them. The recording never leaves the device to be transcribed. Where the device cannot do this, only the recording is kept.
 4. To hear a note on the phone, tap its station: its recordings are on the card. Tap one to play it.

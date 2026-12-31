@@ -19,7 +19,8 @@
   import { FEW, along, placeAt, readPlace } from '../lib/pad-props';
 
   /** `docked`: the phone's: a card across the bottom, never moved or folded, that also shows what a station holds. */
-  let { docked = false }: { docked?: boolean } = $props();
+  /** `aim`: the one station picked, for the phone's own camera, video and mic under the card, which then work on it. */
+  let { docked = false, aim = $bindable(null) }: { docked?: boolean; aim?: { id: string; label: string } | null } = $props();
 
   const KEY = 'cavecad.padprops';
   const kept = readPlace(localStorage.getItem(KEY));
@@ -56,6 +57,9 @@
   });
   const station = $derived(one?.type === 'station' ? { id: one.id, label: (one.data as { label: string }).label } : null);
   const holds = $derived(docked && station ? heldAt(station.id, photos.list, voice.list) : []);
+  $effect(() => {
+    aim = station;
+  });
   let looking = $state('');
   const drawn = $derived(subjects.length > 0 && subjects.every((s) => s.type === 'drawn'));
 
@@ -133,11 +137,11 @@
             {/each}
           </div>
         {/if}
-        {#if station}
+        {#if station && !docked}
           <div class="acts take">
             <CameraButton {scope} mode="photo" strip {station} label="Photo" />
-            <CameraButton {scope} mode="clip" strip {station} label={docked ? 'Video' : 'Clip'} />
-            <NoteButton {scope} strip {station} label={docked ? 'Audio' : undefined} />
+            <CameraButton {scope} mode="clip" strip {station} label="Clip" />
+            <NoteButton {scope} strip {station} />
           </div>
         {:else if drawn}
           <div class="acts"><button class="del" onclick={remove}><Trash2 size={20} /> Delete</button></div>
@@ -154,7 +158,7 @@
   .win { --p-font-input: 17px; --p-hit: 44px; --radius: 0px; position: absolute; pointer-events: auto; width: 304px; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
   .win.docked { left: 0; right: 0; width: 100%; border-width: 2px 0 0; box-shadow: none; }
   .second { display: contents; }
-  /* the phone's station card, two rows: name, note and close; then the camera, video and mic with what the station holds */
+  /* the phone's station card, two rows: name, note and close; then what the station holds, if anything */
   .win.bare { flex-flow: row wrap; }
   .bare .bar { display: contents; }
   .bare .bar b { order: 1; flex: none; max-width: 40%; height: 44px; line-height: 44px; padding: 0 12px; }
@@ -163,14 +167,10 @@
   .bare .body :global(.line) { border: 0; }
   .bare .body :global(.line span) { display: none; }
   .bare .body :global(.line b:empty::before) { content: 'Note'; color: var(--muted); }
-  .bare .second { order: 4; display: flex; flex: 0 0 100%; min-width: 0; border-top: 1px solid var(--line); }
-  .bare .take { order: 1; flex: none; display: flex; border: 0; }
-  .bare .take :global(:is(.cam, .note) > button) { width: 58px; border: 0; border-right: 1px solid var(--line); }
-  .bare .take :global(:is(.cam, .note) > button > span) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .bare .holds { order: 2; flex: 1; min-width: 0; border: 0; }
+  .bare .second { order: 4; display: flex; flex: 0 0 100%; min-width: 0; }
+  .bare .holds { flex: 1; min-width: 0; }
   .docked .bar { height: 44px; padding-left: 10px; cursor: default; }
   .docked .bar button { width: 46px; }
-  .docked .take :global(:is(.cam, .note) > button) { min-height: 44px; font-size: 17px; font-weight: 600; }
   .holds { flex: none; display: flex; gap: 0; overflow-x: auto; border-top: 1px solid var(--line); }
   .holds button { flex: none; min-width: 44px; height: 44px; padding: 0 10px; display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-right: 1px solid var(--line); border-radius: 0; background: var(--panel-2); font-size: 16px; font-variant-numeric: tabular-nums; }
   .holds img { height: 44px; width: 44px; margin: 0 -10px; object-fit: cover; }

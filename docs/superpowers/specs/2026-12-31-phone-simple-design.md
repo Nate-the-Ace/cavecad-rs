@@ -36,3 +36,14 @@ simplified". The phone had 17 screens behind one menu. The iPad's new in-cave lo
   `CameraButton`, `NoteButton`), so the phone and the iPad do not drift apart.
 - Nothing changes in the cave file. A caver's unsent work must stay reachable: the Start screen shows a cave with changes
   not sent anywhere yet, and Repair opens by itself for a damaged cave.
+
+## Room for the sketch (Nathan, 2026-12-31, after trying it in the simulator)
+
+- Bars and tools are 44 points, the reading row 38. Everything is square and flat.
+- A tapped station's card is one row: its name, its note and close. A second row shows only when the station holds
+  pictures, clips or recordings. The note is one line; a tap opens a text box at the top.
+- While that card is open, the camera, video and mic at the bottom (then in the accent colour) work on that station.
+- A station's status (its lead mark) and its other settings are not on the phone; the iPad and the computer have them.
+- Danger is three rows: note and Done, then the six hazards three across. Placing one is one Undo when nothing was said
+  of it, and naming it is one more.
+- Going in is six rows: the X1 and Connect share one, the trip and where it starts share one.
