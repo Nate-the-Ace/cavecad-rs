@@ -1279,15 +1279,12 @@ fn a_leg_shot_before_a_trip_is_open_waits_for_one() {
     let mut book = Book::new();
     let mut s = Session::new();
     s.connected(true);
-    for _ in 0..3 {
-        s.reading(&mut book, r(5.0, 100.0, 2.0));
-    }
-    s.settle_now(&mut book);
-    assert_eq!(
-        s.snapshot(&book).held.len(),
-        1,
-        "three close shots, one leg"
-    );
+    s.set_leg_flag(true);
+    s.reading(&mut book, r(5.0, 100.0, 2.0));
+    s.reading(&mut book, r(5.0, 100.0, 2.0));
+    assert_eq!(s.snapshot(&book).held.len(), 2, "each shot is shown");
+    s.reading(&mut book, flagged(5.0, 100.0, 2.0));
+    assert_eq!(s.snapshot(&book).held.len(), 1, "three shots, one leg");
     s.accept(&mut book);
     s.link_down();
     assert_eq!(s.snapshot(&book).held.len(), 1, "still waiting");
@@ -1297,4 +1294,162 @@ fn a_leg_shot_before_a_trip_is_open_waits_for_one() {
     s.accept(&mut book);
     assert_eq!(book.leg_names(), "A1-A2");
     assert!(s.snapshot(&book).held.is_empty());
+}
+
+/// A shot the X1 flags: the one that completes a leg.
+fn flagged(distance: f64, azimuth: f64, inclination: f64) -> Reading {
+    Reading {
+        leg: Some(true),
+        ..r(distance, azimuth, inclination)
+    }
+}
+
+/// An X1 session: the instrument's flag is what makes a leg.
+fn x1(book: &Book, backsights: bool) -> Session {
+    let mut s = session(book, true, backsights);
+    s.set_leg_flag(true);
+    s
+}
+
+/// Two shots and the one the X1 flags, all of one leg.
+fn shoot_leg(s: &mut Session, book: &mut Book, azimuth: f64, inclination: f64) {
+    s.reading(book, r(5.0, azimuth, inclination));
+    s.reading(book, r(5.0, azimuth, inclination));
+    s.reading(book, flagged(5.0, azimuth, inclination));
+}
+
+fn counts(book: &Book) -> (usize, usize) {
+    (book.legs().len(), book.splays().len())
+}
+
+/// Nathan, 2026-12-31: every shot shows as a splay at once, and only the X1's own word folds them into a leg.
+#[test]
+fn every_shot_shows_at_once_and_the_x1_folds_three_into_a_leg() {
+    let mut book = Book::new();
+    let mut s = x1(&book, false);
+    s.reading(&mut book, r(2.0, 10.0, 0.0));
+    assert_eq!(book.splays(), ["A1"], "a splay, at once");
+    s.reading(&mut book, r(5.00, 100.0, 2.0));
+    s.reading(&mut book, r(5.01, 100.2, 2.1));
+    assert_eq!(counts(&book), (0, 3));
+    s.reading(&mut book, flagged(5.02, 100.4, 2.2));
+    assert_eq!(book.leg_names(), "A1-A2");
+    assert_eq!(book.splays(), ["A1"], "only the real splay is left");
+    let leg = &book.legs()[0].2;
+    assert!(near(leg.distance, 5.01, 1e-6) && near(leg.az_fs, 100.2, 1e-3));
+    let snap = s.snapshot(&book);
+    assert_eq!(snap.log.len(), 2);
+    assert_eq!(snap.state.from, "A2", "and the surveyor moves on");
+    // the fourth that still agrees refines the leg
+    s.reading(&mut book, flagged(5.05, 100.2, 2.1));
+    assert_eq!(counts(&book), (1, 1));
+    assert!(near(book.legs()[0].2.distance, 5.02, 1e-6));
+}
+
+#[test]
+fn close_shots_the_x1_does_not_call_a_leg_stay_splays() {
+    let mut book = Book::new();
+    let mut s = x1(&book, false);
+    for _ in 0..4 {
+        s.reading(&mut book, r(5.0, 100.0, 2.0));
+    }
+    assert_eq!(counts(&book), (0, 4));
+    // its word covers that shot and the two before it, no more
+    s.reading(&mut book, flagged(5.0, 100.0, 2.0));
+    assert_eq!(counts(&book), (1, 2));
+}
+
+#[test]
+fn a_leg_and_its_splays_are_one_undo_step() {
+    let mut book = Book::new();
+    let mut s = x1(&book, false);
+    shoot_leg(&mut s, &mut book, 100.0, 2.0);
+    book.history.undo(&mut book.doc).unwrap();
+    assert_eq!(counts(&book), (0, 2));
+    book.history.redo(&mut book.doc).unwrap();
+    assert_eq!(counts(&book), (1, 0));
+    // taking the leg back takes it all back
+    assert!(s.undo_last(&mut book));
+    assert_eq!(book.edits(), 0);
+    assert_eq!(s.snapshot(&book).state.from, "A1");
+}
+
+#[test]
+fn a_backsight_is_still_found_when_its_first_shots_came_as_splays() {
+    let mut book = Book::new();
+    let mut s = x1(&book, true);
+    shoot_leg(&mut s, &mut book, 100.0, 2.0);
+    shoot_leg(&mut s, &mut book, 280.0, -2.0);
+    assert_eq!(book.leg_names(), "A1-A2");
+    assert!(near(book.legs()[0].2.az_bs, 280.0, 1e-3));
+    assert!(book.splays().is_empty());
+    assert_eq!(s.snapshot(&book).state.from, "A2");
+}
+
+#[test]
+fn a_leg_that_is_refused_leaves_its_splays() {
+    let mut book = Book::new();
+    let mut s = x1(&book, false);
+    s.set_names("A1", "");
+    shoot_leg(&mut s, &mut book, 100.0, 2.0);
+    assert_eq!(counts(&book), (0, 2));
+    assert!(s.snapshot(&book).message.contains("Name the station"));
+    // and nothing of it is left over for the next edit
+    s.reading(&mut book, r(3.0, 10.0, 0.0));
+    assert_eq!(counts(&book), (0, 3));
+}
+
+#[test]
+fn a_dropped_link_or_a_deleted_splay_does_not_spoil_the_leg() {
+    let mut book = Book::new();
+    let mut s = x1(&book, false);
+    s.reading(&mut book, r(5.0, 100.0, 2.0));
+    let first = book.doc.ids_of(cave_doc::Kind::Shot)[0];
+    let gone = cave_notebook::remove_shot(&book.doc, first).unwrap();
+    book.commit(gone).unwrap();
+    s.reading(&mut book, r(5.0, 100.0, 2.0));
+    s.link_down();
+    s.connected(true);
+    s.reading(&mut book, flagged(5.0, 100.0, 2.0));
+    assert_eq!(counts(&book), (1, 0));
+}
+
+#[test]
+fn a_name_typed_between_the_shots_of_a_leg_is_kept() {
+    let mut book = Book::new();
+    let mut s = x1(&book, false);
+    s.reading(&mut book, r(5.0, 100.0, 2.0));
+    s.set_names("A1", "B7");
+    s.reading(&mut book, r(5.0, 100.0, 2.0));
+    s.reading(&mut book, flagged(5.0, 100.0, 2.0));
+    assert_eq!(book.leg_names(), "A1-B7");
+}
+
+/// The three legs of a real X1: of the first leg's six shots it flagged the fourth and the fifth.
+#[test]
+fn the_real_x1_legs_are_the_shots_it_flagged() {
+    use cave_instrument::link::X1Link;
+    let packets = capture("x1-2026-11-13-legs-and-two-sweeps.json");
+    let mut book = Book::new();
+    let mut s = x1(&book, false);
+    let mut link = X1Link::new("x1");
+    for p in &packets[52..] {
+        feed(&mut s, &mut book, link.on_frame(p, "notify"));
+    }
+    let tapes: Vec<f64> = book.legs().iter().map(|l| l.2.distance.unwrap()).collect();
+    assert_eq!(tapes.len(), 3, "{}", book.leg_names());
+    for (got, want) in tapes.iter().zip([1.808, 2.096, 3.894]) {
+        assert!((got - want).abs() < 0.003, "{tapes:?}");
+    }
+}
+
+/// Splays that measure walls (LRUD) wait until it is known they are no leg: a leg must not overwrite the walls.
+#[test]
+fn in_lrud_a_leg_never_becomes_a_wall() {
+    let mut book = Book::new();
+    let mut s = x1(&book, false);
+    s.set_mode(&book, Mode::Lrud);
+    shoot_leg(&mut s, &mut book, 100.0, 2.0);
+    let snap = s.snapshot(&book);
+    assert_eq!((snap.log.len(), book.legs().len()), (1, 1));
 }

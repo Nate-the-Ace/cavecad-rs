@@ -3,10 +3,11 @@
 //! leg flag). So: shots that are close to the one before join a group; a group of three (or one the device
 //! flags as a leg) is ONE leg, whose reading is the average of its shots; any other shot is a splay.
 //!
-//! Two things the real instrument has to settle (docs/CAVWAY-X1.md, UNVERIFIED): whether all three shots of
-//! a leg carry the flag or only one, and how close "close" is for the device. This code does not depend on the
-//! first: it decides by closeness and treats the flag as an extra vote (a flagged shot makes a leg at once,
-//! whatever our count). The second is [`is_close`], one function with its numbers named, to be adjusted.
+//! The real X1 flags the shot that completes the leg (the third, and each one that goes on agreeing), and its own test
+//! is stricter than [`is_close`] (docs/CAVWAY-X1.md). So there are two ways to take shots:
+//! [`LegAssembler::push_live`] reports every shot as a splay at once and then the leg they turn out to be, on the X1's
+//! word alone or, for an instrument with no flag, on the count; [`LegAssembler::push`] holds shots back until it is
+//! settled what they are, by closeness with the flag as an extra vote.
 
 use crate::{Mark, Reading, angle_gap, mod360, tidy};
 use serde::{Deserialize, Serialize};
@@ -100,6 +101,8 @@ struct Group {
     shots: Vec<Reading>,
     /// The leg has been reported.
     leg: bool,
+    /// Its shots were reported as splays as they came ([`LegAssembler::push_live`]): nothing of it waits.
+    live: bool,
 }
 
 /// The mark of a leg: the last real mark any of its shots carries (the surveyor sets it while the laser is
@@ -206,6 +209,7 @@ impl LegAssembler {
             id: self.counter,
             shots: vec![shot],
             leg: false,
+            live: false,
         };
         // A shot the device itself flags as a leg is one, even alone: the device knows what it counted.
         if fresh.shots[0].leg == Some(true) {
@@ -214,6 +218,68 @@ impl LegAssembler {
         }
         self.group = Some(fresh);
         out
+    }
+
+    /// Takes the next shot and reports it at once: a splay, until a leg is confirmed. A [`LegEvent::Leg`] then replaces
+    /// the splays its earlier shots were reported as ([`LegAssembler::merged`]). With `by_flag` only the instrument's
+    /// own flag confirms a leg (the X1: the flagged shot and the two before it); without, three close shots do.
+    pub fn push_live(&mut self, shot: Reading, by_flag: bool) -> Vec<LegEvent> {
+        if shot.lrud.is_some() || shot.scan == Some(true) {
+            return self.push(shot);
+        }
+        // shots that were being held back (another mode) are settled first
+        let mut out = if self.group.as_ref().is_some_and(|g| !g.live) {
+            self.settle()
+        } else {
+            Vec::new()
+        };
+        let near = self
+            .group
+            .as_ref()
+            .is_some_and(|g| is_close(&g.shots[g.shots.len() - 1], &shot));
+        if !near {
+            self.group = None;
+        }
+        let counter = &mut self.counter;
+        let g = self.group.get_or_insert_with(|| {
+            *counter += 1;
+            Group {
+                id: *counter,
+                shots: Vec::new(),
+                leg: false,
+                live: true,
+            }
+        });
+        let flagged = shot.leg == Some(true);
+        g.shots.push(shot.clone());
+        if g.leg {
+            out.push(Self::event(g, true));
+        } else if flagged || (!by_flag && g.shots.len() >= SHOTS_PER_LEG) {
+            // close shots before the ones that made the leg stay the splays they are
+            let from = g.shots.len().saturating_sub(SHOTS_PER_LEG);
+            g.shots.drain(..from);
+            g.leg = true;
+            out.push(Self::event(g, false));
+        } else {
+            out.push(LegEvent::Splay { reading: shot });
+        }
+        out
+    }
+
+    /// The shots a leg just reported by [`LegAssembler::push_live`] was made of besides its last: each was reported as a
+    /// splay before.
+    pub fn merged(&self) -> &[Reading] {
+        match &self.group {
+            Some(g) if g.live && g.leg => &g.shots[..g.shots.len() - 1],
+            _ => &[],
+        }
+    }
+
+    /// Forgets shots being held back, not a live group: the third shot of a leg may come after a dropped link.
+    pub fn reset_waiting(&mut self) {
+        if self.group.as_ref().is_some_and(|g| !g.live) {
+            self.group = None;
+        }
     }
 
     /// Nothing more is coming for now (the surveyor paused): what is waiting is splays.
@@ -232,13 +298,13 @@ impl LegAssembler {
     pub fn waiting(&self) -> usize {
         self.group
             .as_ref()
-            .filter(|g| !g.leg)
+            .filter(|g| !g.leg && !g.live)
             .map_or(0, |g| g.shots.len())
     }
 
     fn settle(&mut self) -> Vec<LegEvent> {
         match self.group.take() {
-            Some(g) if !g.leg => g
+            Some(g) if !g.leg && !g.live => g
                 .shots
                 .into_iter()
                 .map(|reading| LegEvent::Splay { reading })
