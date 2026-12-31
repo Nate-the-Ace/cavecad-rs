@@ -1586,7 +1586,7 @@ const rawEngine = {
   sketchAnchor: (stations: Mark[], pts: [number, number][], kind: string, widths: number[] | null): Anchored | null => JSON.parse(sketch_anchor(JSON.stringify(stations), JSON.stringify(pts), kind, JSON.stringify(widths))),
   sketchPlace: (stations: Mark[], stroke: Anchored): [number, number][] | null => JSON.parse(sketch_place(JSON.stringify(stations), JSON.stringify(stroke))),
   /** Every page with matches and the trips it goes with (the trips of the stations it is matched to, worked out, never stored). */
-  scanPageTrips: (): { path: string; trips: string[] }[] => JSON.parse(scan_page_trips()),
+  scanPageTrips: (): { path: string; trips: string[]; home: string | null }[] => JSON.parse(scan_page_trips()),
   /** The trip a page's matches, outlines and looks are kept on (or go to: the first trip of `station`, else the first trip); '' with no trips. Where they are kept, not the page's trips. */
   scanHolder: (path: string, station = ''): string => scan_holder(path, station),
   /** Every page the cave keeps something for (matches, an outline, a look, an old link): the pages that go inside the cave file. */

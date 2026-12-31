@@ -119,6 +119,9 @@ pub struct PageTrips {
     pub path: String,
     /// Its trips, in trip order. Empty: not placed (or placed only on spots no station marks).
     pub trips: Vec<Id>,
+    /// The one trip it is listed under: the first that alone surveyed a station on it, else the first of `trips`.
+    /// A station two trips share (a tie-in) does not decide it.
+    pub home: Option<Id>,
 }
 
 /// Every page with matches, and its trips (the trips of the stations its spots are matched to, in
@@ -129,14 +132,21 @@ pub fn all_page_trips(doc: &Document) -> Vec<PageTrips> {
     matched_stations(doc)
         .into_iter()
         .map(|(path, stations)| {
-            let mine: BTreeSet<Id> = stations
+            let of: Vec<&BTreeSet<Id>> = stations.iter().filter_map(|s| sets.get(s)).collect();
+            let mine: BTreeSet<Id> = of.iter().flat_map(|t| t.iter().copied()).collect();
+            let alone: BTreeSet<Id> = of
                 .iter()
-                .filter_map(|s| sets.get(s))
-                .flatten()
-                .copied()
+                .filter(|t| t.len() == 1)
+                .flat_map(|t| t.iter().copied())
                 .collect();
-            let trips = order.iter().copied().filter(|t| mine.contains(t)).collect();
-            PageTrips { path, trips }
+            let trips: Vec<Id> = order.iter().copied().filter(|t| mine.contains(t)).collect();
+            let home = trips
+                .iter()
+                .copied()
+                .find(|t| alone.contains(t))
+                .or(trips.first().copied());
+
+            PageTrips { path, trips, home }
         })
         .collect()
 }
@@ -852,5 +862,27 @@ mod tests {
 
     fn doc_trims_on(doc: &Document, trip: Id) -> Vec<Id> {
         trims_on(doc, trip).into_values().collect()
+    }
+
+    #[test]
+    fn a_page_is_listed_under_one_trip_and_a_tie_in_does_not_decide_it() {
+        let home = |c: &Cave| all_page_trips(&c.doc)[0].home;
+        // stations of both trips: the first
+        let mut c = cave();
+        let (t1, t2, a, tie, st2) = (c.t1, c.t2, c.a, c.b, c.c);
+        matched(&mut c.doc, t1, "map", "p.png", a);
+        matched(&mut c.doc, t1, "map", "p.png", st2);
+        assert_eq!(home(&c), Some(t1));
+        // the tie-in and a station of trip 2 alone: trip 2, though the tie-in is on trip 1 too
+        let mut c = cave();
+        matched(&mut c.doc, t2, "map", "p.png", tie);
+        assert_eq!(
+            home(&c),
+            Some(t1),
+            "only a shared station: the first of its trips"
+        );
+        matched(&mut c.doc, t2, "map", "p.png", st2);
+        assert_eq!(page_trips(&c.doc, "p.png"), vec![t1, t2]);
+        assert_eq!(home(&c), Some(t2));
     }
 }

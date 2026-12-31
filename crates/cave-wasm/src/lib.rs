@@ -3913,7 +3913,7 @@ pub fn trip_detail(trip: &str) -> String {
 
 // ---- Scans -----------------------------------------------------------------------------------
 
-/// Every page with matches and the trips it goes with, as JSON `[{path, trips}]` (pages in path order,
+/// Every page with matches and the trips it goes with, as JSON `[{path, trips, home}]` (`home` the one trip it is listed under; pages in path order,
 /// trips in trip order): the trips of the stations its spots are matched to, worked out, never stored.
 #[wasm_bindgen]
 pub fn scan_page_trips() -> String {
