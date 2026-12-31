@@ -148,38 +148,38 @@
   .sec-head { display: flex; align-items: center; gap: 8px; }
   .grow { flex: 1; min-width: 0; }
   .sec { font-weight: 600; color: var(--text-strong); }
-  .hint { margin: 0; color: var(--muted); font-size: 12px; }
+  .hint { margin: 0; color: var(--muted); font-size: var(--small, 12px); }
   .bad { color: var(--danger); }
-  .btn { display: inline-flex; align-items: center; padding: 5px 10px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: 12px; white-space: nowrap; }
+  .btn { display: inline-flex; align-items: center; padding: 5px 10px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: var(--small, 12px); white-space: nowrap; }
   .btn:disabled { opacity: 0.5; cursor: default; }
-  .meter-row { display: flex; justify-content: space-between; font-size: 13px; }
-  .meter { height: 8px; border-radius: 4px; background: var(--panel-2); overflow: hidden; border: 1px solid var(--line); }
+  .meter-row { display: flex; justify-content: space-between; font-size: var(--fs, 13px); }
+  .meter { height: 8px; border-radius: var(--sq, 4px); background: var(--panel-2); overflow: hidden; border: 1px solid var(--line); }
   .meter div { height: 100%; background: #378add; }
   .donut-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
   .donut { width: 150px; height: 150px; flex-shrink: 0; }
   .donut circle { fill: none; stroke-width: 14; }
   .donut .track { stroke: var(--panel-2); }
-  .donut .big { text-anchor: middle; font-size: 10px; font-weight: 600; fill: var(--text-strong); }
+  .donut .big { text-anchor: middle; font-size: var(--small, 10px); font-weight: 600; fill: var(--text-strong); }
   .donut .small { text-anchor: middle; font-size: 6.5px; fill: var(--muted); }
-  .legend { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+  .legend { list-style: none; margin: 0; padding: 0; flex: 1; min-width: 200px; display: flex; flex-direction: column; gap: 6px; font-size: var(--fs, 13px); }
   .legend li { display: flex; align-items: center; gap: 8px; }
   .legend .muted { color: var(--muted); }
-  .sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; flex-shrink: 0; }
+  .sw { width: 10px; height: 10px; border-radius: var(--sq, 2px); display: inline-block; flex-shrink: 0; }
   .sw.none { border: 1px dashed var(--line); }
-  .num { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; white-space: nowrap; }
-  .kinds { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
+  .num { font-variant-numeric: tabular-nums; color: var(--muted); font-size: var(--small, 12px); white-space: nowrap; }
+  .kinds { display: flex; gap: 12px; flex-wrap: wrap; font-size: var(--small, 12px); color: var(--muted); }
   .kinds > span { display: inline-flex; align-items: center; gap: 4px; }
   .list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); }
   .list > li + li { border-top: 1px solid var(--line); }
-  .person, .sys { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) auto; gap: 10px; align-items: center; width: 100%; padding: 8px 10px; background: none; border: 0; color: var(--text); font: inherit; font-size: 13px; text-align: left; }
+  .person, .sys { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 2fr) auto; gap: 10px; align-items: center; width: 100%; padding: 8px 10px; background: none; border: 0; color: var(--text); font: inherit; font-size: var(--fs, 13px); text-align: left; }
   .person { cursor: pointer; }
   .person:hover { background: var(--accent-bg); }
   .sys { color: var(--muted); }
   .who { display: flex; flex-direction: column; min-width: 0; }
   .who > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .who .hint { line-height: 1.3; }
-  .bar { display: flex; gap: 2px; height: 10px; border-radius: 3px; overflow: hidden; background: var(--panel-2); }
+  .bar { display: flex; gap: 2px; height: 10px; border-radius: var(--sq, 3px); overflow: hidden; background: var(--panel-2); }
   .bar > span { height: 100%; }
-  .caves { list-style: none; margin: 0; padding: 4px 10px 8px 20px; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+  .caves { list-style: none; margin: 0; padding: 4px 10px 8px 20px; display: flex; flex-direction: column; gap: 3px; font-size: var(--small, 12px); }
   .caves li { display: flex; gap: 8px; }
 </style>

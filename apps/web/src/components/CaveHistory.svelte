@@ -82,7 +82,7 @@
 </script>
 
 <div class="veil" role="presentation"></div>
-<div class="hist" role="dialog" aria-modal="true" aria-label="Open an earlier version of {name}">
+<div class="hist dwin" role="dialog" aria-modal="true" aria-label="Open an earlier version of {name}">
   <h3 title="Pick the last edit to keep: the version has it and everything before it, and nothing after">An earlier version of {name}</h3>
   {#if problem}<p class="err" role="alert">{problem}</p>{/if}
   {#if !history && !problem}<p class="note">Reading its history…</p>{/if}
@@ -117,25 +117,25 @@
 
 <style>
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 60; }
-  .hist { position: fixed; z-index: 61; left: 8px; right: 8px; top: 8vh; bottom: 8vh; display: flex; flex-direction: column; gap: 6px; padding: 12px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; max-width: 560px; margin: 0 auto; }
+  .hist { position: fixed; z-index: 61; left: 8px; right: 8px; top: 8vh; bottom: 8vh; display: flex; flex-direction: column; gap: 6px; padding: 12px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--sq, 10px); max-width: 560px; margin: 0 auto; }
   h3 { margin: 0; font-size: 15px; }
-  .note { margin: 0; color: var(--muted); font-size: 12px; }
+  .note { margin: 0; color: var(--muted); font-size: var(--small, 12px); }
   .prev { color: var(--text); }
   .ok { color: var(--accent); }
-  .err { margin: 0; color: var(--danger); font-size: 12px; }
+  .err { margin: 0; color: var(--danger); font-size: var(--small, 12px); }
   .list { flex: 1 1 0; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
-  .entry { display: flex; flex-direction: column; border-radius: 6px; background: var(--panel-2); }
+  .entry { display: flex; flex-direction: column; border-radius: var(--sq, 6px); background: var(--panel-2); }
   .entry.on { outline: 1px solid var(--accent); }
   .open { padding: 0 8px 8px; }
-  .list button { display: flex; gap: 8px; align-items: baseline; text-align: left; padding: 8px; border: 1px solid transparent; border-radius: 6px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 12px; min-height: 40px; touch-action: manipulation; }
-  .list button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); border-radius: 6px 6px 0 0; }
+  .list button { display: flex; gap: 8px; align-items: baseline; text-align: left; padding: 8px; border: 1px solid transparent; border-radius: var(--sq, 6px); background: var(--panel-2); color: var(--text); font: inherit; font-size: var(--small, 12px); min-height: 40px; touch-action: manipulation; }
+  .list button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); border-radius: var(--sq, 6px 6px 0 0); }
   .n { flex: none; color: var(--muted); min-width: 4.5em; }
   .on .n { color: inherit; }
   .w { min-width: 0; flex: 1 1 0; overflow-wrap: anywhere; }
-  .m { flex: none; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .m { flex: none; font-size: var(--small, 11px); color: var(--muted); white-space: nowrap; }
   .on .m { color: inherit; }
   .foot { display: flex; justify-content: flex-end; gap: 8px; }
-  .foot button { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); color: var(--text); font: inherit; }
+  .foot button { min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--sq, 8px); background: var(--panel-2); color: var(--text); font: inherit; }
   .foot .go { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
   .foot button:disabled { opacity: 0.5; }
 </style>

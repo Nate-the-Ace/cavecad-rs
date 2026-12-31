@@ -35,9 +35,9 @@
 
 <style>
   .marks { border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; }
-  summary { cursor: pointer; font-size: 13px; min-height: 28px; display: flex; align-items: center; }
-  .what { margin: 2px 0 4px; font-size: 12px; color: var(--muted); }
+  summary { cursor: pointer; font-size: var(--fs, 13px); min-height: 28px; display: flex; align-items: center; }
+  .what { margin: 2px 0 4px; font-size: var(--small, 12px); color: var(--muted); }
   .row { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
-  .name { min-width: 64px; font-size: 13px; }
-  select { flex: 1; min-width: 0; min-height: 34px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font: inherit; font-size: 13px; }
+  .name { min-width: 64px; font-size: var(--fs, 13px); }
+  select { flex: 1; min-width: 0; min-height: 34px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font: inherit; font-size: var(--fs, 13px); }
 </style>

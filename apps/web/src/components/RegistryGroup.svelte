@@ -412,12 +412,12 @@
   .ticks { display: grid; grid-template-rows: var(--row) var(--row); grid-auto-flow: column; row-gap: 1px; }
   .chk.part { box-shadow: inset 0 0 0 2px var(--accent); }
   .warn { color: var(--warn); cursor: help; display: inline-flex; align-items: center; padding-right: 6px; }
-  .msg { align-self: center; padding: 0 8px; color: var(--danger); font-size: 13px; }
-  .said { align-self: center; padding: 0 8px; color: var(--muted); font-size: 13px; max-width: 220px; white-space: normal; }
+  .msg { align-self: center; padding: 0 8px; color: var(--danger); font-size: var(--fs, 13px); }
+  .said { align-self: center; padding: 0 8px; color: var(--muted); font-size: var(--fs, 13px); max-width: 220px; white-space: normal; }
   .dis { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }
   fieldset.dis:disabled :is(input, select, button, label, span) { opacity: 0.5; cursor: not-allowed; }
   input.linked::placeholder { color: var(--accent); }
   .fields { display: grid; grid-template-columns: repeat(2, auto); gap: 1px; align-items: stretch; background: var(--line); }
   .fields > :global(*) { background: var(--panel); min-height: var(--row); }
-  .hint { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; max-width: 190px; padding: 0 8px; color: var(--muted); font-size: 13px; line-height: 1.2; white-space: normal; }
+  .hint { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; max-width: 190px; padding: 0 8px; color: var(--muted); font-size: var(--fs, 13px); line-height: 1.2; white-space: normal; }
 </style>

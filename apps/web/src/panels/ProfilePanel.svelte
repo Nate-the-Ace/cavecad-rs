@@ -1001,7 +1001,7 @@ import { planFrame } from '../lib/snap-types';
   });
 </script>
 
-<div class="profile" bind:this={wrap}>
+<div class="profile" data-canvas bind:this={wrap}>
   <canvas
     bind:this={canvas}
     tabindex="0"
@@ -1053,7 +1053,7 @@ import { planFrame } from '../lib/snap-types';
     }}
   ></canvas>
   <!-- in the cave the iPad has the run, undo and fit in its own bars (PadCave) -->
-  <div class="bar" class:gone={padCave.on} bind:clientHeight={barH}>
+  <div class="bar strip corner" class:gone={padCave.on} bind:clientHeight={barH}>
     <select bind:value={cave.run} aria-label="Run">
       {#each runs as r}<option value={r.key}>{r.key} · {r.stations} stations · {formatLength(r.length, cave.units)}{r.tie ? ` · from ${r.tie}` : ''}</option>{/each}
     </select>
@@ -1076,11 +1076,11 @@ import { planFrame } from '../lib/snap-types';
 <style>
   .profile { position: relative; height: 100%; overflow: hidden; background: var(--panel-2); }
   canvas { position: absolute; inset: 0; display: block; touch-action: none; outline: none; }
-  .bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; width: fit-content; max-width: calc(100% - 16px); }
-  select, button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
+  .bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--small, 12px); width: fit-content; max-width: calc(100% - 16px); }
+  select, button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
   select { max-width: 260px; }
   .show { display: flex; gap: 4px; align-items: center; color: var(--muted); }
   button:disabled { opacity: 0.4; cursor: default; }
   .bar.gone { display: none; }
-  .note { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+  .note { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; font-size: var(--small, 12px); color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 </style>

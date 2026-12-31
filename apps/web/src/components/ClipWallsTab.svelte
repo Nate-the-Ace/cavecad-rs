@@ -31,5 +31,5 @@
 <style>
   .row { align-items: center; }
   .name { min-width: 150px; padding: 0 10px; }
-  .said { margin: 0; align-self: center; padding: 0 10px; max-width: 320px; font-size: 13px; line-height: 1.3; color: var(--muted); white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .said { margin: 0; align-self: center; padding: 0 10px; max-width: 320px; font-size: var(--fs, 13px); line-height: 1.3; color: var(--muted); white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 </style>

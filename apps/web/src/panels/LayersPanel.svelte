@@ -436,16 +436,16 @@
 {#if picker}<LayerPickers at={picker} onpick={picked} onclose={() => (picker = null)} />{/if}
 
 <style>
-  .panel { display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none; background: var(--panel); font-size: 12px; }
+  .panel { display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none; background: var(--panel); font-size: var(--small, 12px); }
   .top { display: flex; gap: 4px; align-items: center; padding: 5px 6px; border-bottom: 1px solid var(--line); flex: none; }
   .filter { flex: 1; min-width: 80px; height: 24px; box-sizing: border-box; padding: 0 6px; background: var(--field); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font: inherit; }
   .ib { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; border: 0; border-radius: var(--radius); background: none; color: var(--muted); cursor: pointer; }
   .ib:hover { background: var(--panel-2); }
-  .ctx { padding: 3px 8px; font-size: 11px; color: var(--muted); border-bottom: 1px solid var(--line); background: var(--panel-2); flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ctx { padding: 3px 8px; font-size: var(--small, 11px); color: var(--muted); border-bottom: 1px solid var(--line); background: var(--panel-2); flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ctx b { color: var(--text); font-weight: 600; }
   .tbl { flex: 1; min-height: 0; overflow: auto; }
   table { border-collapse: collapse; width: 100%; }
-  thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); color: var(--muted); font-weight: 500; font-size: 10.5px; text-align: center; padding: 4px 3px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  thead th { position: sticky; top: 0; z-index: 1; background: var(--panel); color: var(--muted); font-weight: 500; font-size: var(--small, 10.5px); text-align: center; padding: 4px 3px; border-bottom: 1px solid var(--line); white-space: nowrap; }
   thead th.n { text-align: left; padding-left: 8px; }
   thead th.vp { color: var(--accent); }
   td { padding: 0 3px; height: 24px; text-align: center; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); white-space: nowrap; }
@@ -462,13 +462,13 @@
   .name { overflow: hidden; text-overflow: ellipsis; }
   .name.muted { color: var(--muted); }
   .date { color: var(--dim); font-weight: 400; margin-left: 4px; }
-  .rename { height: 20px; width: 150px; box-sizing: border-box; padding: 0 4px; background: var(--field); color: var(--text); border: 1px solid var(--accent); border-radius: 4px; font: inherit; }
-  .tg { width: 22px; height: 20px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--text); cursor: pointer; }
+  .rename { height: 20px; width: 150px; box-sizing: border-box; padding: 0 4px; background: var(--field); color: var(--text); border: 1px solid var(--accent); border-radius: var(--sq, 4px); font: inherit; }
+  .tg { width: 22px; height: 20px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--sq, 4px); background: none; color: var(--text); cursor: pointer; }
   .tg:hover { background: var(--hover); }
   .tg.off { color: var(--dim); }
   .tg.mixed { color: var(--warn); }
-  .sw { width: 14px; height: 14px; padding: 0; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.4); vertical-align: middle; cursor: pointer; }
-  .lt { padding: 0 2px; border: 0; background: none; font: inherit; font-size: 11px; color: var(--muted); cursor: pointer; }
+  .sw { width: 14px; height: 14px; padding: 0; border-radius: var(--sq, 3px); border: 1px solid rgba(0, 0, 0, 0.4); vertical-align: middle; cursor: pointer; }
+  .lt { padding: 0 2px; border: 0; background: none; font: inherit; font-size: var(--small, 11px); color: var(--muted); cursor: pointer; }
   td.over .lt { color: var(--accent); font-weight: 600; }
-  .foot { display: flex; justify-content: space-between; padding: 3px 8px; font-size: 11px; color: var(--muted); border-top: 1px solid var(--line); flex: none; }
+  .foot { display: flex; justify-content: space-between; padding: 3px 8px; font-size: var(--small, 11px); color: var(--muted); border-top: 1px solid var(--line); flex: none; }
 </style>

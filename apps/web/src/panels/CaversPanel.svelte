@@ -130,10 +130,10 @@
   .panel { display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none; }
   .bar { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--line); flex: none; }
   .bar button { display: inline-flex; align-items: center; gap: 4px; }
-  .where { font-size: 12px; color: var(--muted); }
+  .where { font-size: var(--small, 12px); color: var(--muted); }
   .grow { flex: 1; }
   .body { flex: 1; min-height: 0; overflow: auto; padding: 4px 6px; }
-  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: var(--small, 12px); }
   th { text-align: left; font-weight: 600; color: var(--muted); padding: 2px 4px; border-bottom: 1px solid var(--line); }
   td { padding: 3px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
   tr.on td { background: color-mix(in srgb, var(--accent) 18%, transparent); }
@@ -142,10 +142,10 @@
   .roles { color: var(--muted); }
   .name { padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
   .name.only { font-weight: 400; }
-  .note { display: block; color: var(--muted); font-size: 11px; }
-  .tag { margin-left: 4px; padding: 0 4px; border-radius: 3px; font-size: 10px; background: var(--panel-2); border: 1px solid var(--line); }
-  .like { margin-left: 6px; padding: 0 6px; border: 1px solid var(--warn); border-radius: 10px; background: none; color: var(--warn); font: inherit; font-size: 11px; cursor: pointer; }
+  .note { display: block; color: var(--muted); font-size: var(--small, 11px); }
+  .tag { margin-left: 4px; padding: 0 4px; border-radius: var(--sq, 3px); font-size: var(--small, 10px); background: var(--panel-2); border: 1px solid var(--line); }
+  .like { margin-left: 6px; padding: 0 6px; border: 1px solid var(--warn); border-radius: var(--sq, 10px); background: none; color: var(--warn); font: inherit; font-size: var(--small, 11px); cursor: pointer; }
   .props { flex: none; border-top: 1px solid var(--line); padding: 6px; max-height: 45%; overflow: auto; }
-  .empty, .msg { font-size: 12px; color: var(--muted); margin: 6px; }
+  .empty, .msg { font-size: var(--small, 12px); color: var(--muted); margin: 6px; }
   .compact .bar { min-height: var(--p-hit, 40px); }
 </style>

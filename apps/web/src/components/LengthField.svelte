@@ -66,10 +66,10 @@
 </span>
 
 <style>
-  .field { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
-  input { width: 7em; font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); text-align: right; }
+  .field { display: inline-flex; align-items: center; gap: 6px; font-size: var(--small, 12px); }
+  input { width: 7em; font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel); color: var(--text); text-align: right; }
   .bad input { border-color: var(--danger); }
-  .box { display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex: 1 1 0; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+  .box { display: inline-flex; align-items: center; gap: 4px; min-width: 0; flex: 1 1 0; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel); }
   .box i { flex: none; font-style: normal; color: var(--muted); }
   .box input { flex: 1 1 0; width: auto; min-width: 0; padding: 3px 0; border: 0; background: none; }
   .bad .box { border-color: var(--danger); }

@@ -64,12 +64,12 @@
 </div>
 
 <style>
-  .dset { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .dset { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs, 13px); }
   .row { display: flex; align-items: center; gap: 8px; min-height: 30px; }
   .lab { min-width: 60px; color: var(--muted); }
-  .check { gap: 8px; font-size: 13px; cursor: pointer; }
+  .check { gap: 8px; font-size: var(--fs, 13px); cursor: pointer; }
   .seg { display: flex; }
-  .seg button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); cursor: pointer; font: inherit; font-size: 12px; }
+  .seg button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); cursor: pointer; font: inherit; font-size: var(--small, 12px); }
   .seg button + button { border-left: 0; }
   .seg button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
   .seg button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
@@ -80,7 +80,7 @@
   .custom { background: conic-gradient(from 0deg, #e5484d, #f0a020, #2fb86a, #188cff, #8e6cef, #e5484d); }
   .custom.on { background: var(--sw); }
   .custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
-  .btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: 12px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: var(--small, 12px); }
   .btn:hover { background: var(--accent-bg); }
   button:focus-visible, .sw:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
 </style>

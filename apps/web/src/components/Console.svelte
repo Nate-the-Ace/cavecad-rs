@@ -79,11 +79,11 @@
   section { display: grid; grid-template-rows: auto 1fr; background: var(--panel); height: 100%; min-height: 0; }
   .tools { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
   .spacer { flex: 1; }
-  select, input, .tools button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); }
-  .log { overflow: auto; padding: 6px 10px; font-family: var(--mono); font-size: 12px; line-height: 1.6; user-select: text; }
+  select, input, .tools button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel); color: var(--text); }
+  .log { overflow: auto; padding: 6px 10px; font-family: var(--mono); font-size: var(--small, 12px); line-height: 1.6; user-select: text; }
   .src { color: var(--muted); display: inline-block; min-width: 64px; }
   .warn { color: var(--warn); }
   .error { color: var(--danger); }
   .detail, .debug { color: var(--muted); }
-  .times { color: var(--muted); font-size: 11px; }
+  .times { color: var(--muted); font-size: var(--small, 11px); }
 </style>

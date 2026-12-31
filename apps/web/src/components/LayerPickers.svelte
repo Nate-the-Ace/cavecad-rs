@@ -69,10 +69,10 @@
 </div>
 
 <style>
-  .pop { position: fixed; z-index: 60; width: 224px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); font-size: 12px; color: var(--text); }
-  .t { font-size: 11px; color: var(--muted); margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pop { position: fixed; z-index: 60; width: 224px; padding: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); font-size: var(--small, 12px); color: var(--text); }
+  .t { font-size: var(--small, 11px); color: var(--muted); margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .grid { display: grid; grid-template-columns: repeat(9, 1fr); gap: 4px; }
-  .sw { width: 18px; height: 18px; padding: 0; border-radius: 3px; border: 1px solid rgba(0, 0, 0, 0.4); cursor: pointer; }
+  .sw { width: 18px; height: 18px; padding: 0; border-radius: var(--sq, 3px); border: 1px solid rgba(0, 0, 0, 0.4); cursor: pointer; }
   .sw.on { outline: 2px solid var(--accent); outline-offset: 1px; }
   .own { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--muted); }
   .own input { width: 40px; height: 20px; padding: 0; border: 0; background: none; }

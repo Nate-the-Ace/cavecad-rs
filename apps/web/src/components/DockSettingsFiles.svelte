@@ -81,7 +81,7 @@
 
 {#if offer}
   <div class="veil" role="presentation">
-    <div class="box" role="dialog" aria-modal="true" aria-label="Move your caves?">
+    <div class="box dwin" role="dialog" aria-modal="true" aria-label="Move your caves?">
       <h2>Move your caves?</h2>
       <p>{offer.count} {offer.count === 1 ? 'cave is' : 'caves are'} in <code>{offer.from}</code>. The new Caves folder is <code>{cavesFolder.path}</code>.</p>
       <div class="actions">
@@ -93,24 +93,24 @@
 {/if}
 
 <style>
-  .dset { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-  .grp { font-size: 11px; letter-spacing: 0.08em; color: var(--muted); text-transform: uppercase; }
+  .dset { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs, 13px); }
+  .grp { font-size: var(--small, 11px); letter-spacing: 0.08em; color: var(--muted); text-transform: uppercase; }
   .row { display: flex; align-items: center; gap: 8px; min-height: 30px; min-width: 0; }
   .row.warn { color: var(--warn); }
   .grow { flex: 1; }
-  .path { flex: 1; min-width: 0; font-family: var(--mono); font-size: 12px; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 5px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; -webkit-user-select: text; user-select: text; }
+  .path { flex: 1; min-width: 0; font-family: var(--mono); font-size: var(--small, 12px); background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 5px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; -webkit-user-select: text; user-select: text; }
   .path bdi { direction: ltr; }
   .path.bad { border-color: var(--warn); color: var(--warn); }
   .check { gap: 8px; cursor: pointer; }
-  .btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: 12px; white-space: nowrap; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: var(--small, 12px); white-space: nowrap; }
   .btn:hover { background: var(--accent-bg); }
   .btn.go { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
   .btn:disabled { opacity: 0.5; cursor: default; }
-  .err { margin: 0; color: var(--danger); font-size: 12px; }
+  .err { margin: 0; color: var(--danger); font-size: var(--small, 12px); }
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: grid; place-items: center; z-index: 60; }
-  .box { width: min(460px, 92vw); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .box { width: min(460px, 92vw); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--sq, 10px); padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
   .box h2 { margin: 0; font-size: 17px; }
-  .box p { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+  .box p { margin: 0; font-size: var(--fs, 13px); overflow-wrap: anywhere; }
   .actions { display: flex; gap: 8px; justify-content: flex-end; }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 </style>

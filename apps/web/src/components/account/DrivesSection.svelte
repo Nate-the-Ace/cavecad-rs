@@ -73,17 +73,17 @@
   .list li + li { border-top: 1px solid var(--line); }
   .list li.warn { background: var(--accent-bg); }
   .who { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .sub { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+  .sub { color: var(--muted); font-size: var(--small, 12px); overflow: hidden; text-overflow: ellipsis; }
   .ask { display: flex; flex-direction: column; gap: 6px; flex: 1; }
   .row { display: flex; gap: 6px; flex-wrap: wrap; }
   .end { justify-content: flex-end; }
   .add { display: flex; flex-direction: column; gap: 8px; }
   .field { font: inherit; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 5px 8px; }
   .badge { font-size: 12px; padding: 2px 8px; border-radius: var(--radius); background: var(--accent-bg); }
-  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: 12px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: var(--small, 12px); }
   .btn:hover:not(:disabled) { background: var(--accent-bg); }
   .btn:disabled { opacity: 0.5; cursor: default; }
   .btn.danger { color: var(--danger); border-color: var(--danger); }
-  .hint { margin: 0; color: var(--muted); font-size: 12px; }
+  .hint { margin: 0; color: var(--muted); font-size: var(--small, 12px); }
   .bad { color: var(--danger); }
 </style>

@@ -355,12 +355,12 @@
   .editor { display: flex; flex-direction: column; gap: 8px; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .name input { flex: 1; min-width: 120px; }
-  .builtin { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent-bg); font-size: 12px; }
+  .builtin { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent-bg); font-size: var(--small, 12px); }
   .builtin span { flex: 1; min-width: 180px; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
   .seg button { border: none; border-radius: 0; padding: 3px 10px; background: var(--panel-2); color: var(--muted); }
   .seg button.on { background: var(--accent-bg); color: var(--text); }
-  .check { font-size: 12px; color: var(--muted); display: flex; gap: 4px; align-items: center; }
+  .check { font-size: var(--small, 12px); color: var(--muted); display: flex; gap: 4px; align-items: center; }
   .padrow { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; }
   .side { display: flex; flex-direction: column; gap: 5px; width: 130px; }
   .samples { display: flex; flex-direction: column; gap: 3px; }
@@ -371,10 +371,10 @@
   button { cursor: pointer; }
   button:disabled { opacity: 0.5; cursor: default; }
   .primary { background: var(--accent-bg); border-color: var(--accent); }
-  .muted { color: var(--muted); font-size: 11px; }
+  .muted { color: var(--muted); font-size: var(--small, 11px); }
   .actions .danger { margin-left: auto; color: var(--danger, #c0392b); }
-  .unsaved { font-size: 11px; color: var(--warn, #d08a00); }
-  .problem { color: var(--danger, #c0392b); font-size: 12px; margin: 0; }
+  .unsaved { font-size: var(--small, 11px); color: var(--warn, #d08a00); }
+  .problem { color: var(--danger, #c0392b); font-size: var(--small, 12px); margin: 0; }
   .footer { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 0 2px; background: var(--panel); border-top: 1px solid var(--line); }
   .footer p { margin: 0; }
 </style>

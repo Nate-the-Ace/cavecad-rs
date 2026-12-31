@@ -894,7 +894,7 @@ import { planFrame } from '../lib/snap-types';
   });
 </script>
 
-<div class="section" bind:this={wrap}>
+<div class="section" data-canvas bind:this={wrap}>
   <canvas
     bind:this={canvas}
     tabindex="0"
@@ -959,7 +959,7 @@ import { planFrame } from '../lib/snap-types';
     }}
   ></canvas>
   <!-- cave mode: the At chip (PhoneSectionAt) picks the station; the map keeps only that -->
-  <div class="bar" class:gone={(caveMode.on && phone.on) || padCave.on} bind:clientHeight={barH}>
+  <div class="bar strip corner" class:gone={(caveMode.on && phone.on) || padCave.on} bind:clientHeight={barH}>
     <button title="Previous station" disabled={index <= 0} onclick={() => step(-1)}><ChevronLeft size={15} /></button>
     <select bind:value={cave.station} aria-label="Station">
       {#each stations as s}<option value={s.id}>{s.label}{s.outlined ? '' : ' (no walls)'}{s.sketches ? ` · ${s.sketches} sketch${s.sketches === 1 ? '' : 'es'}` : ''}</option>{/each}
@@ -985,12 +985,12 @@ import { planFrame } from '../lib/snap-types';
   .bar.gone { display: none; }
   .section { position: relative; height: 100%; overflow: hidden; background: var(--panel-2); }
   canvas { position: absolute; inset: 0; display: block; touch-action: none; outline: none; }
-  .bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; width: fit-content; max-width: calc(100% - 16px); }
-  select, button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
+  .bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--small, 12px); width: fit-content; max-width: calc(100% - 16px); }
+  select, button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
   select { max-width: 200px; }
-  .show { display: flex; gap: 4px; align-items: center; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .show { display: flex; gap: 4px; align-items: center; color: var(--muted); font-size: var(--small, 12px); white-space: nowrap; }
   button:disabled { opacity: 0.4; cursor: default; }
-  .note { position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 6px 10px; font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+  .note { position: absolute; left: 8px; right: 8px; bottom: 8px; padding: 6px 10px; font-size: var(--small, 12px); color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
   .note.warn { color: var(--text); border-color: var(--warn); }
-  .empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; color: var(--muted); font-size: 13px; }
+  .empty { position: absolute; inset: 0; display: grid; place-items: center; padding: 16px; text-align: center; color: var(--muted); font-size: var(--fs, 13px); }
 </style>

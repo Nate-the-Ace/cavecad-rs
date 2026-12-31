@@ -59,16 +59,16 @@
 
 <style>
   .veil { position: fixed; inset: 0; z-index: 70; background: rgb(0 0 0 / 0.45); }
-  .ask { position: fixed; left: 0; right: 0; bottom: 0; z-index: 71; max-height: 70dvh; overflow-y: auto; padding: 8px 10px calc(14px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); border-radius: 16px 16px 0 0; color: var(--text); }
+  .ask { position: fixed; left: 0; right: 0; bottom: 0; z-index: 71; max-height: 70dvh; overflow-y: auto; padding: 8px 10px calc(14px + env(safe-area-inset-bottom)); background: var(--panel); border-top: 1px solid var(--line); border-radius: var(--sq, 16px 16px 0 0); color: var(--text); }
   .hd { display: flex; align-items: center; gap: 8px; min-height: 44px; }
   .grow { flex: 1; }
-  .cancel, .keep { min-height: 44px; padding: 0 14px; border-radius: 22px; font: inherit; }
+  .cancel, .keep { min-height: 44px; padding: 0 14px; border-radius: var(--sq, 22px); font: inherit; }
   .cancel { border: 1px solid var(--line); background: none; color: var(--text); }
   .keep { border: 0; background: var(--accent); color: #fff; font-weight: 600; }
   .keep:disabled { opacity: 0.4; }
   .chips, .list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-  .chip { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 22px; background: none; color: var(--text); font: inherit; }
+  .chip { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--sq, 22px); background: none; color: var(--text); font: inherit; }
   .chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-  .find { box-sizing: border-box; width: 100%; margin-top: 8px; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 16px; }
-  .none { font-size: 13px; opacity: 0.7; }
+  .find { box-sizing: border-box; width: 100%; margin-top: 8px; min-height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--sq, 8px); font-size: 16px; }
+  .none { font-size: var(--fs, 13px); opacity: 0.7; }
 </style>

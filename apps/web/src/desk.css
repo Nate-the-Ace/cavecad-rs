@@ -1,0 +1,87 @@
+/* The shapes the desktop's panels, menus and windows share (docs/superpowers/specs/2026-12-31-desktop-look-design.md). They
+   hang on `:root.desk`, so the phone never has them, and `.notdesk` holds what of the phone's sits inside the docked shell.
+     .strip         a panel's bar: controls edge to edge, a line between     .strip.corner  the same, over a drawing's corner
+     .seg           a choice between a few words                             .menu-rows     a menu's rows
+     .rows          settings, one to a row, a line between */
+
+/* ---- a panel's bar ---- */
+:root.desk .strip { --bar: calc(var(--row) + 4px); display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; flex: none; padding: 0; min-height: var(--bar); background: var(--panel); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; box-shadow: none; font-size: var(--fs); }
+:root.desk .strip.corner { top: 0; left: 0; right: auto; bottom: auto; max-width: 100%; border-right: 1px solid var(--line); }
+:root.desk .strip :is(button, select, input:not([type='checkbox'], [type='range'], [type='color'])) { box-sizing: border-box; min-width: var(--bar); height: var(--bar); min-height: 0; margin: 0; padding: 0 9px; border: 0; border-right: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); font: inherit; font-weight: 500; line-height: 1; }
+:root.desk .strip button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; cursor: pointer; }
+:root.desk .strip button:has(> .lucide-icon:only-child) { padding: 0; }
+:root.desk .strip :is(select, input) { background: var(--field); }
+:root.desk .strip.corner > :is(button, select):last-child { border-right: 0; }
+:root.desk .strip button:hover:not(:disabled) { background: var(--panel-2); }
+:root.desk .strip button:disabled { opacity: 0.4; cursor: default; }
+:root.desk .strip button:is(.on, .pressed, [aria-pressed='true']) { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+
+/* ---- the words at the foot of a drawing ---- */
+:root.desk [data-canvas] > .note { left: 0; right: auto; bottom: 0; max-width: 100%; padding: 4px 10px; border-width: 1px 1px 0 0; border-radius: 0; font-size: 13px; }
+
+/* ---- keyboard focus shows everywhere ---- */
+:root.desk :is(.workspace, .rib, .menu) :is(button, select, input, [role='button'], [tabindex='0']):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---- menus: right click, grips, snap, what is under the pointer; rows edge to edge ---- */
+:root.desk .menu-rows { padding: 0; gap: 0; border-radius: 0; font-size: calc(var(--fs) + 1px); }
+:root.desk .menu-rows :is(button[role^='menuitem'], button[role='option']) { display: flex; align-items: center; gap: 10px; box-sizing: border-box; width: 100%; min-height: calc(var(--row) + 2px); padding: 0 12px; border: 0; border-radius: 0; background: none; font-size: inherit; line-height: 1.15; }
+:root.desk .menu-rows :is(button + button, .row + .row, .row + button, button + .row) { border-top: 1px solid var(--line); }
+:root.desk .menu-rows button:is(:hover, :focus-visible, .open, .lit):not(:disabled) { background: var(--accent-bg); color: var(--text-strong); outline: none; }
+:root.desk .menu-rows button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+:root.desk .menu-rows hr { height: 5px; margin: 0; border: solid var(--line); border-width: 1px 0; background: var(--bg); }
+:root.desk .menu-rows :is(.heading, .head) { padding: 4px 12px; border-bottom: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: 13px; font-weight: 500; text-transform: none; letter-spacing: 0; }
+:root.desk .menu-rows * + :is(.heading, .head) { border-top: 1px solid var(--line); }
+:root.desk .menu-rows kbd { font-size: 13px; }
+
+/* ---- a window: its name across the top, what it asks, its buttons as cells across the foot ---- */
+:root.desk .dwin { padding: 0; gap: 0; border-radius: 0; font-size: var(--fs); }
+:root.desk .dwin > * { margin: 0; padding: 8px 14px; font-size: var(--fs); }
+:root.desk .dwin > :is(h2, h3, header) { display: flex; align-items: center; box-sizing: border-box; min-height: 38px; margin: 0 0 4px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--bg); color: var(--text-strong); font-size: 16px; font-weight: 600; }
+:root.desk .dwin > header { padding-right: 0; align-items: stretch; }
+:root.desk .dwin > header > :is(h2, b) { align-self: center; font-size: 16px; }
+:root.desk .dwin :is(input:not([type='radio'], [type='checkbox'], [type='range'], [type='color']), select, .path) { box-sizing: border-box; min-height: calc(var(--row) + 4px); padding: 0 8px; border: 1px solid var(--line); border-radius: 0; background: var(--field); color: var(--text); font-size: calc(var(--fs) + 1px); }
+:root.desk .dwin .path { line-height: calc(var(--row) + 2px); }
+:root.desk .dwin fieldset { margin: 6px 14px; padding: 4px 10px 8px; }
+:root.desk .dwin legend, :root.desk .dwin > label, :root.desk .dwin .lbl, :root.desk .dwin .lab { color: var(--muted); font-size: 13px; }
+:root.desk .dwin button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-height: calc(var(--row) + 4px); padding: 0 14px; border: 1px solid var(--line); border-radius: 0; background: var(--panel-2); color: var(--text); font-size: var(--fs); font-weight: 600; cursor: pointer; }
+:root.desk .dwin button:hover:not(:disabled) { background: var(--accent-bg); }
+:root.desk .dwin button:disabled { opacity: 0.45; cursor: default; }
+:root.desk .dwin button:is(.go, .done, .p) { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+:root.desk .dwin button.link { border-color: transparent; background: none; color: var(--accent); }
+:root.desk .dwin > header > button { min-width: 38px; min-height: 0; border-width: 0 0 0 1px; }
+:root.desk .dwin > header > button:not(.done) { background: none; }
+:root.desk .dwin > :is(.foot, .row:last-child:has(> button.go, > button.primary), .actions:last-child, footer) { display: flex; align-items: stretch; justify-content: flex-end; gap: 0; min-height: 38px; margin: 8px 0 0; padding: 0; border-top: 1px solid var(--line); }
+:root.desk .dwin > :is(.foot, .row:last-child:has(> button.go, > button.primary), .actions:last-child, footer) > button { min-height: 38px; padding: 0 18px; border-width: 0 0 0 1px; }
+:root.desk .dwin > :is(.foot, .row:last-child, .actions:last-child, footer) > button:not(.go, .p, .danger, .primary, :hover) { background: none; }
+:root.desk .dwin > :is(.foot, .row:last-child) > button.link { margin-right: auto; border-left: 0; }
+
+:root.desk .dwin > .map { padding: 0; border-width: 1px 0; }
+:root.desk .dwin.hist > .list { padding: 0; }
+
+/* ---- the user window (the ribbon's; the in-cave screen's own is as it was): tabs on their side, settings as rows ---- */
+:root.desk .rib .win { top: calc(var(--tabs-h) + env(safe-area-inset-top)); right: env(safe-area-inset-right); max-height: calc(100vh - var(--tabs-h) - var(--foot)); font-size: var(--fs); }
+:root.desk .rib .win > .head { padding: 8px 12px; }
+:root.desk .rib .win .tabs { gap: 0; padding: 0; background: var(--bg); border-right: 0; box-shadow: inset -1px 0 0 var(--line); }
+:root.desk .rib .win .tabs hr { margin: 0; border: 0; height: 5px; }
+:root.desk .rib .win .tabs button { height: calc(var(--row) + 8px); padding: 0 12px; border-bottom: 1px solid var(--line); box-shadow: inset -1px 0 0 var(--line); font-size: calc(var(--fs) + 1px); font-weight: 600; }
+:root.desk .rib .win .tabs button.on { background: var(--panel); color: var(--text-strong); box-shadow: inset 3px 0 0 var(--accent); }
+:root.desk .rib .win .pane:not(.opts) { gap: 8px; padding: 10px 12px; }
+:root.desk .rib .win .pane.opts { gap: 0; padding: 0; }
+:root.desk .rib .win :is(.btn, button.primary) { min-height: calc(var(--row) + 2px); padding: 0 12px; font-size: var(--fs); font-weight: 600; }
+:root.desk .rib .win .optsec h3, :root.desk .rib .win .snapset .head, :root.desk .rib .win .grp { display: flex; align-items: center; gap: 6px; margin: 0; padding: 5px 12px; border-bottom: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+:root.desk .rib .win :is(.dset, .snapset, .grid-set) { gap: 0; font-size: var(--fs); }
+:root.desk .rib .win :is(.dset > .row, .dset > label, .snapset > label, .grid-set > label, .grid-set > .grow) { box-sizing: border-box; min-height: calc(var(--row) + 6px); margin: 0; padding: 0 12px; border-bottom: 1px solid var(--line); font-size: var(--fs); }
+:root.desk .rib .win .dset > .row > .btn { min-height: calc(var(--row) + 5px); margin-left: -12px; border: 0; border-right: 1px solid var(--line); background: none; }
+:root.desk .rib .win .dset > .row > .btn:last-child:not(:first-child) { margin: 0 -12px 0 0; border-width: 0 0 0 1px; }
+:root.desk .rib .win .dset > .err { padding: 6px 12px; font-size: 13px; }
+:root.desk .rib .win .dset .path { align-self: stretch; padding: 0; border: 0; background: none; font-size: 13px; line-height: calc(var(--row) + 6px); }
+:root.desk .rib .win .seg { align-self: stretch; margin: 0 -12px 0 auto; border: 0; }
+:root.desk .rib .win .seg button { height: auto; padding: 0 14px; border: 0; border-left: 1px solid var(--line); background: none; font-size: var(--fs); font-weight: 500; }
+:root.desk .rib .win .seg button.on { outline: 0; background: var(--accent); color: var(--on-accent); font-weight: 600; }
+:root.desk .rib .win .grid-set { gap: 0; }
+:root.desk .rib .win .grid-set canvas { align-self: stretch; margin: 0; border-width: 0 0 1px; }
+:root.desk .rib .win .grid-set .cap { padding: 3px 12px; font-size: 13px; }
+:root.desk .rib .win .tiles { grid-template-columns: repeat(5, 1fr); gap: 1px; padding-bottom: 1px; background: var(--line); }
+:root.desk .rib .win .tile { min-height: 56px; border: 0; background: var(--panel); }
+:root.desk .rib .win .tile.on { background: var(--accent); }
+:root.desk .rib .win .tile .nm { font-size: 13px; letter-spacing: -0.02em; overflow-wrap: normal; }

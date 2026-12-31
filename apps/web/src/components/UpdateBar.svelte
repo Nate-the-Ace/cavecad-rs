@@ -27,7 +27,7 @@
     padding: 6px 12px;
     background: var(--accent-soft, #1d3a5c);
     color: var(--text, #e6edf3);
-    font-size: 13px;
+    font-size: var(--fs, 13px);
     border-bottom: 1px solid var(--border, #30363d);
   }
   .bar span {
@@ -36,4 +36,9 @@
   button {
     font: inherit;
   }
+  /* the desktop: cells the height of the strip */
+  :global(.shell.docked) > .bar { display: flex; align-items: stretch; flex: none; padding-left: 12px; background: var(--accent-bg); color: var(--text); font-size: var(--fs, 13px); border-bottom: 1px solid var(--line); }
+  :global(.shell.docked) > .bar span { flex: 1; align-self: center; padding: 5px 0; }
+  :global(.shell.docked) > .bar button { min-height: 32px; padding: 0 14px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
+  :global(.shell.docked) > .bar button:hover { background: var(--panel-2); }
 </style>

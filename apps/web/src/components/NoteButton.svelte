@@ -81,5 +81,5 @@
   .note button.rec { background: #d92d20; border-color: #d92d20; color: #fff; font-weight: 600; }
   .note button:disabled { opacity: 0.35; }
   .msg .retry { margin-left: 6px; min-height: 0; padding: 2px 8px; }
-  .msg { position: absolute; bottom: 100%; right: 0; z-index: 5; width: max-content; max-width: 260px; padding: 4px 8px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
+  .msg { position: absolute; bottom: 100%; right: 0; z-index: 5; width: max-content; max-width: 260px; padding: 4px 8px; border-radius: var(--sq, 6px); background: var(--panel); border: 1px solid var(--line); font-size: var(--small, 12px); }
 </style>

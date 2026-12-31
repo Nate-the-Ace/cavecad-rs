@@ -507,6 +507,14 @@
   /* an iPad (the page reaches under the status bar and home bar): keep the dock clear of them; the phone layout pads itself */
   .shell.docked { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
   .body { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--line); }
+  /* a notice across the top: its words, then what can be done about it as cells the height of the strip */
+  .shell.docked > .banner { padding: 0 0 0 12px; border-bottom: 1px solid var(--line); font-size: var(--fs); }
+  .shell.docked > .banner:not(.trouble) { padding: 6px 12px; }
+  .shell.docked > .banner.trouble { align-items: stretch; gap: 0; }
+  .shell.docked > .banner p { display: flex; flex-wrap: wrap; align-items: center; min-height: calc(var(--row) + 6px); }
+  .shell.docked > .banner button { align-self: stretch; min-height: calc(var(--row) + 6px); margin: 0 0 0 12px; padding: 0 14px; border: 0; border-left: 1px solid var(--line); background: none; color: var(--text); font-weight: 600; cursor: pointer; }
+  .shell.docked > .banner button + button { margin-left: 0; }
+  .shell.docked > .banner button:hover { background: var(--panel-2); }
   .workspace { flex: 1; min-width: 0; min-height: 0; }
   /* in the cave only the Map shows: the dock's dividers lie over everything and would catch taps meant for the tools */
   .workspace.incave :global(.dv-sash) { display: none; }
@@ -525,11 +533,12 @@
   .banner.trouble { display: flex; gap: 12px; align-items: flex-start; }
   .banner.trouble p { margin: 0; flex: 1; }
   .banner.mend { color: var(--text); }
-  .banner pre { margin: 4px 0 0; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
+  .banner pre { margin: 4px 0 0; font-family: var(--mono); font-size: var(--small, 12px); white-space: pre-wrap; }
   .unsaved { color: var(--warn); font-weight: 600; }
   .body.phone { border-top: 0; }
   footer.gone { display: none; }
-  footer .news { margin-left: auto; font: inherit; font-size: 12px; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
-  footer { display: flex; gap: 16px; padding: 4px 12px; font-size: 12px; color: var(--muted);
-    border-top: 1px solid var(--line); background: var(--panel); }
+  footer { display: flex; align-items: stretch; flex: none; height: var(--foot); font-size: var(--fs, 13px); color: var(--muted); border-top: 1px solid var(--line); background: var(--panel); }
+  footer > * { display: flex; align-items: center; padding: 0 10px; border-right: 1px solid var(--line); white-space: nowrap; }
+  footer .news { margin-left: auto; font: inherit; color: var(--muted); background: none; border: 0; border-left: 1px solid var(--line); cursor: pointer; }
+  footer .news:hover { background: var(--panel-2); color: var(--text); }
 </style>

@@ -98,10 +98,10 @@
 </div>
 
 <style>
-  .col { display: flex; flex-direction: column; gap: 4px; justify-content: center; height: 100%; font-size: 12px; min-width: 160px; overflow: hidden; }
+  .col { display: flex; flex-direction: column; gap: 4px; justify-content: center; height: 100%; font-size: var(--small, 12px); min-width: 160px; overflow: hidden; }
   .row { display: flex; align-items: center; gap: 8px; height: 20px; white-space: nowrap; }
   .label { font-size: 15px; color: var(--text-strong); }
   .muted { color: var(--muted); }
-  .tag { padding: 0 6px; border-radius: 9px; background: var(--accent-bg); color: var(--accent); }
+  .tag { padding: 0 6px; border-radius: var(--sq, 9px); background: var(--accent-bg); color: var(--accent); }
   .tip { color: var(--accent); }
 </style>

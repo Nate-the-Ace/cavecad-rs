@@ -17,7 +17,7 @@
 
 {#if open}
   <div class="veil" role="presentation">
-    <div class="box" role="dialog" aria-modal="true" aria-labelledby="moved-title" tabindex="-1" onkeydown={(e) => e.key === 'Escape' && toShelf()}>
+    <div class="box dwin" role="dialog" aria-modal="true" aria-labelledby="moved-title" tabindex="-1" onkeydown={(e) => e.key === 'Escape' && toShelf()}>
       <h2 id="moved-title">{can('rooms') ? 'Live sessions moved to rooms' : 'Live sessions have moved'}</h2>
       <p>Open your caves from the Cave Shelf.</p>
       <div class="row">
@@ -29,10 +29,10 @@
 
 <style>
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: grid; place-items: center; z-index: 50; }
-  .box { width: min(420px, 92vw); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; outline: none; }
+  .box { width: min(420px, 92vw); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--sq, 10px); padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; outline: none; }
   h2 { margin: 0; font-size: 17px; }
-  p { margin: 0; font-size: 13px; }
+  p { margin: 0; font-size: var(--fs, 13px); }
   .row { display: flex; justify-content: flex-end; gap: 8px; }
-  button { font: inherit; font-size: 13px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; }
+  button { font: inherit; font-size: var(--fs, 13px); padding: 6px 14px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); color: var(--text); cursor: pointer; }
   button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
 </style>

@@ -128,18 +128,18 @@
 </div>
 
 <style>
-  .panel { display: flex; flex-direction: column; gap: 6px; height: 100%; padding: 8px; box-sizing: border-box; font-size: 13px; color: var(--text); }
+  .panel { display: flex; flex-direction: column; gap: 6px; height: 100%; padding: 8px; box-sizing: border-box; font-size: var(--fs, 13px); color: var(--text); }
   .pad { padding: 8px; }
   .muted { color: var(--muted); }
-  .bad { margin: 0; color: var(--danger); font-size: 12px; }
+  .bad { margin: 0; color: var(--danger); font-size: var(--small, 12px); }
   .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
   .top label { display: flex; align-items: center; gap: 6px; }
-  .who { font-size: 12px; }
+  .who { font-size: var(--small, 12px); }
   select, textarea { font: inherit; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 6px; }
   .list { flex: 1; min-height: 60px; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
   .note { display: flex; gap: 8px; align-items: flex-start; }
   .body { min-width: 0; flex: 1; }
-  .meta { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+  .meta { display: flex; align-items: center; gap: 6px; font-size: var(--small, 12px); }
   .del { margin-left: auto; display: grid; place-items: center; padding: 2px; border: 0; background: none; color: var(--muted); cursor: pointer; opacity: 0; }
   .note:hover .del, .del:focus { opacity: 1; }
   .text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.35; }
@@ -153,6 +153,6 @@
   .send:disabled { opacity: 0.5; cursor: default; }
   .emo { position: relative; }
   .pick { position: absolute; bottom: calc(100% + 6px); left: 0; z-index: 20; display: grid; grid-template-columns: repeat(5, 32px); gap: 2px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 8px 24px rgb(0 0 0 / 0.35); }
-  .pick button { width: 32px; height: 32px; font-size: 18px; border: 0; border-radius: 6px; background: none; cursor: pointer; }
+  .pick button { width: 32px; height: 32px; font-size: 18px; border: 0; border-radius: var(--sq, 6px); background: none; cursor: pointer; }
   .pick button:hover { background: var(--accent-bg); }
 </style>

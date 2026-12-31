@@ -99,7 +99,7 @@
 <style>
   .col .name { width: 52px; }
   .col input[type='text'] { flex: 1 1 auto; width: 230px; }
-  .inline { display: flex; gap: 4px; align-items: center; font-size: 12px; min-width: 0; }
+  .inline { display: flex; gap: 4px; align-items: center; font-size: var(--small, 12px); min-width: 0; }
   .inline select { flex: 0 1 auto; width: auto; min-width: 44px; max-width: 96px; }
   .icon { display: flex; align-items: center; justify-content: center; padding: 2px 5px; }
 </style>

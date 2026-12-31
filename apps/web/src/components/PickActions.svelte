@@ -259,5 +259,5 @@
   .col:empty { display: none; }
   .detail { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 10px; white-space: nowrap; }
   .detail input { width: 110px; margin: 0; }
-  .msg { align-self: center; padding: 0 10px; color: var(--muted); font-size: 13px; max-width: 180px; white-space: normal; }
+  .msg { align-self: center; padding: 0 10px; color: var(--muted); font-size: var(--fs, 13px); max-width: 180px; white-space: normal; }
 </style>

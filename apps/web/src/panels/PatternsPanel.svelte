@@ -370,19 +370,19 @@
   .tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
   .body { display: flex; flex: 1; min-height: 0; gap: 10px; padding: 8px 10px 10px; }
   .list { width: 170px; flex: none; display: flex; flex-direction: column; gap: 2px; overflow: auto; }
-  .saved { margin: 0 0 8px; padding: 6px 8px; font-size: 12px; border-radius: var(--radius); background: var(--accent-bg); }
+  .saved { margin: 0 0 8px; padding: 6px 8px; font-size: var(--small, 12px); border-radius: var(--radius); background: var(--accent-bg); }
   .small-check.col { flex-direction: column; gap: 2px; }
-  .small-check select { font-size: 11px; width: 100%; }
-  .small-check { display: flex; gap: 4px; align-items: flex-start; font-size: 10px; color: var(--muted); margin: 0 2px 4px; }
-  .note { margin: 0 2px 4px; font-size: 11px; color: var(--muted); }
-  .incoming { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 0 0 8px; padding: 8px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent-bg); font-size: 12px; }
+  .small-check select { font-size: var(--small, 11px); width: 100%; }
+  .small-check { display: flex; gap: 4px; align-items: flex-start; font-size: var(--small, 10px); color: var(--muted); margin: 0 2px 4px; }
+  .note { margin: 0 2px 4px; font-size: var(--small, 11px); color: var(--muted); }
+  .incoming { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 0 0 8px; padding: 8px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent-bg); font-size: var(--small, 12px); }
   .incoming span { flex: 1; min-width: 180px; }
-  .libbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 0 0 8px; font-size: 12px; }
+  .libbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 0 0 8px; font-size: var(--small, 12px); }
   .libbar .muted { color: var(--muted); flex: 1; }
   .incoming button, .libbar button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); cursor: pointer; }
   .incoming .primary { background: var(--accent-bg); border-color: var(--accent); }
   .libbar .danger { color: var(--danger, #c0392b); }
-  .group { margin: 6px 2px 2px; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+  .group { margin: 6px 2px 2px; font-size: var(--small, 10px); color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
   .label { display: block; }
   .swatch { display: block; margin-top: 3px; }
   .swatch :global(canvas) { border: none; background: none; }

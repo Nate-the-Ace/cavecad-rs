@@ -36,5 +36,5 @@
 {/if}
 
 <style>
-  .said { align-self: center; max-width: 160px; white-space: normal; font-size: 12px; color: var(--muted); }
+  .said { align-self: center; max-width: 160px; white-space: normal; font-size: var(--small, 12px); color: var(--muted); }
 </style>

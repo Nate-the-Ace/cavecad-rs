@@ -9,6 +9,6 @@
 {/if}
 
 <style>
-  .room-status { align-self: center; font-size: 12px; color: var(--muted); padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
+  .room-status { align-self: center; font-size: var(--small, 12px); color: var(--muted); padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
   .room-status:not(.quiet) { color: var(--text); }
 </style>

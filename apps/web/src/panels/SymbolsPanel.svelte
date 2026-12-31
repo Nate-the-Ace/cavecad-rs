@@ -68,7 +68,7 @@
   .bar { padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; border-bottom: 1px solid var(--line); }
   input { font: inherit; padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); }
   .standard { display: flex; gap: 4px; }
-  .standard button { flex: 1; font: inherit; font-size: 11px; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: none; color: var(--text); cursor: pointer; }
+  .standard button { flex: 1; font: inherit; font-size: var(--small, 11px); padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: none; color: var(--text); cursor: pointer; }
   .standard button.on { background: var(--accent-bg); border-color: var(--accent); }
   .scroll { overflow: auto; padding: 2px 8px 10px; flex: 1; }
   .head { display: flex; align-items: center; gap: 4px; width: 100%; padding: 4px 0; background: none; border: 0; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; text-align: left; }
@@ -80,16 +80,16 @@
   .star { position: absolute; top: 1px; right: 1px; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; opacity: 0; }
   .cell:hover .star, .star:focus-visible, .star.on { opacity: 1; }
   .star.on { color: var(--accent); }
-  h3 { margin: 6px 0 2px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  h3 { margin: 6px 0 2px; font-size: var(--small, 11px); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
   /* tiles as narrow as their picture allows (a long name wraps), so more fit on a row */
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--sz) + 28px), 1fr)); gap: 2px; }
-  .tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; background: none; border: 1px solid transparent; border-radius: var(--radius); cursor: pointer; color: var(--text); font-size: 11px; text-align: center; line-height: 1.15; }
+  .tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 2px; background: none; border: 1px solid transparent; border-radius: var(--radius); cursor: pointer; color: var(--text); font-size: var(--small, 11px); text-align: center; line-height: 1.15; }
   .tile:hover { background: var(--panel-2); }
   .tile.armed { background: var(--accent-bg); border-color: var(--accent); }
   .tile canvas { flex: none; width: var(--sz); height: var(--sz); color: var(--text); }
   /* List: each picture beside its name, one per row (two or more columns when the panel is wide) */
   .list .grid { grid-template-columns: repeat(auto-fill, minmax(calc(var(--sz) + 150px), 1fr)); gap: 0 4px; }
-  .list .tile { flex-direction: row; justify-content: flex-start; gap: 8px; padding: 2px 26px 2px 4px; text-align: left; font-size: 12px; }
+  .list .tile { flex-direction: row; justify-content: flex-start; gap: 8px; padding: 2px 26px 2px 4px; text-align: left; font-size: var(--small, 12px); }
   .list .star { top: 50%; transform: translateY(-50%); }
   .list small { display: inline; margin-left: 4px; }
   .view { display: flex; align-items: center; gap: 8px; }
@@ -102,5 +102,5 @@
   .name { display: block; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   .list .tile .name { flex: 1; min-width: 0; }
   small { display: block; font-size: 9px; color: var(--muted); letter-spacing: 0.05em; }
-  .none { color: var(--muted); font-size: 13px; }
+  .none { color: var(--muted); font-size: var(--fs, 13px); }
 </style>

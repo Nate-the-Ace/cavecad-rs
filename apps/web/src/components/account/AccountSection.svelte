@@ -104,10 +104,10 @@
   .swatches { display: flex; gap: 6px; flex-wrap: wrap; }
   .sw { width: 20px; height: 20px; border-radius: 50%; background: var(--c); border: 0; cursor: pointer; }
   .sw.on { outline: 2px solid var(--text-strong); outline-offset: 2px; }
-  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: 12px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: var(--small, 12px); }
   .btn:hover { background: var(--accent-bg); }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   .btn.primary:hover { background: var(--accent); filter: brightness(1.08); }
-  .hint { margin: 0; color: var(--muted); font-size: 12px; }
+  .hint { margin: 0; color: var(--muted); font-size: var(--small, 12px); }
   .bad { color: var(--danger); }
 </style>

@@ -86,7 +86,7 @@
   .reading { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--p-gap); }
   .reading div { display: flex; flex-direction: column; align-items: center; padding: 4px 0; border: 1px solid var(--accent); border-radius: var(--p-radius); background: var(--panel-2); }
   .reading b { font-size: 20px; }
-  .reading span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .reading span { font-size: var(--small, 11px); color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
   .row { display: flex; gap: var(--p-gap); align-items: center; }
   .nm { flex: 1; display: flex; align-items: center; gap: 4px; min-width: 0; }
   .nm span { font-size: var(--p-font-small); color: var(--muted); }

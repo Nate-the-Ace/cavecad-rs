@@ -62,5 +62,5 @@
 {/if}
 
 <style>
-  .words { position: fixed; z-index: 95; min-width: 140px; box-sizing: content-box; padding: 2px 6px; font-family: system-ui, sans-serif; color: var(--text); background: var(--panel); border: 1.5px solid var(--accent); border-radius: 4px; outline: none; }
+  .words { position: fixed; z-index: 95; min-width: 140px; box-sizing: content-box; padding: 2px 6px; font-family: system-ui, sans-serif; color: var(--text); background: var(--panel); border: 1.5px solid var(--accent); border-radius: var(--sq, 4px); outline: none; }
 </style>

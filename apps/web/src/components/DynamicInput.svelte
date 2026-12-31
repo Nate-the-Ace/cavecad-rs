@@ -271,24 +271,24 @@
 {/if}
 
 <style>
-  .dyn { position: fixed; z-index: 45; pointer-events: none; min-width: 120px; max-width: 420px; background: var(--panel); color: var(--text); border: 1px solid var(--accent); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); font-size: 13px; overflow: hidden; }
+  .dyn { position: fixed; z-index: 45; pointer-events: none; min-width: 120px; max-width: 420px; background: var(--panel); color: var(--text); border: 1px solid var(--accent); border-radius: var(--sq, 6px); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); font-size: var(--fs, 13px); overflow: hidden; }
   .typed { display: flex; align-items: center; padding: 4px 8px; font-family: var(--mono); font-size: 15px; font-weight: 600; letter-spacing: 0.04em; color: var(--text-strong); background: var(--accent-bg); }
-  .typed small { margin-left: auto; padding-left: 12px; font-family: system-ui, sans-serif; font-size: 11px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+  .typed small { margin-left: auto; padding-left: 12px; font-family: system-ui, sans-serif; font-size: var(--small, 11px); font-weight: 400; letter-spacing: 0; color: var(--muted); }
   .typed i { width: 1px; height: 1.1em; margin-left: 1px; background: var(--text-strong); animation: blink 1s steps(1) infinite; }
   @keyframes blink { 50% { opacity: 0; } }
   ul { list-style: none; margin: 0; padding: 3px; }
-  li { display: flex; align-items: baseline; gap: 8px; padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
+  li { display: flex; align-items: baseline; gap: 8px; padding: 2px 6px; border-radius: var(--sq, 4px); white-space: nowrap; }
   li.on { background: var(--accent); color: #fff; }
   li b { font-family: var(--mono); min-width: 3.2em; }
   li.name b { font-weight: 500; }
   li span { flex: 1; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
   li.on span { color: #fff; }
-  li kbd { font-family: var(--mono); font-size: 11px; color: var(--dim); }
+  li kbd { font-family: var(--mono); font-size: var(--small, 11px); color: var(--dim); }
   li.on kbd { color: #fff; }
-  li.more { color: var(--dim); font-size: 12px; }
+  li.more { color: var(--dim); font-size: var(--small, 12px); }
   .none, .said { margin: 0; padding: 5px 8px; color: var(--muted); }
   .said { color: var(--text); }
   .wait { margin: 0; padding: 5px 8px 1px; color: var(--text); white-space: nowrap; }
   .wait b { color: var(--text-strong); margin-right: 4px; }
-  .keys { margin: 0; padding: 0 8px 5px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .keys { margin: 0; padding: 0 8px 5px; font-size: var(--small, 11px); color: var(--muted); white-space: nowrap; }
 </style>

@@ -306,11 +306,11 @@
 {/if}
 
 <style>
-  .hole { position: fixed; z-index: 9998; border-radius: 8px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(6, 9, 15, 0.62), 0 0 0 3px var(--accent); }
+  .hole { position: fixed; z-index: 9998; border-radius: var(--sq, 8px); pointer-events: none; box-shadow: 0 0 0 9999px rgba(6, 9, 15, 0.62), 0 0 0 3px var(--accent); }
   .hole.pulse { animation: pulse 1.4s infinite; }
   .hole.gone { opacity: 0; }
   /* a second, lighter ring (no dimming) that pulses round something that has just appeared */
-  .ring { position: fixed; z-index: 9998; border-radius: 8px; pointer-events: none; border: 2px solid var(--accent); animation: ringpulse 1.1s ease-in-out infinite; }
+  .ring { position: fixed; z-index: 9998; border-radius: var(--sq, 8px); pointer-events: none; border: 2px solid var(--accent); animation: ringpulse 1.1s ease-in-out infinite; }
   @keyframes ringpulse { 0%, 100% { box-shadow: 0 0 0 0 var(--accent); opacity: 1; } 50% { box-shadow: 0 0 0 8px transparent; opacity: 0.55; } }
   @media (prefers-reduced-motion: reduce) { .ring { animation: none; } }
   /* the glide to the next target: only for a moment after a step change (see `gliding`) */
@@ -318,28 +318,28 @@
   .pop.glide { transition: left 0.45s cubic-bezier(0.4, 0, 0.2, 1), top 0.45s cubic-bezier(0.4, 0, 0.2, 1); }
   @media (prefers-reduced-motion: reduce) { .hole.glide, .pop.glide { transition: none; } }
   @keyframes pulse { 50% { box-shadow: 0 0 0 9999px rgba(6, 9, 15, 0.62), 0 0 0 6px var(--accent-bg), 0 0 0 8px var(--accent); } }
-  .pop { position: fixed; z-index: 9999; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; box-shadow: 0 14px 44px rgba(0, 0, 0, 0.45); font-size: 14px; }
+  .pop { position: fixed; z-index: 9999; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--sq, 12px); padding: 14px 16px; box-shadow: 0 14px 44px rgba(0, 0, 0, 0.45); font-size: 14px; }
   h3 { margin: 0 0 4px; font-size: 15px; color: var(--text-strong); }
   .pop h3 { cursor: grab; }
   p { margin: 0; line-height: 1.45; }
-  .hint { margin-top: 8px; padding: 6px 9px; background: var(--accent-bg); color: var(--accent); border-radius: 6px; font-weight: 600; font-size: 12px; }
+  .hint { margin-top: 8px; padding: 6px 9px; background: var(--accent-bg); color: var(--accent); border-radius: var(--sq, 6px); font-weight: 600; font-size: var(--small, 12px); }
   .pf { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
-  .bar { flex: 1; height: 5px; border-radius: 99px; background: var(--line); overflow: hidden; }
-  .bar i { display: block; height: 100%; border-radius: 99px; background: var(--accent); transition: width 0.25s; }
+  .bar { flex: 1; height: 5px; border-radius: var(--sq, 99px); background: var(--line); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: var(--sq, 99px); background: var(--accent); transition: width 0.25s; }
   button { font: inherit; cursor: pointer; }
   .bk { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--panel-2); color: inherit; }
   .bk:hover:not(:disabled) { background: var(--accent-bg); color: var(--accent); }
   .bk:disabled { opacity: 0.35; cursor: default; }
-  .tx { background: none; border: 0; color: var(--muted); font-size: 12px; text-decoration: underline; padding: 4px; white-space: nowrap; }
-  .nx, .cfb .primary, .go { background: var(--accent); border: 0; color: #fff; border-radius: 8px; padding: 6px 12px; font-weight: 600; }
+  .tx { background: none; border: 0; color: var(--muted); font-size: var(--small, 12px); text-decoration: underline; padding: 4px; white-space: nowrap; }
+  .nx, .cfb .primary, .go { background: var(--accent); border: 0; color: #fff; border-radius: var(--sq, 8px); padding: 6px 12px; font-weight: 600; }
   .cfb { display: flex; gap: 8px; margin-top: 12px; justify-content: flex-end; }
-  .cfb button { border-radius: 8px; padding: 6px 12px; border: 1px solid var(--line); background: var(--panel-2); color: inherit; }
+  .cfb button { border-radius: var(--sq, 8px); padding: 6px 12px; border: 1px solid var(--line); background: var(--panel-2); color: inherit; }
   .cfb .primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   .end { position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center; background: rgba(6, 9, 15, 0.6); }
-  .end .c { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 24px; width: 350px; text-align: center; display: grid; gap: 10px; justify-items: center; }
+  .end .c { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--sq, 12px); padding: 24px; width: 350px; text-align: center; display: grid; gap: 10px; justify-items: center; }
   .end .go { padding: 10px 14px; width: 100%; }
   .end .sec { display: flex; gap: 8px; width: 100%; }
-  .end .sec button { flex: 1; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: inherit; font: inherit; cursor: pointer; }
+  .end .sec button { flex: 1; padding: 8px 12px; border-radius: var(--sq, 8px); border: 1px solid var(--line); background: var(--panel-2); color: inherit; font: inherit; cursor: pointer; }
   .end .sec button:hover { background: var(--accent-bg); color: var(--accent); }
   .end p { opacity: 0.75; }
 </style>

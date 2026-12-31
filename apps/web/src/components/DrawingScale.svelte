@@ -79,5 +79,5 @@
   label { display: flex; align-items: center; height: var(--row); color: var(--muted); }
   label > span { padding: 0 8px; }
   select, input { width: 90px; }
-  .msg { padding: 0 8px; color: var(--danger); font-size: 13px; }
+  .msg { padding: 0 8px; color: var(--danger); font-size: var(--fs, 13px); }
 </style>

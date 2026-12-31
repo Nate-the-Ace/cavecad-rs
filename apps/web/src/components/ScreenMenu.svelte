@@ -152,7 +152,7 @@
 <style>
   .root { flex: none; display: flex; }
   .mbtn { flex: none; display: inline-flex; align-items: center; min-height: var(--p-hit, 44px); padding: 0; border: 0; background: none; font: inherit; cursor: pointer; touch-action: manipulation; }
-  .pill { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 8px 0 11px; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600; white-space: nowrap; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 8px 0 11px; border-radius: var(--sq, 999px); background: var(--accent); color: #fff; font-weight: 600; white-space: nowrap; }
   .sep { opacity: 0.7; font-weight: 400; }
   .chev { display: inline-flex; transition: transform 0.15s; }
   .chev.up { transform: rotate(180deg); }
@@ -161,15 +161,15 @@
   .unsaved { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
   /* the menu drops from under the top bar (46px below the safe area, PhoneShell .top), full width, over the screen */
   .veil { position: fixed; inset: calc(46px + env(safe-area-inset-top)) 0 0 0; z-index: 60; background: rgb(0 0 0 / 0.45); }
-  .menu { position: fixed; z-index: 61; top: calc(46px + env(safe-area-inset-top)); left: 0; right: 0; max-height: calc(100dvh - 46px - env(safe-area-inset-top) - 40px); overflow-y: auto; padding: 6px; background: var(--panel); border-bottom: 1px solid var(--line); border-radius: 0 0 16px 16px; box-shadow: 0 12px 30px rgb(0 0 0 / 0.45); animation: drop 0.16s ease-out; }
+  .menu { position: fixed; z-index: 61; top: calc(46px + env(safe-area-inset-top)); left: 0; right: 0; max-height: calc(100dvh - 46px - env(safe-area-inset-top) - 40px); overflow-y: auto; padding: 6px; background: var(--panel); border-bottom: 1px solid var(--line); border-radius: var(--sq, 0 0 16px 16px); box-shadow: 0 12px 30px rgb(0 0 0 / 0.45); animation: drop 0.16s ease-out; }
   @keyframes drop { from { transform: translateY(-12px); opacity: 0; } to { transform: none; opacity: 1; } }
-  .menu h5 { margin: 8px 10px 2px; font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-  .menu button { width: 100%; min-height: var(--p-hit, 44px); padding: 0 10px; display: flex; align-items: center; gap: 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+  .menu h5 { margin: 8px 10px 2px; font-size: var(--small, 11px); font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .menu button { width: 100%; min-height: var(--p-hit, 44px); padding: 0 10px; display: flex; align-items: center; gap: 10px; border: 0; border-radius: var(--sq, 8px); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
   .menu button.sub { padding-left: 30px; }
   .menu button.cur { background: var(--accent-bg); }
   .menu button:disabled { opacity: 0.4; cursor: default; }
   .menu .l { flex: none; }
   .menu .l + .ck { margin-left: auto; }
   .menu .ck { margin-left: 6px; display: inline-flex; color: var(--accent); }
-  .menu .x { margin-left: auto; min-width: 0; display: inline-flex; align-items: center; gap: 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: 12px; }
+  .menu .x { margin-left: auto; min-width: 0; display: inline-flex; align-items: center; gap: 5px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font-size: var(--small, 12px); }
 </style>

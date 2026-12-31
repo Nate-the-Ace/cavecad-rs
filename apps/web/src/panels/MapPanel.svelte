@@ -24,7 +24,7 @@
 {#if phone.on}
   <Viewport3D />
 {:else}
-  <div class="mapdock" class:incave={padCave.on} bind:this={dock}>
+  <div class="mapdock" data-canvas class:incave={padCave.on} bind:this={dock}>
     <div class="inner" bind:this={inner}><Viewport3D /></div>
     {#if strip && !padCave.on}<LiveStrip dock onDetail={() => showPanel('survey')} />{/if}
   </div>

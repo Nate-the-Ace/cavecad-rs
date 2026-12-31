@@ -109,7 +109,7 @@
   .formats button { justify-content: space-between; gap: 16px; }
   .formats button.learn { color: var(--accent); }
   .ext { color: var(--muted); font-variant-numeric: tabular-nums; }
-  .head { padding: 5px 12px 4px; font-size: 13px; font-weight: 500; color: var(--muted); background: var(--bg); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .head { padding: 5px 12px 4px; font-size: var(--fs, 13px); font-weight: 500; color: var(--muted); background: var(--bg); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
   .head:first-child { border-top: 0; }
   .tick { display: inline-flex; width: 18px; }
 </style>

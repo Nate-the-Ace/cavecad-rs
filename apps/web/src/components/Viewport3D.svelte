@@ -1214,12 +1214,12 @@
 </div>
 
 <style>
-  .sw { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin: 0 6px 2px 2px; vertical-align: middle; }
+  .sw { display: inline-block; width: 14px; height: 4px; border-radius: var(--sq, 2px); margin: 0 6px 2px 2px; vertical-align: middle; }
   .vp { outline: none; position: relative; height: 100%; overflow: hidden; background: var(--panel-2); }
   canvas { position: absolute; inset: 0; display: block; touch-action: none; }
   .overlay { pointer-events: none; }
   /* z-index 20: over the phone's favourite chips (10), under the symbol sheet (30), so the open dropdown is never hidden by them */
-  .bar { z-index: 20; position: absolute; top: 4px; left: 4px; max-width: calc(100% - 120px); flex-wrap: wrap; display: flex; gap: 6px 10px; align-items: center; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; }
+  .bar { z-index: 20; position: absolute; top: 4px; left: 4px; max-width: calc(100% - 120px); flex-wrap: wrap; display: flex; gap: 6px 10px; align-items: center; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--small, 12px); }
   .cube { z-index: 20; position: absolute; top: 4px; right: 4px; display: flex; flex-direction: column; align-items: flex-end; }
   .cubehost.gone { display: none; }
   .cubemenu { position: relative; }
@@ -1227,9 +1227,9 @@
   .pop.cubepop { left: auto; right: 0; top: calc(100% + 4px); min-width: 150px; }
   .pop.cubepop button { justify-content: start; grid-auto-flow: column; gap: 6px; text-align: left; }
   .holds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
-  .pop.cubepop .holds button { justify-content: center; grid-auto-flow: row; gap: 2px; padding: 4px 2px; font-size: 12px; text-align: center; }
+  .pop.cubepop .holds button { justify-content: center; grid-auto-flow: row; gap: 2px; padding: 4px 2px; font-size: var(--small, 12px); text-align: center; }
   .cube.locked > .cubehost { opacity: 0.45; } /* the cube shows which way the view faces but no longer turns it */
-  button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
+  button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
   button.caves { display: inline-flex; gap: 5px; align-items: center; font-weight: 600; max-width: 100%; }
   button:disabled { opacity: 0.4; cursor: default; }
   button.on { background: var(--accent-bg); }
@@ -1244,6 +1244,6 @@
   .mainpop > :global(*) { flex-shrink: 0; } /* rows keep their height; the menu scrolls instead */
   .toprow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
   .showlist { display: flex; flex-direction: column; gap: 4px; max-height: 55vh; overflow: auto; }
-  .pop h4 { margin: 4px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .pop h4 { margin: 4px 0 0; font-size: var(--small, 11px); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
   .pop label { color: var(--text); }
 </style>

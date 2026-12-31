@@ -200,7 +200,7 @@
 
 {#if cave.newDialog}
   <div class="veil" role="presentation" onclick={close}>
-    <div class="box" role="dialog" aria-modal="true" aria-label="New cave" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.key === 'Escape' && close()}>
+    <div class="box dwin" role="dialog" aria-modal="true" aria-label="New cave" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.key === 'Escape' && close()}>
       <h2>New cave</h2>
       <label>Name
         <input bind:this={input} bind:value={name} placeholder="Cave name" maxlength="80" oninput={() => (found = null)} onkeydown={(e) => e.key === 'Enter' && !found && create()} />
@@ -260,24 +260,24 @@
 
 <style>
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: grid; place-items: center; z-index: 50; }
-  .box { width: min(460px, 92vw); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; outline: none; }
+  .box { width: min(460px, 92vw); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--sq, 10px); padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; outline: none; }
   h2 { margin: 0; font-size: 17px; }
-  label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
-  fieldset { border: 1px solid var(--line); border-radius: 8px; display: flex; gap: 16px; padding: 6px 10px 8px; font-size: 13px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: var(--small, 12px); color: var(--muted); }
+  fieldset { border: 1px solid var(--line); border-radius: var(--sq, 8px); display: flex; gap: 16px; padding: 6px 10px 8px; font-size: var(--fs, 13px); }
   fieldset label { flex-direction: row; align-items: center; gap: 6px; color: var(--text); }
-  legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
-  input:not([type='radio']) { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); }
-  .hint { margin: 0; font-size: 12px; color: var(--muted); }
+  legend { font-size: var(--small, 12px); color: var(--muted); padding: 0 4px; }
+  input:not([type='radio']) { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); color: var(--text); }
+  .hint { margin: 0; font-size: var(--small, 12px); color: var(--muted); }
   .field { display: flex; flex-direction: column; gap: 4px; }
-  .lbl { font-size: 12px; color: var(--muted); }
+  .lbl { font-size: var(--small, 12px); color: var(--muted); }
   .where { display: flex; gap: 8px; align-items: center; }
   /* a long path shows its end (the cave's own folder), not its start */
-  .path { flex: 1; min-width: 0; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
-  .found { border: 1px solid var(--accent); border-radius: 8px; padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+  .path { flex: 1; min-width: 0; font-size: var(--fs, 13px); padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+  .found { border: 1px solid var(--accent); border-radius: var(--sq, 8px); padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; font-size: var(--fs, 13px); }
   .found p { margin: 0; }
-  .err { margin: 0; color: var(--danger); font-size: 12px; }
+  .err { margin: 0; color: var(--danger); font-size: var(--small, 12px); }
   .row { display: flex; justify-content: flex-end; gap: 8px; }
-  button { font: inherit; font-size: 13px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; }
+  button { font: inherit; font-size: var(--fs, 13px); padding: 6px 14px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); color: var(--text); cursor: pointer; }
   button:disabled { opacity: 0.5; cursor: default; }
   button.link { margin-right: auto; padding: 2px 0; border: 0; background: none; color: var(--accent); }
   button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
