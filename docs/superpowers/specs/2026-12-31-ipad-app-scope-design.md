@@ -35,7 +35,10 @@ they are there without a signal. Pages added on the iPad are kept with the cave 
 Adding: **Camera** takes one page after another, finding the paper's edges and straightening each;
 **Photos** picks one or more. They land under New pages, not on a trip, and move to a trip when their stations are named. Adding is
 one step in `scans` undo. A cave with no survey can take pages: they wait for the survey as they do now. An empty Scans screen is
-the two buttons. Build with Apple's own document scanner and photo picker if they can be reached from the app; to prove first.
+the two buttons. The camera is Apple's document scanner
+(`VNDocumentCameraViewController`, iOS 13 and later; Nathan likes keeping only the page), opened from a small Swift plugin the way
+`tauri-plugin-clip-camera` opens its recorder. The screen is Apple's, so it will not match the mockup's camera exactly. Photos uses
+Apple's picker. First build step: try the scanner on the real iPad with real survey notes (wet, curled, held in a hand).
 
 **Trimming on the iPad.** The rules of `2026-12-31-trim-and-place-design.md`, unchanged, by hand: loop a sketch, tap to name a station.
 **A Pencil is never required** (Nathan; they will use one most of the time). One finger loops, taps and drags, and two fingers move
