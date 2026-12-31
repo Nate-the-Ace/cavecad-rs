@@ -21,6 +21,9 @@
   import { parseAngle } from '../lib/cave-mode';
   import { flushWalls, pendingWalls, setWall, wallsFor } from '../lib/pending-walls.svelte';
 
+  /** `strip`: all of it in one row, for the iPad in the cave (components/PadCave.svelte, which shows the names). */
+  let { strip = false }: { strip?: boolean } = $props();
+
   let open = $state(true);
   const linked = $derived(isLinked(survey.status));
   const r = $derived(survey.last);
@@ -140,6 +143,64 @@
   const enter = (e: KeyboardEvent) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur();
 </script>
 
+{#snippet alerts()}
+    {#if typed}
+      <div class="row add">
+        <span>{#if typedError}<span class="warn">{typedError}</span>{:else}{splay ? `Splay at ${survey.state.from}` : `${survey.state.from} → ${survey.state.to}`}{/if}</span>
+        <button class="small go" onclick={addTyped}><Check size={16} /> Add</button>
+        <button class="small" onclick={cancelTyped} aria-label="Put back the last shot's reading"><X size={16} /></button>
+      </div>
+    {/if}
+{/snippet}
+{#snippet waitingShots()}
+    {#if survey.sweep}
+      <div class="row"><span><b>{sweepName(survey.sweep.check.kind, manual)}</b> at {survey.sweep.station} · {survey.sweep.check.shots} shots</span><button class="small go" onclick={live.finishSweep}><Check size={16} /> Finish</button></div>
+    {/if}
+    {#if held}
+      <div class="row">
+        <span>{#if held.reject}<span class="warn">{held.reject}</span>{:else}Write as <b>{held.text}</b>?{/if}</span>
+        <button class="small go" onclick={live.accept} disabled={held.reject !== null}><Check size={16} /></button>
+        <button class="small" onclick={live.discard} aria-label="Discard"><X size={16} /></button>
+      </div>
+    {/if}
+    {#if survey.stored.length}
+      <div class="row">
+        <span>{survey.stored.length} stored shot{survey.stored.length === 1 ? '' : 's'}</span>
+        <button class="small go" onclick={live.addStored}>Add at {survey.standing || survey.state.from}</button>
+        <button class="small" onclick={live.discardStored} aria-label="Discard stored shots"><X size={16} /></button>
+      </div>
+    {/if}
+    {#if survey.message}<p class="msg">{survey.message}</p>{/if}
+{/snippet}
+
+{#if strip}
+<section class="pad" aria-label="Survey">
+  {#if review.shot}
+    <div class="up"><ShotReview compact /></div>
+  {:else if typed || survey.status === 'lost' || survey.sweep || held || survey.stored.length || survey.message}
+    <div class="up">
+      {#if survey.status === 'lost'}<p class="amber" role="status">X1 link lost. Shots wait on the X1 until it is back.</p>{/if}
+      {@render alerts()}{@render waitingShots()}
+    </div>
+  {/if}
+  <div class="nums">
+    <button class="link" class:ok={survey.status === 'connected'} class:lost={survey.status === 'lost'} title={linkLabel(survey.status, survey.device)} aria-label={linkLabel(survey.status, survey.device)} disabled={linked && survey.status !== 'lost'} onclick={() => live.connect('auto')}><span class="dot"></span>{#if !linked}<span>Connect</span>{/if}</button>
+    <span class="big" class:flash class:typed oninput={markTyped} onfocusin={selectAll}><LengthField id="strip-tape" bind:value={tape} min={0} placeholder="—" name="Tape" /></span>
+    <label class="big" class:flash class:typed><input bind:value={compass} inputmode="decimal" placeholder="—" oninput={markTyped} onfocus={selectAll} onkeydown={enterAdd} aria-label="Compass" /><i>°</i></label>
+    <label class="big" class:flash class:typed><input bind:value={clino} inputmode="decimal" placeholder="—" oninput={markTyped} onfocus={selectAll} onkeydown={enterAdd} aria-label="Clino" /><i>°</i></label>
+    {#each SIDES as s (s)}
+      <span class="wall" class:waiting><LengthField id="strip-{s}" bind:value={wallInput[s]} min={0} prefix={SIDE_LETTER[s]} name="{s} wall at {wallsAt}" /></span>
+    {/each}
+  </div>
+  <div class="acts">
+    <CameraButton strip scope="notebook" mode="photo" label="Photo" />
+    <CameraButton strip scope="notebook" mode="clip" label="Clip" />
+    <NoteButton strip scope="notebook" />
+    <button class="act" onclick={previousShot} disabled={!survey.log.length && !cave.trip}><ChevronLeft size={20} /><span>Previous</span></button>
+    <button class="next" onclick={nextStation} disabled={!canMoveOn}>Next {survey.state.to}<ChevronRight size={20} /></button>
+  </div>
+</section>
+{:else}
 <section class="card" class:closed={!open} aria-label="Survey">
   {#if open}
     <button class="handle" aria-label="Close the survey card" onclick={() => (open = false)}><ChevronDown size={18} /></button>
@@ -171,13 +232,7 @@
       <label><input bind:value={compass} inputmode="decimal" placeholder="—" oninput={markTyped} onfocus={selectAll} onkeydown={enterAdd} aria-label="Compass" /><span>Compass</span></label>
       <label><input bind:value={clino} inputmode="decimal" placeholder="—" oninput={markTyped} onfocus={selectAll} onkeydown={enterAdd} aria-label="Clino" /><span>Clino</span></label>
     </div>
-    {#if typed}
-      <div class="row add">
-        <span>{#if typedError}<span class="warn">{typedError}</span>{:else}{splay ? `Splay at ${survey.state.from}` : `${survey.state.from} → ${survey.state.to}`}{/if}</span>
-        <button class="small go" onclick={addTyped}><Check size={16} /> Add</button>
-        <button class="small" onclick={cancelTyped} aria-label="Put back the last shot's reading"><X size={16} /></button>
-      </div>
-    {/if}
+    {@render alerts()}
     <div class="lrud" class:waiting role="group" aria-label="Passage at {wallsAt || 'this station'}">
       {#each SIDES as s (s)}
         <span class="lr"><LengthField id="card-{s}" bind:value={wallInput[s]} min={0} prefix={SIDE_LETTER[s]} name="{s} wall at {wallsAt}" /></span>
@@ -188,30 +243,14 @@
       <span class="mb"><CameraButton scope="notebook" mode="clip" label="Clip" /></span>
       <span class="mb"><NoteButton scope="notebook" /></span>
     </div>
-    {#if survey.sweep}
-      <div class="row"><span><b>{sweepName(survey.sweep.check.kind, manual)}</b> at {survey.sweep.station} · {survey.sweep.check.shots} shots</span><button class="small go" onclick={live.finishSweep}><Check size={16} /> Finish</button></div>
-    {/if}
-    {#if held}
-      <div class="row">
-        <span>{#if held.reject}<span class="warn">{held.reject}</span>{:else}Write as <b>{held.text}</b>?{/if}</span>
-        <button class="small go" onclick={live.accept} disabled={held.reject !== null}><Check size={16} /></button>
-        <button class="small" onclick={live.discard} aria-label="Discard"><X size={16} /></button>
-      </div>
-    {/if}
-    {#if survey.stored.length}
-      <div class="row">
-        <span>{survey.stored.length} stored shot{survey.stored.length === 1 ? '' : 's'}</span>
-        <button class="small go" onclick={live.addStored}>Add at {survey.standing || survey.state.from}</button>
-        <button class="small" onclick={live.discardStored} aria-label="Discard stored shots"><X size={16} /></button>
-      </div>
-    {/if}
-    {#if survey.message}<p class="msg">{survey.message}</p>{/if}
+    {@render waitingShots()}
     <div class="dock">
       <button onclick={previousShot} disabled={!survey.log.length && !cave.trip}><ChevronLeft size={18} /> Previous shot</button>
       <button class="go" onclick={nextStation} disabled={!canMoveOn}>Next station {survey.state.to}<ChevronRight size={18} /></button>
     </div>
   {/if}
 </section>
+{/if}
 
 <style>
   .card { flex: none; position: relative; display: flex; flex-direction: column; gap: 6px; padding: 14px var(--p-pad) var(--p-pad); background: var(--panel); border-top: 1px solid var(--line); }
@@ -265,4 +304,41 @@
   .dock { display: flex; gap: var(--p-gap); }
   .dock button { flex: 1; min-height: var(--p-hit); display: inline-flex; align-items: center; justify-content: center; gap: 4px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); cursor: pointer; touch-action: manipulation; }
   .dock button:disabled { opacity: 0.45; }
+
+  /* the iPad's strip: one row lying down, two held upright; controls edge to edge, words as large as they fit */
+  .pad { --p-gap: 6px; --p-pad: 6px; --p-row: 40px; --p-radius: 6px; --p-font: 16px; --p-font-small: 16px; --p-hit: 44px; position: relative; display: flex; }
+  .up { position: absolute; left: 0; bottom: 100%; width: min(460px, 100%); padding: 6px; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); }
+  .up .small { min-height: 44px; min-width: 44px; justify-content: center; }
+  .nums, .acts { display: flex; height: 48px; min-width: 0; }
+  .nums { flex: 1; }
+  .nums > *, .acts > :global(*) { border: 0; border-right: 1px solid var(--line); border-radius: 0; margin: 0; }
+  .link { flex: none; min-width: 30px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: none; color: var(--text); font-size: 16px; }
+  .link.ok .dot { background: #30a46c; }
+  .link.lost .dot { background: var(--warn); }
+  .big, .wall { flex: 1 1 0; min-width: 0; display: flex; align-items: center; justify-content: center; }
+  .big { flex-grow: 1.35; transition: background 0.3s; }
+  .big.flash { background: color-mix(in srgb, var(--accent) 25%, var(--panel)); }
+  .big.typed { box-shadow: inset 0 0 0 2px var(--accent); }
+  .big i { font-style: normal; font-size: 18px; color: var(--muted); }
+  .pad input, .pad .big :global(input) { flex: 1; width: 100%; min-width: 0; min-height: 46px; padding: 0; border: 0; background: none; text-align: center; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
+  .pad .nums :global(.field) { flex: 1; min-width: 0; height: 100%; gap: 1px; padding: 0 4px; box-sizing: border-box; }
+  .pad .wall :global(.box) { padding: 0; border: 0; background: none; gap: 2px; }
+  .pad .wall :global(.box i) { font-size: 18px; }
+  .pad .wall :global(input) { min-height: 46px; padding: 0; border: 0; background: none; text-align: center; font-size: 20px; font-weight: 600; }
+  .pad .nums :global(.unit) { font-size: 13px; }
+  .wall.waiting { box-shadow: inset 0 0 0 2px var(--warn); }
+  .acts { flex: none; }
+  .acts > :global(.cam), .acts > :global(.note) { display: flex; flex: 0 0 62px; }
+  .acts > :global(.cam > button), .acts > :global(.note > button), .act { width: 62px; height: 48px; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 0; background: none; color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 14px; line-height: 15px; }
+  .act:disabled { opacity: 0.4; }
+  .next { min-width: 132px; padding: 0 8px; border: 0; background: var(--accent); color: var(--on-accent, #fff); font-size: 20px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
+  .next:disabled { opacity: 0.45; }
+  @media (orientation: portrait) {
+    .pad { flex-direction: column; }
+    .up { bottom: calc(100% + 53px); } /* above the tools */
+    .nums { flex: none; border-bottom: 1px solid var(--line); }
+    .acts > :global(.cam), .acts > :global(.note), .acts > .act { flex: 1 1 0; }
+    .acts > :global(.cam > button), .acts > :global(.note > button) { flex: 1; width: auto; }
+    .next { flex: 2; }
+  }
 </style>

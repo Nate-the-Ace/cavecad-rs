@@ -10,6 +10,8 @@
   import { startAccountSync, syncAccountSettings } from './lib/account-sync.svelte';
   import { onMount, untrack } from 'svelte';
   import Ribbon from './components/Ribbon.svelte';
+  import PadCave from './components/PadCave.svelte';
+  import { padCave } from './lib/pad-cave.svelte';
   import NewCave from './components/NewCave.svelte';
   import SurfaceData from './components/SurfaceData.svelte';
   import AliasEditor from './components/AliasEditor.svelte';
@@ -403,6 +405,7 @@
 <div class="shell" class:docked={!phone.on} class:phone={phone.on} inert={!open}>
   <UpdateBar />
   {#if !phone.on}<Ribbon />{/if}
+  {#if padCave.on && !phone.on}<PadCave />{/if}
   <SnapMenu />
   <NewCave />
   <SurfaceData />
@@ -450,7 +453,7 @@
     <div class="body phone"><PhoneShell /></div>
   {:else}
     <div class="body">
-      <div class="workspace" bind:this={host}></div>
+      <div class="workspace" class:incave={padCave.on} class:settled={padCave.on && !padCave.moving} bind:this={host}></div>
     </div>
   {/if}
   <footer class:gone={phone.on}>
@@ -482,6 +485,10 @@
   .shell.docked { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
   .body { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--line); }
   .workspace { flex: 1; min-width: 0; min-height: 0; }
+  /* in the cave only the Map shows: the dock's dividers lie over everything and would catch taps meant for the tools */
+  .workspace.incave :global(.dv-sash) { display: none; }
+  .workspace.settled { visibility: hidden; }
+  .workspace.settled :global(.mapdock.lifted) { visibility: visible; }
   .err, .banner { color: var(--danger); margin: 0; }
   .banner { background: var(--accent-bg); padding: 8px 12px; }
   /* over everything, and outside the shell so it works while a dialog has the rest inert */

@@ -1,0 +1,163 @@
+<script lang="ts">
+  // The iPad's in-cave screen (lib/pad-cave.svelte.ts): a thin header, the tools, one survey strip, and the live Map in
+  // the room they leave. Left-handed: the tools stand on the right. Test build: only the Plan, no Get ready, and a
+  // readout of how smoothly the Map slid (tap it to change how it is drawn while it slides).
+  import { untrack } from 'svelte';
+  import { Check, ChevronRight, Eraser, Maximize, Minus, Redo2, Route, Shapes, Spline, TriangleAlert, Undo2, Pentagon } from '@lucide/svelte';
+  import CaveSwitch from './CaveSwitch.svelte';
+  import PadShelf from './PadShelf.svelte';
+  import PhoneSurveyCard from './PhoneSurveyCard.svelte';
+  import { SLIDE_MS, offerSlot, padCave } from '../lib/pad-cave.svelte';
+  import { armTool, cave, changed } from '../lib/cave.svelte';
+  import { engine, loadEngine } from '../lib/engine';
+  import type { SymbolDef } from '../lib/symbols';
+  import { thumb, visibleSymbols } from '../lib/symbol-palette';
+  import { phonePrefs } from '../lib/phone-prefs.svelte';
+  import { DANGER } from '../lib/cave-mode';
+  import { notePick } from '../lib/cave-mode.svelte';
+  import { mapCommands } from '../lib/map-commands';
+  import * as live from '../lib/survey.svelte';
+  import { survey } from '../lib/survey.svelte';
+
+  let ready = $state(false);
+  let symbols = $state<SymbolDef[]>([]);
+  let groups = $state<{ name: string; tools: { key: string; label: string }[] }[]>([]);
+  loadEngine().then(() => {
+    symbols = engine.symbols();
+    groups = engine.drawToolGroups();
+    ready = true;
+  });
+
+  // the survey follows the open trip, as the Survey panel and the live strip do
+  const setup = $derived.by(() => {
+    void cave.version;
+    return ready ? live.tripSetupKey() : '';
+  });
+  $effect(() => {
+    void cave.trip;
+    void cave.opened;
+    void setup;
+    untrack(() => ready && live.syncToTrip());
+  });
+
+  const history = $derived.by(() => {
+    void cave.version;
+    return ready ? engine.editState('map') : { undo: false, redo: false };
+  });
+  const undo = () => engine.undo('map') && changed();
+  const redo = () => engine.redo('map') && changed();
+
+  let menu = $state<'' | 'lines' | 'symbols'>('');
+  const FIXED = ['wall', 'ledge', 'stone', 'eraser', DANGER];
+  const symbol = $derived(cave.tool.startsWith('sym-') && cave.tool !== DANGER ? symbols.find((s) => s.key === cave.tool) : undefined);
+  const shelf = $derived(visibleSymbols(symbols, '', phonePrefs.standard).filter((s) => s.category !== 'Sheet')); // no sheets underground
+  const lines = $derived(groups.flatMap((g) => g.tools));
+  const line = $derived(FIXED.includes(cave.tool) ? undefined : lines.find((t) => t.key === cave.tool));
+  function arm(key: string) {
+    armTool(key);
+    if (key && key !== 'eraser') notePick(key);
+    menu = '';
+  }
+
+  let slot: HTMLDivElement;
+  $effect(() => offerSlot(slot));
+  $effect(() => () => untrack(() => armTool('')));
+  const enter = (e: KeyboardEvent) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur();
+</script>
+
+<div class="back" class:open={padCave.open} style="--slide: {SLIDE_MS}ms"></div>
+<div class="pad" class:open={padCave.open} style="--slide: {SLIDE_MS}ms">
+  <header>
+    <span class="names">
+      <input class="at" value={survey.state.from} oninput={(e) => live.setNames(e.currentTarget.value, survey.state.to)} onkeydown={enter} disabled={survey.state.awaiting !== null} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="At station" />
+      <ChevronRight size={18} />
+      <input value={survey.state.to} placeholder="splay" oninput={(e) => live.setNames(survey.state.from, e.currentTarget.value)} onkeydown={enter} disabled={survey.state.awaiting !== null} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Next station" />
+    </span>
+    <span class="view">Plan</span>
+    <button class="test" onclick={() => (padCave.way = padCave.way === 'once' ? 'each' : 'once')}>Test {padCave.way === 'once' ? 'A' : 'B'}{padCave.measured && ` · ${padCave.measured}`}</button>
+    <CaveSwitch />
+  </header>
+
+  <div class="slot" bind:this={slot}></div>
+
+  <div class="over">
+    <button onclick={() => mapCommands.fit?.()} aria-label="Fit to cave" title="Fit to cave"><Maximize size={20} /></button>
+    {#if cave.tool}<button class="go" onclick={() => arm('')}><Check size={20} /> Done</button>{/if}
+  </div>
+
+  {#if menu}<button class="scrim" aria-label="Close" onclick={() => (menu = '')}></button>{/if}
+  <div class="tools" role="toolbar" aria-label="Drawing">
+    <button disabled={!history.undo} onclick={undo}><Undo2 size={24} /><span>Undo</span></button>
+    <button disabled={!history.redo} onclick={redo}><Redo2 size={24} /><span>Redo</span></button>
+    <button class:on={cave.tool === 'wall'} aria-pressed={cave.tool === 'wall'} onclick={() => arm('wall')}><Spline size={24} /><span>Wall</span></button>
+    <button class:on={cave.tool === 'ledge'} aria-pressed={cave.tool === 'ledge'} onclick={() => arm('ledge')}><Minus size={24} /><span>Ledge</span></button>
+    <button class:on={!!line || menu === 'lines'} aria-expanded={menu === 'lines'} onclick={() => (menu = menu === 'lines' ? '' : 'lines')}><Route size={24} /><span>{line?.label ?? 'Lines'}</span></button>
+    <button class:on={cave.tool === 'stone'} aria-pressed={cave.tool === 'stone'} onclick={() => arm('stone')}><Pentagon size={24} /><span>Breakdown</span></button>
+    <button class="danger" class:on={cave.tool === DANGER} aria-pressed={cave.tool === DANGER} onclick={() => arm(DANGER)}><TriangleAlert size={24} /><span>Danger</span></button>
+    <button class:on={!!symbol || menu === 'symbols'} aria-expanded={menu === 'symbols'} onclick={() => (menu = menu === 'symbols' ? '' : 'symbols')}>
+      {#if symbol}{#key symbol.key}<canvas use:thumb={symbol} aria-hidden="true"></canvas>{/key}<span>{symbol.name}</span>{:else}<Shapes size={24} /><span>Symbols</span>{/if}
+    </button>
+    <button class:on={cave.tool === 'eraser'} aria-pressed={cave.tool === 'eraser'} onclick={() => arm('eraser')}><Eraser size={24} /><span>Eraser</span></button>
+  </div>
+  {#if menu === 'symbols'}
+    <div class="menu shelf"><PadShelf symbols={shelf} onpick={arm} /></div>
+  {:else if menu === 'lines'}
+    <div class="menu lines" role="menu" aria-label="Lines">
+      {#each lines.filter((t) => !FIXED.includes(t.key)) as t (t.key)}
+        <button role="menuitemradio" aria-checked={cave.tool === t.key} class:on={cave.tool === t.key} onclick={() => arm(t.key)}>{t.label}</button>
+      {/each}
+    </div>
+  {/if}
+
+  <div class="strip"><PhoneSurveyCard strip /></div>
+</div>
+
+<style>
+  .back { position: fixed; inset: 0; z-index: 35; background: var(--panel-2); opacity: 0; transition: opacity var(--slide); }
+  .back.open { opacity: 1; }
+  /* over the lifted Map (40), under every sheet and window (60 and up) */
+  .pad { --tool: 52px; --rail: 68px; position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; pointer-events: none; color: var(--text); overflow: hidden; user-select: none; -webkit-user-select: none; }
+  .pad > :not(.slot) { pointer-events: auto; }
+  button { font: inherit; color: inherit; touch-action: manipulation; cursor: pointer; }
+  header { flex: none; order: 0; height: 44px; padding-top: env(safe-area-inset-top); display: flex; align-items: center; gap: 8px; padding-left: 6px; padding-right: 6px; background: var(--panel); border-bottom: 1px solid var(--line); transform: translateY(-100%); transition: transform var(--slide) cubic-bezier(0.65, 0, 0.35, 1); }
+  .open header, .open .strip { transform: none; }
+  .names { display: flex; align-items: center; color: var(--muted); }
+  .names input { width: 3.4em; height: 40px; padding: 0 2px; border: 0; background: none; font: inherit; font-size: 24px; text-align: center; color: var(--muted); }
+  .names .at { font-weight: 700; color: var(--text); }
+  .view { font-size: 18px; font-weight: 600; color: var(--accent); }
+  .test { margin-left: auto; height: 34px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 6px; background: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .slot { flex: 1; min-height: 0; order: 1; }
+  .strip { flex: none; order: 3; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); transform: translateY(100%); transition: transform var(--slide) cubic-bezier(0.65, 0, 0.35, 1); }
+
+  .over, .tools, .menu { opacity: 0; transition: opacity calc(var(--slide) / 2); }
+  .open .over, .open .tools, .open .menu { opacity: 1; }
+  .over { position: absolute; left: 6px; top: calc(env(safe-area-inset-top) + 50px); display: flex; gap: 6px; }
+  .over button { height: 44px; min-width: 44px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 18px; font-weight: 600; }
+  .over .go { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
+  .scrim { position: absolute; inset: 0; border: 0; background: none; }
+
+  .tools { position: absolute; right: 0; top: calc(env(safe-area-inset-top) + 45px); width: var(--rail); display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  .tools button { height: var(--tool); min-width: 0; padding: 0; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 13px; line-height: 15px; overflow: hidden; }
+  .tools button + button { border-top: 1px solid var(--line); }
+  .tools span { max-width: 100%; font-size: 12.5px; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tools canvas { width: 28px; height: 28px; }
+  .tools button:disabled { opacity: 0.35; }
+  .danger { color: var(--danger); }
+  .tools .on, .menu .on { color: var(--accent); background: var(--accent-bg); box-shadow: inset 0 0 0 2px var(--accent); }
+  .menu { position: absolute; right: var(--rail); top: calc(env(safe-area-inset-top) + 45px); display: flex; flex-direction: column; }
+  .shelf { width: 340px; max-height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 45px - 49px); }
+  .shelf > :global(.shelf) { min-height: 0; }
+  .lines { background: var(--panel); border: 1px solid var(--line); }
+  .lines button { height: 46px; padding: 0 16px; border: 0; background: none; text-align: left; font-size: 18px; }
+  .lines button + button { border-top: 1px solid var(--line); }
+
+  /* held upright: the tools in a row above the strip */
+  @media (orientation: portrait) {
+    .tools { position: static; order: 2; flex: none; width: auto; flex-direction: row; border-left: 0; border-bottom: 0; border-top: 1px solid var(--line); }
+    .tools button { flex: 1; }
+    .tools button + button { border-top: 0; border-left: 1px solid var(--line); }
+    .menu { top: auto; right: 0; bottom: calc(env(safe-area-inset-bottom) + 53px + 98px); }
+    .shelf { left: 0; width: auto; max-height: 48%; }
+    .lines { right: 30%; }
+  }
+</style>

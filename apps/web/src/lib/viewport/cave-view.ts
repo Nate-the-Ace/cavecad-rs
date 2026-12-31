@@ -894,7 +894,11 @@ export class CaveView {
 
   // ---- sizing ------------------------------------------------------------------------------
 
-  resize(w: number, h: number) {
+  /** Takes a new size. `keepScale`: the cave keeps its size on screen and more or less of it shows, drawn at once so no
+   *  blank frame is seen; otherwise the same height of cave is fitted to the new height. */
+  resize(w: number, h: number, keepScale = false) {
+    const grew = keepScale && this.height > 1 ? Math.max(1, h) / this.height : 1;
+    const half = this.visibleHalfHeight() * grew;
     this.width = Math.max(1, w);
     this.height = Math.max(1, h);
     this.renderer.setSize(this.width, this.height, false);
@@ -910,8 +914,10 @@ export class CaveView {
     for (const c of this.guideGroup.children) ((c as LineSegments2).material as LineMaterial).resolution.set(this.width, this.height);
     this.persp.aspect = this.width / this.height;
     this.persp.updateProjectionMatrix();
-    this.setOrthoHeight(this.visibleHalfHeight());
-    this.requestRender();
+    if (grew !== 1 && this.camera === this.persp) this.persp.position.sub(this.controls.target).multiplyScalar(grew).add(this.controls.target);
+    this.setOrthoHeight(half);
+    if (keepScale) this.renderNow();
+    else this.requestRender();
   }
 
   // ---- projection --------------------------------------------------------------------------

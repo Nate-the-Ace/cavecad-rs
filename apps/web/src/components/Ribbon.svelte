@@ -61,6 +61,7 @@
   import { loadSubjects, sharedProps } from '../lib/property-defs';
   import DrawingScale from './DrawingScale.svelte';
   import UserMenu from './UserMenu.svelte';
+  import CaveSwitch from './CaveSwitch.svelte';
   import PresenceBar from './PresenceBar.svelte';
   import { unreadRooms } from '../lib/room-notes.svelte';
   import RoomStatus from './RoomStatus.svelte';
@@ -481,6 +482,7 @@
     {/each}
     <div class="account">
       {#if can('server')}<PresenceBar /><RoomStatus />{/if}
+      {#if showInstruments}<CaveSwitch />{/if}
       <UserMenu />
     </div>
   </nav>

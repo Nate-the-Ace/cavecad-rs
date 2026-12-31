@@ -2,6 +2,7 @@
   import { ask } from '../lib/ask';
   import { caveMode } from '../lib/cave-mode.svelte';
   import { HOLDS, setViewHold, viewHold } from '../lib/view-hold';
+  import { padCave } from '../lib/pad-cave.svelte';
   import { LOOK_FROM, mapCommands } from '../lib/map-commands';
   import { offerCommands } from '../lib/panel-commands.svelte';
   import { moveToOtherLevel } from '../lib/line-level';
@@ -142,7 +143,7 @@
 
   // The view lock (View tab, or the padlock beside the cube): the map cannot be turned by accident while sketching.
   // How the view may move (Free, Pinned, Locked; lib/view-hold.ts), however it changed: the cube menu, the View tab, a key
-  const hold = $derived(viewHold());
+  const hold = $derived(padCave.on ? 'pin' : viewHold()); // in the cave the iPad's Map stays seen from the top
   const locked = $derived(hold === 'lock');
   $effect(() => {
     const h = hold; // read first so the effect always tracks it
@@ -1023,7 +1024,7 @@
     };
     v.onProjection = (p) => (projection = p);
     v.setUnits(cave.units);
-    v.setViewHold(viewHold());
+    v.setViewHold(hold);
     v.onSectionPlaced = (id, offset) => {
       const r = engine.placeSection(id, 'map', offset);
       if (r !== 'ok') engine.log('warn', 'section', r);
@@ -1047,7 +1048,8 @@
     // the Map tab's View group (components/tabs/MapTab.svelte) switches the projection through the view
     const offCommands = offerCommands('map', { projection: () => projection, setProjection: (p) => v.setProjection(p) }); // Fit is mapCommands.fit
 
-    const ro = new ResizeObserver(() => v.resize(wrap.clientWidth, wrap.clientHeight));
+    // sliding in or out of the cave (lib/pad-cave.svelte.ts) the cave keeps its size on screen
+    const ro = new ResizeObserver(() => v.resize(wrap.clientWidth, wrap.clientHeight, padCave.on || padCave.moving));
     ro.observe(wrap);
     const offTheme = onTheme(() => {
       v.applyTheme();
