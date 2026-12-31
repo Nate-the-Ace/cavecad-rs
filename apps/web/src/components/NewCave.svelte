@@ -6,7 +6,6 @@
   import { cave, setUnits } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
   import { confirmDiscard, openFromHome, startCave } from '../lib/files';
-  import { workLayout } from '../lib/workspace.svelte';
   import { shelf } from '../lib/shelf.svelte';
   import { canMakeFolders, choosePlace, folderNameOf, look, make, startPlace, type Place } from '../lib/cavefolder.svelte';
   import { openHandbook } from '../lib/handbook-open';
@@ -120,7 +119,7 @@
     }
   }
 
-  function done(r: { ok: boolean; message: string } | null, layout: boolean) {
+  function done(r: { ok: boolean; message: string } | null, fresh: boolean) {
     busy = false;
     if (r === null) return; // declined to leave the cave on screen
     engine.log(r.ok ? 'info' : 'error', 'file', r.message);
@@ -129,13 +128,12 @@
       return;
     }
     // What people read and type follows what the notes are written in, so numbers go in as written.
-    if (layout) setUnits(unit === 'ft' ? 'imperial' : 'metric');
+    if (fresh) setUnits(unit === 'ft' ? 'imperial' : 'metric');
     cave.newDialog = false;
     shelf.open = false;
     name = '';
     found = null;
     elsewhere = false;
-    if (layout) workLayout(); // scans and notebook side by side, ready to start typing
   }
 
   async function create(useExisting = false) {

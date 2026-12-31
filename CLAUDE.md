@@ -194,6 +194,16 @@ keeps only what you need with your hands in it (undo, what it shows, previous / 
 fixed ribbon tab, and never open a panel because a tab or group was shown. On the phone (no ribbon) a panel keeps its own
 controls. Spec `docs/superpowers/specs/2026-12-23-panel-tabs-design.md`.
 
+## No panel opens another (standing rule from Nathan, 2026-12-31)
+
+A panel never opens another panel or brings it to the front, and nothing (a new cave, a new trip, a pick, an import)
+rearranges the panels by itself. Where panels go is the person's own choice, kept in View > Saved layouts. A panel opens
+only when the person asks for that panel (its button, a menu item or mark that names it, a saved layout) or starts a
+command that can only be done in it (Pick entrance on the Map). A pick may turn
+panels that are already open (the Cross Section turns to the picked station), never open them. Every caller of `showPanel`
+is listed with its reason in `tests/panels-stay-put.check.ts` (`npm run test:panelsstayput`), which fails on a new one.
+The tutorial is the one exception: it uses its own arrangement and puts the person's back.
+
 ## Mock up the interface before building it (standing rule from Nathan, 2026-12-11)
 
 Before writing much code for a feature that adds or changes interface, make a mockup of it and have Nathan review the workflow: phone and desktop where both apply, drawn with the app's real tokens and layouts (ribbon tabs and groups, phone sheets, the user popup). Put it in `docs/prototypes/<feature>-mockup.html`, serve that folder locally (`python3 -m http.server` in `docs/prototypes`) and open it in the browser. For anything that moves over time (video, playback overlays, sweeps, a recording flow), make it an animated demo with Play/Pause and a scrubber, not still frames. End the page with its open refinement questions, and always ask those same questions in chat as well (never leave them only on the page; "keep as shown" does not answer them). Fold his answers into the spec and plan before executing them.

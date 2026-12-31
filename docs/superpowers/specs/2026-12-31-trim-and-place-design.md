@@ -101,6 +101,10 @@ lines over the old bend until they update.
 
 ## What leaves Scans
 
+Direction since (Nathan, 2026-12-31): on the desktop Trim & Place is to replace the Scans panel altogether, once it also
+adds, finds, hides and deletes pages (mockup first); the phone keeps Scans. It never opens the Notebook or any other
+panel: reading a page beside the Notebook is a saved layout the person makes. Until then:
+
 Trim to outline and Align under map leave the Scans panel; the page opens in Trim & Place instead. Adding, finding, hiding
 and folders stay.
 

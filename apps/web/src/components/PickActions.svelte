@@ -93,7 +93,6 @@
     const id = addViewframe(sheetIds[0]);
     if (id.startsWith('error')) return run(id);
     pickFrame(sheetIds[0], id);
-    showPanel('sheet');
   }
   function deleteSheets() {
     run(allOf(sheetIds, (id) => engine.sheetRemove(id)));

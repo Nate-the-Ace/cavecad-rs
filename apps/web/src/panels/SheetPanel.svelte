@@ -16,7 +16,6 @@
   import { vf, pickFrame, addViewframe, addFrame } from '../lib/viewframe.svelte';
   import { currentSheet, sheetExtras, shownSheet, storedRender } from '../lib/sheet-export';
   import { grid, isSectionGroup, openGrid, doneGrid, gridParams, toggleStation } from '../lib/section-grid.svelte';
-  import { showPanel } from '../lib/workspace.svelte';
   import { RATIO_RANGE } from '../lib/sheet-scale';
   import { drawSheetPicks, quickWindows, sheetHits, storedWindows, type SheetWindow } from '../lib/sheet-hit';
   import { clearSheetPick, copyingLook, pasteLookOn, pickOnSheet, setCopyingLook, sheetPicked } from '../lib/sheet-pick.svelte';
@@ -470,7 +469,7 @@
       if (!keep && !(cave.pick.kind === 'sheetlines' && cave.pick.id === id)) pickShown();
     });
   });
-  // picking a grid's stations: a station picked on the Map goes in or out of the grid, and the grid's tab and this panel come back
+  // picking a grid's stations: a station picked on the Map goes in or out of the grid, and the grid's ribbon tab comes back (never this panel: no panel opens another)
   $effect(() => {
     const { kind, id } = cave.pick;
     if (!grid.picking || kind !== 'station' || !id) return;
@@ -478,7 +477,6 @@
       const g = grid.group;
       toggleStation(g, id);
       setPick('sectiongrid', g);
-      showPanel('sheet'); // bring the Sheet panel (and the grid's tab) back to the front
     });
   });
   // whatever is picked let go of: a cell of the grid's shown sheet let go of brings the grid's tab back; anything else ends work on the grid

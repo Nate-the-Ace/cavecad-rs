@@ -638,10 +638,8 @@
     const pickStationNow = (id: string, label: string, final: boolean) => {
       cave.station = id;
       pick('station', id);
-      // a station picked on its own opens its Cross Section (on the phone its properties slide up instead)
+      // an open Cross Section turns to a station picked on its own; a closed one stays closed (no panel opens another)
       if (!final || phone.on || e.shiftKey || cave.picks.length + selectedIds().length !== 1) return;
-      // On the phone a picked station stays on the Map: its properties slide up, and the Section tab opens on this station when asked for
-      if (!phone.on) showPanel('section');
       engine.log('info', 'section', `cross section at ${label}`);
     };
     const items: (Candidate & { z: number })[] = [
@@ -710,11 +708,7 @@
             cave.pick = picks[0] ? { ...picks[0] } : { kind: '', id: '' };
             if (picked?.kind !== 'station') return;
             cave.station = picked.id;
-            // a station chosen on its own opens its Cross Section, as a plain click on one does
-            if (final && picks.length + selectedIds().length === 1) {
-              showPanel('section');
-              engine.log('info', 'section', `cross section at ${it.label.replace(/^Station /, '')}`);
-            }
+            if (final && picks.length + selectedIds().length === 1) engine.log('info', 'section', `cross section at ${it.label.replace(/^Station /, '')}`);
           },
         };
       });

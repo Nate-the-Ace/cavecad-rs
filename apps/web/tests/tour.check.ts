@@ -37,7 +37,7 @@ check('the Selection tab step pulses to draw the eye', free.find((x) => x.id ===
 check('Add scans and Align under map do not pulse', ['scans-add', 'scans-align'].every((id) => !free.find((x) => x.id === id)?.pulse));
 check('the Selection tab step switches the ribbon to that tab', free.find((x) => x.id === 'selection-tab')?.activate === true);
 check('the Selection tab step lights the ribbon body with its tab', (free.find((x) => x.id === 'selection-tab')?.union ?? []).includes('ribbon-body'));
-// picking a station opens its Cross Section; in the tutorial's grid (no Cross Section) it must join the Profile's cell, never split the Map
+// a Cross Section the person opens: in the tutorial's grid (no Cross Section) it must join the Profile's cell, never split the Map
 check('a Cross Section opened later joins the Profile as a tab', /section: \{[^}]*openWithin: 'profile'/.test(readFileSync(new URL('../src/lib/workspace.svelte.ts', import.meta.url), 'utf8')));
 check('multi-select comes after Profile', ids.indexOf('profile') < ids.indexOf('select'));
 check('Rooms is the last member step', member[member.length - 1].id === 'rooms');

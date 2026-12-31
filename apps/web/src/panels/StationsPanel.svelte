@@ -10,7 +10,6 @@
   import { phone } from '../lib/phone.svelte';
   import { cave, changed, focusStation, setPick } from '../lib/cave.svelte';
   import { engine, loadEngine } from '../lib/engine';
-  import { showPanel } from '../lib/workspace.svelte';
   import { openContextMenu } from '../lib/context-menu.svelte';
   import { stationItems } from '../lib/context-items';
   import { deliverExport } from '../lib/deliver-file';
@@ -70,7 +69,6 @@
     if (!row.id) return;
     cave.station = row.id;
     focusStation(row.id);
-    showPanel('section');
   }
 
   const download = () => void deliverExport(checklistName(cave.fileName), checklistCsv(shown, cave.units), 'text/csv');

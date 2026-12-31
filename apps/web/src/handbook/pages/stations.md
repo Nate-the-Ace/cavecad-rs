@@ -20,7 +20,7 @@ The Stations panel lists every station in the cave, shows what kind of place eac
 5. Use the status list at the top to pick **Any status** or one status such as **open** or **pushed**.
 6. In a row, choose a status in its own list: **open**, **assigned**, **pushed**, **closed** or **not a lead**.
 7. Type in the **Team notes** box to say what the team thinks, and in the **Assigned** box to say who has the lead. Your change is saved when you click away.
-8. Double-click a row to go to that station in the [Cross Section](section).
+8. Double-click a row to go to that station on the [Map](map). An open [Cross Section](section) turns to it too.
 
 ### Mark a lead as pushed
 

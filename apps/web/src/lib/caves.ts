@@ -15,7 +15,6 @@ import { damageLikeARealFailure, randomFrom, garbleText } from './practice-damag
 import { CAPTURE } from './capture-build';
 import { adoptBundled, clearScans } from './scans.svelte';
 import { typeOf } from './desktop';
-import { workLayout } from './workspace.svelte';
 import { openTripSheet } from './trip-sheet.svelte';
 import { noRoomForThisCave, serverAccess } from './room.svelte';
 import { downloadCave } from './room-client';
@@ -533,7 +532,7 @@ export async function newTripOnSample(id: string, station: string): Promise<stri
   return startTrip(station);
 }
 
-/** Starts a trip on the cave now open (tied in at `station`), with the scans and notebook laid out. */
+/** Starts a trip on the cave now open (tied in at `station`). */
 /** Starts a new trip on the open cave picking up at `station` (the right-click menu on a station). A sentence when it could not. */
 export function startTripAt(station: string): string | null {
   return startTrip(station);
@@ -549,7 +548,6 @@ function startTrip(station: string): string | null {
   cave.tripFrom = station; // before the trip is shown, so the Notebook finds it
   cave.trip = made;
   changed();
-  workLayout(); // the scans and the notebook side by side, ready to type
   openTripSheet(made); // its name, date, team and station prefix, before the first shot
   void storeOpenCave();
   return null;
@@ -565,12 +563,11 @@ export async function newTripOn(id: string, station: string): Promise<string | n
   return startTrip(station);
 }
 
-/** Opens a cave and goes straight to one trip's page. */
+/** Opens a cave turned to one trip: an open Notebook shows its page. */
 export async function openAtTrip(id: string, tripIndex: number): Promise<string | null> {
   const problem = await openKept(id);
   if (problem) return problem;
   const t = engine.notebookTrips()[tripIndex];
   if (t) cave.trip = t.id;
-  workLayout();
   return null;
 }
