@@ -1,6 +1,6 @@
 # iPad in-cave / out-of-cave switch: design
 
-Date: 2026-12-31. Status: ten questions answered by Nathan on the mockup; one left (below). Not built.
+Date: 2026-12-31. Status: every mockup question answered by Nathan. Not built.
 Mockup: `docs/prototypes/ipad-cave-switch-mockup.html`. Starts from phone cave mode
 (`2026-12-23-phone-cave-mode-design.md`), which holds wherever this says nothing else.
 
@@ -13,7 +13,7 @@ they need the regular interface.
 
 1. **The switch** ("Out of cave | In cave") is at the top right, beside the avatar in the dock and in the same corner in
    the cave.
-2. **Going out ends the trip**, as End does on the phone.
+2. **Going out ends the trip**, as End does on the phone, when the iPad has the laser (else see 13).
 3. **Shots fired while out wait.** Nothing is written; an amber chip beside the switch counts them. Back in, the card
    offers Add at the standing station, or discard (the stored-shots card).
 4. **Going out is a tap, then a hold** (`HOLD_MS`). Going in is a tap, then the Get ready sheet.
@@ -32,14 +32,10 @@ they need the regular interface.
 12. **With the laser on a phone, the iPad still shows the shots as they sync**, so any device can check the data, but
     small, to give the room to the sketch: one strip under the Map with the newest shot, and Shots to open the list. L R U
     D and Next station are the laser phone's; Photo / Clip / Note come from tapping a station, as on a phone without the X1.
+13. **With the laser on a phone, going out on the iPad leaves the trip running.** Only the phone with the laser ends it.
 
 Kept from the phone: shots come from the X1's own button (no Shoot), Previous shot removes nothing, Danger, L R U D,
 Photo / Clip / Note, Undo per view, and reopening in cave mode after a restart.
-
-## Open
-
-- With the laser on a phone, does going out on the iPad leave the trip running on that phone (shown, recommended, and the
-  phone spec's decision 15: only the X1's phone ends the trip), or end it for everyone?
 
 ## To settle before building
 
