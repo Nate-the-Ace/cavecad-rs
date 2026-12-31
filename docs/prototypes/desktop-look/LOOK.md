@@ -60,7 +60,7 @@ It uses the same colour variables as the desktop, so the desktop needs no colour
 
 Nathan, 2026-12-31: "i quite liked the shelf interface we made for CaveStudio, can you look at it and redesign the layout and flow to
 match but keep our CaveCAD style". Mockup: `../cave-shelf-mockup.html` (built by `../tools/cave-shelf/`); source looked at:
-`cavestudio/app/ui/shelf.js`. Waiting for his review.
+`cavestudio/app/ui/shelf.js`. Reviewed and built, 2026-12-31.
 
 - From CaveStudio: the whole window; caves as tabs down the left with a drawing of each; tiles on the page; click picks, double-click
   opens; one bar at the bottom that acts on what is picked; New as the last tile; search, sort, pictures or list along the top.

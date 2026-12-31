@@ -76,7 +76,7 @@
 .cshelf .facts > div + div { border-left: 1px solid var(--line); }
 .cshelf dt { color: var(--muted); font-size: 13px; }
 .cshelf dd { margin: 0; font-size: 21px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.cshelf .ends { display: flex; flex-wrap: wrap; max-height: calc((var(--row) + 4px) * 3); overflow-y: auto; border-bottom: 1px solid var(--line); }
+.cshelf .ends { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; max-height: calc((var(--row) + 4px) * 3); overflow-y: auto; border-bottom: 1px solid var(--line); }
 .cshelf .ends > span { align-self: center; padding: 0 12px; color: var(--muted); }
 .cshelf .ends > button { height: calc(var(--row) + 4px); padding: 0 14px; box-shadow: -1px 0 0 var(--line), 1px 0 0 var(--line), 0 1px 0 var(--line); font-size: calc(var(--fs) + 1px); font-weight: 600; white-space: nowrap; }
 .cshelf .ends > button + button { margin-left: 1px; }
