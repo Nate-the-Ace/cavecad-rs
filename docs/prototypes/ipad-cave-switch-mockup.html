@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPad: in the cave, out of the cave</title>
+<style>
+  /* The app's dark Ocean tokens (lib/theme.ts), ribbon sizes (app.css), ink colours (lib/ink-colors.ts). */
+  :root {
+    --bg: #151f28; --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --muted: #a9b8c6;
+    --accent: #188cff; --accent-bg: #2e455c; --field: #121a21; --warn: #f0b24a; --ok: #2fb36d; --dim: #788ca1; --danger: #e5604b;
+    --radius: 8px; --ribbon-h: 98px; --ribbon-name: 20px; --ribbon-body: 59px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e151c; color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .page { max-width: 1420px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 22px; margin: 0 0 6px; }
+  h2 { font-size: 18px; margin: 36px 0 8px; }
+  h3 { font-size: 15px; margin: 0 0 8px; }
+  .lede { color: var(--muted); margin: 0 0 12px; max-width: 860px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: middle; }
+  svg.i.s { width: 16px; height: 16px; } svg.i.l { width: 24px; height: 24px; }
+
+  /* the player (not part of the app) */
+  .player { position: sticky; top: 0; z-index: 50; padding: 8px 0; background: #0e151c; }
+  .prow { display: flex; align-items: center; gap: 10px; }
+  .prow .play { height: 40px; width: 104px; flex: none; border: 0; border-radius: 20px; background: var(--accent); color: #fff; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .prow input { flex: 1; min-width: 0; height: 32px; accent-color: var(--accent); }
+  .time { font-variant-numeric: tabular-nums; color: var(--muted); flex: none; }
+  .chips { display: flex; gap: 6px; overflow-x: auto; padding: 6px 0 2px; }
+  .chips button { flex: none; height: 32px; padding: 0 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); font-size: 13px; color: var(--muted); }
+  .chips button.on { background: var(--accent-bg); border-color: var(--accent); color: var(--text); }
+  .narr { min-height: 42px; margin: 6px 0 0; max-width: 1000px; }
+  .opts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 10px; font-size: 13px; color: var(--muted); }
+  .opts label { display: inline-flex; align-items: center; gap: 6px; }
+  .opts select { height: 32px; font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0 8px; }
+
+  /* the iPad: real points, scaled to fit */
+  .stage { position: relative; }
+  .frame { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+  .turn { position: relative; width: 100%; height: 100%; border-radius: 30px; box-shadow: 0 0 0 14px #05080b, 0 0 0 16px #2c3a47; }
+  .dev { position: absolute; inset: 0; overflow: hidden; border-radius: 18px; background: var(--bg); user-select: none; -webkit-user-select: none; }
+  .dev > * { position: absolute; }
+  .status { left: 0; right: 0; top: 0; height: 24px; display: flex; justify-content: space-between; align-items: center; padding: 0 16px; font-size: 12px; font-weight: 600; background: var(--panel); z-index: 6; }
+  #map { z-index: 1; background: #101820; touch-action: none; }
+
+  /* out of the cave: the dock as it is today */
+  .dhead { left: 0; right: 0; top: 24px; height: 136px; background: var(--panel); z-index: 4; }
+  .dtabs { display: flex; gap: 2px; height: 38px; padding: 6px 10px 0; align-items: flex-end; }
+  .dtabs span { padding: 6px 14px; color: var(--muted); border-radius: var(--radius) var(--radius) 0 0; line-height: 20px; }
+  .dtabs span.on { color: var(--text); background: var(--accent-bg); font-weight: 500; }
+  .dtabs span.ctx { color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); margin-left: 10px; }
+  .bar { display: flex; height: var(--ribbon-h); padding: 6px 10px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); overflow: hidden; }
+  .bar section { display: flex; flex-direction: column; align-items: center; height: 100%; padding: 0 12px; border-right: 1px solid var(--line); flex: none; }
+  .btns { display: flex; align-items: center; gap: 4px; height: var(--ribbon-body); }
+  .tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 58px; height: calc(var(--ribbon-body) - 1px); padding: 4px 8px; border-radius: 6px; font-size: 12px; white-space: nowrap; }
+  .tool svg.i { width: 22px; height: 22px; stroke-width: 1.6; }
+  .gname { height: var(--ribbon-name); line-height: var(--ribbon-name); font-size: 11px; color: var(--muted); }
+  .ptab { height: 35px; background: var(--bg); display: flex; font-size: 13px; color: var(--dim); }
+  .ptab span { padding: 0 14px; line-height: 35px; border-right: 1px solid var(--line); }
+  .ptab span.on { background: var(--panel); color: var(--text); }
+  .ptab span.act { box-shadow: inset 0 -2px 0 var(--accent); }
+  #mhead { z-index: 3; }
+  .right { z-index: 3; display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); }
+  .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-bottom: 1px solid var(--line); }
+  .pane canvas { flex: 1; min-height: 0; width: 100%; background: #101820; }
+  .nb { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .nb th { text-align: left; color: var(--muted); font-weight: 500; font-size: 12px; }
+  .nb th, .nb td { padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .nbbar { display: flex; gap: 8px; align-items: center; padding: 7px 10px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .foot { left: 0; right: 0; bottom: 0; height: 24px; z-index: 4; background: var(--panel); border-top: 1px solid var(--line); padding: 3px 12px; font-size: 12px; color: var(--muted); }
+
+  /* the switch, the open trip and the person: one place in both */
+  .corner { right: 10px; z-index: 7; display: flex; align-items: center; gap: 8px; }
+  #sw { display: flex; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); height: 32px; position: relative; }
+  #sw span { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+  #sw span.on { background: var(--accent); color: #fff; font-weight: 600; }
+  .avatar { width: 28px; height: 28px; border-radius: 50%; background: #8e6cef; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: #fff; }
+  #trip { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--ok); display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
+  #trip.wait { border-color: var(--warn); color: var(--warn); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; } .dot.off { background: var(--muted); }
+
+  /* in the cave */
+  .ctop { left: 0; right: 0; top: 24px; height: 60px; z-index: 5; display: flex; align-items: center; gap: 14px; padding: 0 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .ctop .names { font-size: 24px; display: inline-flex; align-items: center; gap: 4px; min-width: 128px; } .ctop .names span { color: var(--muted); }
+  .views { display: flex; gap: 4px; }
+  .views b { height: 48px; padding: 0 18px; display: grid; place-items: center; border-radius: 10px; color: var(--muted); font-size: 16px; font-weight: 600; }
+  .views b.on { color: var(--accent); background: var(--accent-bg); }
+  .card { z-index: 5; background: var(--panel); padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  .card.ls { border-right: 1px solid var(--line); } .card.ls.left { border-right: 0; border-left: 1px solid var(--line); }
+  .card.pt { border-top: 1px solid var(--line); }
+  .x1 { display: flex; align-items: center; gap: 7px; color: var(--muted); height: 26px; }
+  .x1 .bat { margin-left: auto; }
+  .nm { display: flex; gap: 8px; align-items: center; }
+  .nm div { flex: 1; height: 56px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); display: flex; align-items: center; gap: 8px; padding: 0 12px; }
+  .nm small, .rd small { color: var(--muted); font-size: 12px; } .nm b { font-size: 22px; }
+  .rd { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .rd div { border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); text-align: center; padding: 6px 2px; }
+  .rd b { display: block; font-size: 25px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+  .rd.flash div { background: color-mix(in srgb, var(--accent) 35%, var(--panel-2)); }
+  .lr { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .lr div { height: 48px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); display: flex; align-items: center; justify-content: center; gap: 5px; font-variant-numeric: tabular-nums; }
+  .lr i { font-style: normal; color: var(--muted); font-weight: 700; }
+  .md { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .big { min-height: 56px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-size: 15px; white-space: nowrap; padding: 0 10px; }
+  .md .big { font-size: 14px; }
+  .big.go { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; font-size: 18px; min-height: 72px; }
+  .big.go.no { opacity: .45; }
+  .log { flex: 1; min-height: 0; overflow: hidden; border-top: 1px solid var(--line); }
+  .log div { display: flex; justify-content: space-between; padding: 9px 4px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .log span { color: var(--muted); }
+  .held { display: flex; align-items: center; gap: 6px; border: 1px solid var(--warn); border-radius: 10px; padding: 6px 6px 6px 12px; color: var(--warn); }
+  .held .big { min-height: 48px; color: var(--text); } .held .add { margin-left: auto; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .dockrow { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+  .rail { z-index: 5; display: flex; gap: 4px; background: var(--panel); padding: 6px; }
+  .rail.ls { flex-direction: column; border-right: 1px solid var(--line); } .rail.ls.left { border-right: 0; border-left: 1px solid var(--line); }
+  .rail.pt { border-top: 1px solid var(--line); }
+  .rail div { flex: 1; min-width: 0; min-height: 56px; max-height: 66px; border-radius: 10px; border: 1px solid transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; color: var(--muted); }
+  .rail div.on { color: var(--accent); border-color: var(--accent); background: var(--accent-bg); }
+  .rail div.dg { color: var(--danger); }
+  .fit { z-index: 4; width: 52px; height: 52px; border: 1px solid var(--line); border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--panel) 90%, transparent); }
+
+  /* sheets */
+  .veil { inset: 0; background: rgb(0 0 0 / .5); z-index: 8; }
+  .sheet { z-index: 9; left: 50%; top: 50%; width: 540px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 20px 60px rgb(0 0 0 / .5); }
+  .sheet > b { font-size: 19px; margin-bottom: 4px; }
+  .f { min-height: 52px; display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); padding: 0 14px; font-size: 16px; }
+  .f small { width: 78px; color: var(--muted); font-size: 13px; } .f em { margin-left: auto; font-style: normal; font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+  .f em.ok { color: var(--ok); }
+  .sheet .big { min-height: 64px; font-size: 17px; } .sheet .go { min-height: 68px; }
+  .sheet .sum { color: var(--muted); font-size: 15px; margin-bottom: 4px; }
+  .hold { position: relative; overflow: hidden; border-color: var(--accent); }
+  .hold.end { border-color: var(--warn); color: var(--warn); }
+  .hold i { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, currentColor 28%, transparent); }
+  .hold span { position: relative; display: inline-flex; gap: 8px; align-items: center; }
+
+  .finger { width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: rgb(255 255 255 / .28); border: 2px solid rgb(255 255 255 / .75); z-index: 12; pointer-events: none; }
+  .pen { width: 150px; height: 150px; z-index: 11; pointer-events: none; }
+
+  table.d { border-collapse: collapse; width: 100%; max-width: 980px; }
+  table.d th, table.d td { text-align: left; vertical-align: top; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--line); }
+  table.d th { color: var(--muted); font-weight: 500; font-size: 13px; } table.d td:first-child { font-weight: 600; width: 150px; }
+  .item { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin: 10px 0; max-width: 932px; }
+  .pick { display: flex; flex-wrap: wrap; gap: 10px; }
+  .pick button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); text-align: left; }
+  .n { color: var(--muted); margin-right: 6px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="tent" viewBox="0 0 24 24"><path d="M3.5 21 14 3"/><path d="M20.5 21 10 3"/><path d="M15.5 21 12 15l-3.5 6"/><path d="M2 21h20"/></symbol>
+<symbol id="mountain" viewBox="0 0 24 24"><path d="m8 3 4 8 5-5 5 15H2L8 3z"/></symbol>
+<symbol id="camera" viewBox="0 0 24 24"><path d="M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z"/><circle cx="12" cy="13" r="3"/></symbol>
+<symbol id="video" viewBox="0 0 24 24"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></symbol>
+<symbol id="mic" viewBox="0 0 24 24"><path d="M12 19v3"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><rect x="9" y="2" width="6" height="13" rx="3"/></symbol>
+<symbol id="eraser" viewBox="0 0 24 24"><path d="M21 21H8a2 2 0 0 1-1.42-.587l-3.994-3.999a2 2 0 0 1 0-2.828l10-10a2 2 0 0 1 2.829 0l5.999 6a2 2 0 0 1 0 2.828L12.834 21"/><path d="m5.082 11.09 8.828 8.828"/></symbol>
+<symbol id="undo-2" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+<symbol id="redo-2" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></symbol>
+<symbol id="chevron-left" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+<symbol id="chevron-right" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="chevron-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+<symbol id="maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></symbol>
+<symbol id="check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="triangle-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></symbol>
+<symbol id="rotate-cw" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></symbol>
+<symbol id="library" viewBox="0 0 24 24"><path d="m16 6 4 14"/><path d="M12 6v14"/><path d="M8 8v12"/><path d="M4 4v16"/></symbol>
+<symbol id="file-plus" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M9 15h6"/><path d="M12 18v-6"/></symbol>
+<symbol id="folder-open" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="save" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></symbol>
+<symbol id="layers" viewBox="0 0 24 24"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></symbol>
+<symbol id="crosshair" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="22" x2="18" y1="12" y2="12"/><line x1="6" x2="2" y1="12" y2="12"/><line x1="12" x2="12" y1="6" y2="2"/><line x1="12" x2="12" y1="22" y2="18"/></symbol>
+<symbol id="cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></symbol>
+<symbol id="message-square" viewBox="0 0 24 24"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></symbol>
+<symbol id="log-out" viewBox="0 0 24 24"><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/></symbol>
+<symbol id="pen-line" viewBox="0 0 24 24"><path d="M13 21h8"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></symbol>
+<symbol id="box" viewBox="0 0 24 24"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></symbol>
+<symbol id="footprints" viewBox="0 0 24 24"><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 10 3.8 10 5.5c0 3.11-2 5.66-2 8.68V16a2 2 0 1 1-4 0Z"/><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 14 7.8 14 9.5c0 3.11 2 5.66 2 8.68V20a2 2 0 1 0 4 0Z"/><path d="M16 17h4"/><path d="M4 13h4"/></symbol>
+<symbol id="ruler" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z"/><path d="m14.5 12.5 2-2"/><path d="m11.5 9.5 2-2"/><path d="m8.5 6.5 2-2"/><path d="m17.5 15.5 2-2"/></symbol>
+<symbol id="shapes" viewBox="0 0 24 24"><path d="M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z"/><rect x="3" y="14" width="7" height="7" rx="1"/><circle cx="17.5" cy="17.5" r="3.5"/></symbol>
+<symbol id="flashlight" viewBox="0 0 24 24"><path d="M12 13v1"/><path d="M17 2a1 1 0 0 1 1 1v4a3 3 0 0 1-.6 1.8l-.6.8A4 4 0 0 0 16 12v8a2 2 0 0 1-2 2H10a2 2 0 0 1-2-2v-8a4 4 0 0 0-.8-2.4l-.6-.8A3 3 0 0 1 6 7V3a1 1 0 0 1 1-1z"/><path d="M6 6h12"/></symbol>
+<symbol id="arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+<symbol id="bluetooth" viewBox="0 0 24 24"><path d="m7 7 10 10-5 5V2l5 5L7 17"/></symbol>
+<symbol id="cylinder" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/></symbol>
+<symbol id="magnet" viewBox="0 0 24 24"><path d="m12 15 4 4"/><path d="M2.352 10.648a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.029-6.029a1 1 0 1 1 3 3l-6.029 6.029a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.365-6.367A1 1 0 0 0 8.716 4.282z"/><path d="m5 8 4 4"/></symbol>
+</svg>
+<div class="page">
+  <h1>iPad: in the cave, out of the cave</h1>
+  <p class="lede">One switch, always at the top right. In the cave, the iPad is a survey card, a row of drawing tools and the Map. Out of the cave, it is the dock you have today. The Map stays where it is and everything around it changes. The stations up to D10 are Pitfall Cave's own; the trip past D10 is made up.</p>
+
+  <div class="demo">
+  <div class="player">
+    <div class="prow">
+      <button class="play" id="playbtn"></button>
+      <input type="range" id="scrub" min="0" step="0.02" value="0" aria-label="Position in the demo">
+      <span class="time" id="time"></span>
+    </div>
+    <div class="chips" id="chips"></div>
+    <p class="narr" id="narr" aria-live="off"></p>
+  </div>
+  <div class="opts">
+    <label>iPad <select id="size"><option value="1133x744">mini</option><option value="1180x820" selected>11 inch</option><option value="1376x1032">13 inch</option></select></label>
+    <label>Which way up <select id="way"><option value="">As the demo turns it</option><option value="0">Landscape</option><option value="1">Portrait</option></select></label>
+    <label>Pen hand <select id="hand"><option value="R">Right</option><option value="L">Left</option></select></label>
+  </div>
+
+  <div class="stage" id="stage"><div class="frame" id="frame"><div class="turn" id="turn"><div class="dev" id="dev">
+    <div class="status"><span id="clock"></span><span id="batt"></span></div>
+    <canvas id="map"></canvas>
+    <div class="dhead" id="dhead"><div class="dtabs"><span>Home</span><span>Draw</span><span>View</span><span class="ctx on">Map</span></div><div class="bar" id="bar"></div></div>
+    <div class="ptab" id="mhead"><span class="on act">Map</span></div>
+    <div class="right" id="right">
+      <div class="pane"><div class="ptab"><span class="on">Profile</span><span>Cross Section</span><span>Symbols</span></div><canvas id="prof"></canvas></div>
+      <div class="pane"><div class="ptab"><span class="on">Notebook</span><span>Scans</span><span>Stations</span></div><div id="nb"></div></div>
+    </div>
+    <div class="foot" id="foot">CaveCAD</div>
+    <div class="ctop" id="ctop"><span class="names" id="names"></span><div class="views" id="views"></div></div>
+    <div class="card" id="card"></div>
+    <div class="rail" id="rail"></div>
+    <div class="fit" id="fit"></div>
+    <div class="corner" id="corner"><span id="trip"></span><button id="sw" aria-label="In the cave or out of the cave"></button><span class="avatar" id="avatar">NS</span></div>
+    <div class="veil" id="veil"></div>
+    <div class="sheet" id="ready"></div>
+    <div class="sheet" id="out"></div>
+    <svg class="pen" id="pen" viewBox="0 0 150 150"><path d="M0 0 L9 20 L20 9 Z" fill="#cfd6dd"/><path d="M9 20 L20 9 L138 127 Q142 138 127 138 Z" fill="#f4f6f8" stroke="#9aa7b3"/></svg>
+    <div class="finger" id="finger"></div>
+  </div></div></div></div>
+  </div>
+
+  <h2>What happens to the survey</h2>
+  <table class="d">
+    <tr><th></th><th>In the cave</th><th>Out of the cave</th></tr>
+    <tr><td>Going there</td><td>No trip open: one sheet (cave, trip, start station, laser), then in. Trip open: straight in, at the station you left.</td><td>Tap the switch, then hold. A bump or a wet sleeve cannot do it.</td></tr>
+    <tr><td>The trip</td><td>Open.</td><td>Still open. The green chip beside the switch says where you stand. End trip is its own button.</td></tr>
+    <tr><td>The laser</td><td>Each shot you fire on the X1 is written at once.</td><td>Stays connected. Shots wait, counted on the chip, and are added or thrown away when you go back in.</td></tr>
+    <tr><td>The drawing</td><td colspan="2">The same cave in both. Nothing is copied or merged, and each view keeps its own Undo.</td></tr>
+    <tr><td>App closed, battery flat</td><td colspan="2">Opens again on the side it was on, at the same station.</td></tr>
+  </table>
+
+  <h2>Kept from the phone, changed for the iPad</h2>
+  <table class="d">
+    <tr><th></th><th>Phone</th><th>iPad</th></tr>
+    <tr><td>Way out</td><td>End, which ends the trip</td><td>The switch. Ending the trip is a separate choice.</td></tr>
+    <tr><td>Drawing tools</td><td>Two dropdown buttons</td><td>Your recent lines and symbols as buttons, with Lines and Symbols for the rest</td></tr>
+    <tr><td>Drawing</td><td>Finger, with Done to put the tool down</td><td>Pen draws, fingers move the map, no Done</td></tr>
+    <tr><td>Survey card</td><td>Along the bottom</td><td>Landscape: on the side of your free hand. Portrait: along the bottom.</td></tr>
+    <tr><td>Same on both</td><td colspan="2">Shots come from the X1's own button (no Shoot button), Previous shot removes nothing, L R U D, Photo, Clip, Note, Danger, Plan / Profile / Section</td></tr>
+  </table>
+
+  <h2>Questions for you</h2>
+  <div class="item" data-fb="1"><h3><span class="n">1</span>Where should the switch live?</h3><div class="pick"><button data-choice="Top right">Top right, beside your picture (shown)</button><button data-choice="View tab">View tab, where In-Cave Survey is in test builds</button><button data-choice="Your popup">In your popup</button></div></div>
+  <div class="item" data-fb="2"><h3><span class="n">2</span>When you go out, what happens to the trip?</h3><div class="pick"><button data-choice="Stays open">It stays open until you end it (shown)</button><button data-choice="Ends">Going out ends it, like the phone</button></div></div>
+  <div class="item" data-fb="3"><h3><span class="n">3</span>What about shots fired while you are out?</h3><div class="pick"><button data-choice="Wait">They wait until you go back in (shown)</button><button data-choice="Write">They are written at once</button></div></div>
+  <div class="item" data-fb="4"><h3><span class="n">4</span>How hard should it be to go out?</h3><div class="pick"><button data-choice="Tap then hold">Tap, then hold (shown)</button><button data-choice="One tap">One tap</button></div></div>
+  <div class="item" data-fb="5"><h3><span class="n">5</span>In landscape, where do the card and tools go?</h3><div class="pick"><button data-choice="Free hand">Under the free hand, flipped for a left-hander (shown)</button><button data-choice="Bottom">Along the bottom, as in portrait</button></div></div>
+  <div class="item" data-fb="6"><h3><span class="n">6</span>In the cave, may a finger draw?</h3><div class="pick"><button data-choice="Pen only">No: pen draws, fingers move the map (shown)</button><button data-choice="Finger too">Yes, when a tool is picked, as today</button></div></div>
+  <div class="item" data-fb="7"><h3><span class="n">7</span>One view at a time, or two?</h3><div class="pick"><button data-choice="One">One: Plan, Profile or Section (shown)</button><button data-choice="Two">Plan with the Section beside it</button></div></div>
+  <div class="item" data-fb="8"><h3><span class="n">8</span>Who holds the laser link?</h3><div class="pick"><button data-choice="iPad">Always the iPad (shown)</button><button data-choice="Either">Either: the iPad, or a phone with the iPad sketching along</button></div></div>
+</div>
+<script src="tools/feedback.js" defer></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const ic = (n, c = '') => `<svg class="i ${c}" aria-hidden="true"><use href="#${n}"/></svg>`;
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const ease = (k) => (k < 0.5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2);
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const INK = { survey: '#ff6b5e', splay: '#f5a65b', passage: '#9fb3d1', relief: '#d2a26b', text: '#ecf5fe', formation: '#e6c35c' };
+const FT = 0.3048;
+
+/* ---- Pitfall Cave: stations in metres (crates/cave-survey/tests/golden/PitfallCave.json, resolved) ---- */
+const ST = { "A1": [0.0, 0.0, 0.0], "A2": [-3.6, -7.73, -1.66], "A3": [-9.8, -15.51, -3.14], "A4": [-10.18, -15.92, -15.93], "A5": [-11.78, -21.47, -16.24], "A6": [-17.66, -26.07, -16.04], "A7": [-26.13, -30.2, -16.7], "A8": [-36.74, -34.44, -17.1], "A9": [-44.2, -39.14, -17.78], "A10": [-48.85, -43.96, -18.13], "A11": [-53.25, -50.73, -18.34], "ENTRANCE-DIG-1": [-57.89, -48.05, -17.2], "A12": [-57.77, -60.01, -19.24], "A13": [-53.09, -71.59, -19.68], "A14": [-52.29, -83.12, -20.39], "B1": [-66.12, -63.73, -19.56], "B2": [-76.66, -71.96, -20.5], "B3": [-82.88, -81.18, -20.69], "B4": [-84.63, -91.08, -21.13], "B5": [-94.72, -96.82, -20.56], "B6": [-100.73, -104.01, -21.14], "B7": [-103.01, -116.95, -21.6], "B8": [-99.55, -130.05, -22.35], "B9": [-96.69, -136.06, -22.49], "B10": [-92.99, -140.12, -22.31], "B11": [-87.65, -147.92, -22.48], "B12": [-79.92, -157.34, -22.37], "B13": [-72.2, -169.05, -22.61], "B14": [-67.98, -179.82, -23.02], "B15": [-63.49, -187.79, -23.26], "B16": [-59.18, -193.37, -22.81], "B17": [-55.68, -197.99, -22.81], "B18": [-50.81, -207.47, -23.18], "B19": [-48.09, -213.35, -23.05], "B20": [-42.15, -224.14, -22.86], "B21": [-38.57, -231.89, -23.0], "B22": [-32.54, -239.94, -23.27], "B23": [-30.02, -246.8, -23.52], "B23.1": [-24.38, -249.79, -23.02], "B24": [-22.06, -258.14, -22.7], "B25": [-17.98, -264.09, -22.26], "UPPERWESTMAZEJUNCTION": [-8.8, -270.65, -22.45], "B26": [-25.82, -265.2, -22.4], "B27": [-34.58, -268.73, -22.73], "C1": [-16.33, -268.2, -22.73], "C2": [-24.35, -263.2, -22.9], "C3": [-27.88, -255.26, -22.67], "C4": [-25.73, -245.13, -22.31], "C5": [-19.37, -238.99, -22.23], "C6": [-9.55, -236.18, -22.41], "C7": [-0.87, -239.0, -22.81], "C8": [4.2, -245.48, -23.02], "C9": [4.88, -255.21, -23.36], "C10": [-16.87, -232.12, -22.1], "C11": [-18.03, -225.52, -21.87], "C12": [-23.33, -219.63, -22.01], "C13": [-31.25, -215.06, -22.32], "C14": [-38.82, -214.27, -22.46], "C15": [-46.84, -217.18, -22.68], "C16": [-54.28, -223.0, -23.01], "C17": [-58.88, -229.82, -23.15], "D1": [-14.78, -241.93, -22.8], "D2": [-10.66, -249.68, -23.88], "D3": [-10.66, -249.68, -43.08], "D4": [-5.57, -255.74, -43.5], "D5": [-5.57, -255.74, -36.18], "D6": [3.59, -258.03, -36.51], "D7": [12.09, -257.43, -36.96], "D8": [21.66, -253.56, -37.86], "D9": [28.85, -247.95, -38.5], "D10": [32.98, -242.67, -38.73] };
+const CHAINS = [['A1','A2','A3','A4','A5','A6','A7','A8','A9','A10','A11','A12','A13','A14','B4'], ['A12','B1','B2','B3','B4','B5','B6','B7','B8','B9','B10','B11','B12','B13','B14','B15','B16','B17','B18','B19','B20','B21','B22','B23','B24','B25','UPPERWESTMAZEJUNCTION','C1','C2','C3','C4','C5','C6','C7','C8','C9','C1'], ['B25','B26','B27'], ['C5','C10','C11','C12','C13','C14','C15','C16','C17'], ['C10','D1','D2','D3','D4','D6','D7','D8','D9','D10']];
+const go = (p, d, az, inc = 0) => { const h = d * Math.cos(inc * Math.PI / 180), a = az * Math.PI / 180; return [p[0] + h * Math.sin(a), p[1] + h * Math.cos(a), p[2] + d * Math.sin(inc * Math.PI / 180)]; };
+
+/* ---- the made-up trip past D10 ---- */
+const SHOTS = [
+  { t: 14.8, from: 'D10', to: 'D11', d: 8.42, az: 52.4, inc: -3.1 },
+  { t: 18.0, from: 'D11', d: 2.93, az: 322, inc: 2 }, { t: 18.6, from: 'D11', d: 3.31, az: 350, inc: 4 }, { t: 19.2, from: 'D11', d: 3.64, az: 15, inc: 1 },
+  { t: 19.8, from: 'D11', d: 2.41, az: 142, inc: -3 }, { t: 20.3, from: 'D11', d: 3.02, az: 115, inc: 2 }, { t: 20.8, from: 'D11', d: 3.48, az: 188, inc: 0 },
+  { t: 21.2, from: 'D11', d: 4.12, az: 52, inc: 88 }, { t: 21.6, from: 'D11', d: 1.52, az: 52, inc: -88 },
+  { t: 49.0, from: 'D11', to: 'D12', d: 9.87, az: 71.0, inc: 2.4 },
+  { t: 51.6, from: 'D12', d: 2.2, az: 341, inc: 3 }, { t: 52.1, from: 'D12', d: 1.9, az: 161, inc: -2 },
+  { t: 65.4, from: 'D12', to: 'D13', d: 7.15, az: 38.6, inc: -1.2, added: 71.8 },
+];
+for (const s of SHOTS) if (s.to) ST[s.to] = go(ST[s.from], s.d, s.az, s.inc);
+const tip = (st, az, d) => go(ST[st], d, az).slice(0, 2);
+const MOVES = [[0, 'D10', 'D11'], [16.4, 'D11', 'D12'], [50.4, 'D12', 'D13']];
+const LRUD = { D10: ['1.2', '1.2', '1.8', '0.6'], D11: ['2.9', '2.4', '4.1', '1.5'], D12: ['2.2', '1.9', '', ''] };
+
+/* ---- pen strokes: walls run through the splay tips ---- */
+function smooth(p, n = 14) {
+  const o = [];
+  for (let i = 0; i < p.length - 1; i++) {
+    const a = p[Math.max(0, i - 1)], b = p[i], c = p[i + 1], d = p[Math.min(p.length - 1, i + 2)];
+    for (let k = 0; k < n; k++) { const u = k / n; o.push([0, 1].map((j) => 0.5 * (2 * b[j] + (c[j] - a[j]) * u + (2 * a[j] - 5 * b[j] + 4 * c[j] - d[j]) * u * u + (3 * b[j] - a[j] - 3 * c[j] + d[j]) * u ** 3))); }
+  }
+  o.push(p.at(-1)); return o;
+}
+const mid = (a, b, k, az, off) => { const p = [lerp(ST[a][0], ST[b][0], k), lerp(ST[a][1], ST[b][1], k), 0]; return go(p, off, az).slice(0, 2); };
+const STROKES = [
+  { v: 'plan', t0: 22.9, t1: 25.9, c: INK.text, w: 2.6, p: [tip('D10', 322, 1.3), mid('D10', 'D11', 0.3, 322, 1.0), mid('D10', 'D11', 0.6, 322, 1.7), tip('D11', 322, 2.93), tip('D11', 350, 3.31), tip('D11', 15, 3.64), mid('D11', 'D12', 0.42, 341, 2.6), mid('D11', 'D12', 0.6, 341, 2.0)] },
+  { v: 'plan', t0: 26.6, t1: 29.3, c: INK.text, w: 2.6, p: [tip('D10', 142, 1.3), mid('D10', 'D11', 0.28, 142, 1.4), mid('D10', 'D11', 0.52, 142, 2.3), tip('D11', 188, 3.48), tip('D11', 142, 2.41), tip('D11', 115, 3.02), mid('D11', 'D12', 0.45, 161, 1.5), mid('D11', 'D12', 0.6, 161, 1.6)] },
+  { v: 'plan', t0: 33.3, t1: 34.6, c: INK.relief, w: 1.8, ticks: 1, p: [tip('D11', 200, 2.2), tip('D11', 160, 1.2), tip('D11', 95, 1.5), tip('D11', 60, 2.6)] },
+  { v: 'section', t0: 40.2, t1: 44.0, c: INK.text, w: 3, p: [[-2.93, 0.2], [-2.7, 1.6], [-1.5, 3.3], [0.1, 4.12], [1.3, 3.0], [2.41, 0.6], [2.2, -0.7], [1.0, -1.45], [-0.2, -1.52], [-1.7, -1.1], [-2.7, -0.6], [-2.93, 0.2]] },
+  { v: 'plan', t0: 52.8, t1: 54.4, c: INK.text, w: 2.6, p: [mid('D11', 'D12', 0.6, 341, 2.0), mid('D11', 'D12', 0.8, 341, 1.8), tip('D12', 341, 2.2), tip('D12', 20, 2.3)] },
+];
+const STAMPS = [[31.3, tip('D11', 0, 2.1)], [31.8, tip('D11', 330, 1.7)], [32.3, tip('D11', 30, 2.4)]];
+const SPLAY2D = [[-2.93, 0.1], [-2.2, 2.4], [-1.0, 3.7], [0.05, 4.12], [1.5, 2.7], [2.41, -0.1], [1.6, -1.2], [0, -1.52], [-1.9, -1.0]];
+
+/* ---- the story ---- */
+const END = 82;
+const SCENES = [
+  [0, 'Out of the cave', 'At the truck. The iPad shows the dock, as it does today, with the new switch at the top right beside your picture.'],
+  [5, 'Get ready', 'No trip is open, so In cave asks for one, on one sheet: cave, trip, where to start, the laser. Going back in later skips this.'],
+  [10.8, 'Going in', 'The ribbon and panels slide away and the Map grows into their place.'],
+  [13.6, 'Shots', 'You press the X1\'s own button. The leg lands on the Map and the card, you tap Next station, then the splays come in around you.'],
+  [22.4, 'Sketch', 'The pen draws right away: wall lines through the splay ends. Your free hand picks the tools.'],
+  [35.1, 'Move the map', 'A finger only moves the map, so a resting hand never leaves a line.'],
+  [38.2, 'Section', 'Section draws the slice at the station you are standing at, over its splays.'],
+  [46, 'Turn it', 'Upright, the card and the tools move to the bottom. Same station, same tool, same place on the Map.'],
+  [55.2, 'Going out', 'Tap the switch, then hold. The trip stays open.'],
+  [59.8, 'Out, trip open', 'The dock again, with everything drawn in the cave already there. The chip shows the open trip; a shot fired now waits.'],
+  [67.6, 'Back in', 'A trip is open, so it goes straight in, at the same station. The waiting shot is offered: add it or throw it away.'],
+  [74.2, 'End trip', 'The same sheet ends the trip. Then the chip is gone and the next In cave asks for a new one.'],
+];
+/* taps: time, target, how long it is held */
+const TAPS = [[4.4, '#sw'], [10.2, '#goin'], [16.4, '#next'], [30.6, '[data-tool=Breakdown]'], [32.8, '[data-tool=Ledge]'], [39.0, '[data-view=Section]'], [45.0, '[data-view=Plan]'], [50.4, '#next'], [52.5, '[data-tool=Wall]'], [55.9, '#sw'], [57.0, '#holdout', 1.2], [68.3, '#sw'], [71.8, '#addheld'], [74.9, '#sw'], [76.2, '#holdend', 1.2]];
+const DRAG = [35.7, 37.3];
+
+const size = () => $('size').value.split('x').map(Number);
+let T = 0, playing = false, last = 0, laid = '';
+
+function state(t) {
+  const s = {};
+  s.e = t < 40 ? ease(seg(t, 10.9, 12.5)) : t < 63 ? 1 - ease(seg(t, 58.4, 60.0)) : t < 73 ? ease(seg(t, 68.5, 70.1)) : 1 - ease(seg(t, 77.6, 79.2));
+  s.inCave = s.e > 0.5;
+  s.turn = t < 55 ? seg(t, 46.2, 47.4) : 1 - seg(t, 62.3, 63.5);
+  s.trip = t > 10.4 && t < 77.5;
+  const m = MOVES.filter((x) => x[0] <= t).at(-1); s.at = m[1]; s.next = m[2]; s.since = m[0];
+  s.prev = MOVES[Math.max(0, MOVES.indexOf(m) - 1)][1];
+  s.shots = SHOTS.filter((x) => (x.added ?? x.t) <= t);
+  s.held = SHOTS.filter((x) => x.added && x.t <= t && x.added > t).length;
+  const l = s.shots.at(-1); s.last = l && l.from === s.at && (l.added ?? l.t) >= s.since ? l : null;
+  s.flash = s.last && t - (s.last.added ?? s.last.t) < 0.45;
+  s.leg = !!(s.last && s.shots.some((x) => x.from === s.at && x.to));
+  s.view = t >= 39 && t < 45 ? 'Section' : 'Plan';
+  s.tool = t >= 30.6 && t < 32.8 ? 'Breakdown' : t >= 32.8 && t < 52.5 ? (t >= 39 && t < 45 ? 'Wall' : 'Ledge') : 'Wall';
+  s.ready = t >= 4.6 && t < 10.5 ? Math.min(seg(t, 4.6, 4.9), 1 - seg(t, 10.3, 10.5)) : 0;
+  s.linked = t > 7.2;
+  s.out = Math.max(Math.min(seg(t, 56.0, 56.3), 1 - seg(t, 58.2, 58.4)), Math.min(seg(t, 75.0, 75.3), 1 - seg(t, 77.4, 77.6)));
+  s.hold1 = seg(t, 57.0, 58.2) * (t < 60 ? 1 : 0); s.hold2 = seg(t, 76.2, 77.4);
+  return s;
+}
+
+/* ---- where things sit ---- */
+function rects(W, H, port, left) {
+  const dw = Math.round(W * 0.6), top = 160 + 35;
+  const r = { dock: [0, top, dw, H - top - 24] };
+  if (port) { const ch = 262, rh = 72; r.card = [0, H - ch, W, ch]; r.rail = [0, H - ch - rh, W, rh]; r.cave = [0, 84, W, H - 84 - ch - rh]; }
+  else {
+    const cw = 304, rw = 88, h = H - 84;
+    r.card = [left ? W - cw : 0, 84, cw, h]; r.rail = [left ? W - cw - rw : cw, 84, rw, h]; r.cave = [left ? 0 : cw + rw, 84, W - cw - rw, h];
+  }
+  return r;
+}
+const put = (el, [x, y, w, h]) => { el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.width = w + 'px'; el.style.height = h + 'px'; };
+const kept = new WeakMap();
+const html = (el, h) => { if (kept.get(el) !== h) { kept.set(el, h); el.innerHTML = h; } };
+
+function layout(W, H, port, left) {
+  const key = [W, H, port, left].join(); if (key === laid) return; laid = key;
+  const r = rects(W, H, port, left), [mx, my, mw, mh] = r.dock;
+  $('frame').style.width = W + 'px'; $('frame').style.height = H + 'px';
+  put($('mhead'), [0, 160, mw, 35]); put($('right'), [mw, 160, W - mw, H - 184]);
+  put($('card'), r.card); put($('rail'), r.rail);
+  $('card').className = 'card ' + (port ? 'pt' : 'ls') + (left ? ' left' : '');
+  $('rail').className = 'rail ' + (port ? 'pt' : 'ls') + (left ? ' left' : '');
+  const G = [['Edit', [['undo-2', 'Undo'], ['redo-2', 'Redo']]], ['Passage', [['box', 'Void'], ['cylinder', 'Survey tube']]], ['Look', [['layers', 'Depth shading'], ['mountain', 'Rock halo']]], ['View', [['maximize', 'Fit'], ['magnet', 'Snap']]]];
+  const more = ['3D colour', 'Clips'].concat(port ? [] : ['Show', 'Sketches', 'Tools']);
+  html($('bar'), G.map(([n, b]) => `<section><div class="btns">${b.map(([i, l]) => `<div class="tool">${ic(i)}<span>${l}</span></div>`).join('')}</div><div class="gname">${n}</div></section>`).join('') + more.map((n) => `<section><div class="btns"><div class="tool">${ic('chevron-down')}<span>${n}</span></div></div><div class="gname">${n}</div></section>`).join(''));
+}
+
+/* ---- drawing ---- */
+function fitCanvas(c, w, h) {
+  const k = Math.min(2, (window.devicePixelRatio || 1) * 1.2);
+  const cw = Math.round(w * k), ch = Math.round(h * k);
+  if (c.width !== cw || c.height !== ch) { c.width = cw; c.height = ch; }
+  const g = c.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); g.lineCap = g.lineJoin = 'round'; return g;
+}
+const WALLS = CHAINS.map((ch) => {
+  const p = ch.map((n) => ST[n]).filter((q, i, a) => !i || Math.hypot(q[0] - a[i - 1][0], q[1] - a[i - 1][1]) > 0.8);
+  return [1, -1].map((sg) => smooth(p.map((q, i) => { const a = p[Math.max(0, i - 1)], b = p[Math.min(p.length - 1, i + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, w = 1.25 + 0.35 * Math.sin(i * 2.3 + sg); return [q[0] - sg * w * (b[1] - a[1]) / L, q[1] + sg * w * (b[0] - a[0]) / L]; }), 8));
+});
+// the new walls start where the old ones stop
+[0, 1].forEach((i) => { STROKES[i].p[0] = WALLS.at(-1)[i].at(-1); });
+for (const s of STROKES) s.pts = smooth(s.p);
+function camera(t, s) {
+  const dockC = [15, -247], k = ease(seg(t, s.since, s.since + 0.8));
+  const c = [0, 1].map((j) => lerp(ST[s.prev][j], ST[s.at][j], k));
+  c[0] += 2.5; c[1] += 1.2;
+  if (s.at === 'D11') { const d = ease(seg(t, ...DRAG)); c[0] += 4.2 * d; c[1] += 1.8 * d; }
+  if (s.at === 'D12' && s.since < t) { const b = 1 - k; c[0] += 4.2 * b; c[1] += 1.8 * b; }
+  return { dockC, caveC: c };
+}
+function drawMap(t, s, R) {
+  const [x, y, w, h] = R, g = fitCanvas($('map'), w, h), cam = camera(t, s);
+  const sd = Math.min(w / 92, 9), sc = 30;
+  const sec = s.view === 'Section';
+  if (sec) return drawSection(g, t, s, w, h);
+  const k = lerp(sd, sc, s.e), C = [0, 1].map((j) => lerp(cam.dockC[j], cam.caveC[j], s.e));
+  const P = (p) => [w / 2 + (p[0] - C[0]) * k, h / 2 - (p[1] - C[1]) * k];
+  const line = (pts, c, lw, dash) => { g.beginPath(); pts.forEach((p, i) => { const q = P(p); i ? g.lineTo(...q) : g.moveTo(...q); }); g.strokeStyle = c; g.lineWidth = lw; g.setLineDash(dash || []); g.stroke(); g.setLineDash([]); };
+  for (const [a, b] of WALLS) { g.beginPath(); [...a, ...b.slice().reverse()].forEach((p, i) => { const q = P(p); i ? g.lineTo(...q) : g.moveTo(...q); }); g.fillStyle = 'rgba(159,179,209,.13)'; g.fill(); }
+  for (const [a, b] of WALLS) { line(a, INK.text, lerp(1.1, 2.4, s.e)); line(b, INK.text, lerp(1.1, 2.4, s.e)); }
+  for (const c of CHAINS) line(c.map((n) => ST[n]), INK.survey, lerp(0.8, 1.6, s.e));
+  for (const sh of s.shots) { const p = go(ST[sh.from], sh.d, sh.az, sh.inc), a = ST[sh.from], n = ease(seg(t, sh.added ?? sh.t, (sh.added ?? sh.t) + 0.3)); line([a, [lerp(a[0], p[0], n), lerp(a[1], p[1], n)]], sh.to ? INK.survey : INK.splay, sh.to ? lerp(1, 2.2, s.e) : lerp(0.6, 1.3, s.e)); }
+  for (const st of STROKES) if (st.v === 'plan' && t > st.t0) {
+    const n = Math.max(2, Math.round(st.pts.length * seg(t, st.t0, st.t1)));
+    for (let i = 1; i < n; i++) line([st.pts[i - 1], st.pts[i]], st.c, lerp(0.5, 1, s.e) * st.w * (0.75 + 0.35 * Math.sin(i / 9)));
+    if (st.ticks) for (let i = 4; i < n; i += 5) { const a = st.pts[i - 1], b = st.pts[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; line([b, [b[0] - 0.4 * (b[1] - a[1]) / L, b[1] + 0.4 * (b[0] - a[0]) / L]], st.c, lerp(0.7, 1.5, s.e)); }
+  }
+  STAMPS.forEach(([at, p], i) => { if (t < at) return; const z = [[-0.5, -0.3], [-0.35, 0.35], [0.1, 0.5], [0.55, 0.2], [0.4, -0.4]].map(([a, b]) => { const r = i * 1.3; return [p[0] + 0.85 * (a * Math.cos(r) - b * Math.sin(r)), p[1] + 0.85 * (a * Math.sin(r) + b * Math.cos(r))]; }); line([...z, z[0]], INK.relief, lerp(0.8, 1.7, s.e)); });
+  g.textBaseline = 'middle';
+  const names = new Set([...CHAINS.flat(), ...s.shots.filter((q) => q.to).map((q) => q.to)]);
+  g.font = `600 ${lerp(10, 15, s.e)}px system-ui`;
+  for (const n of names) {
+    const q = P(ST[n]); if (q[0] < -40 || q[0] > w + 40 || q[1] < -20 || q[1] > h + 20) continue;
+    g.fillStyle = INK.text; g.beginPath(); g.arc(q[0], q[1], lerp(1.6, 3.5, s.e), 0, 7); g.fill();
+    if (n.length < 5 && (s.e > 0.4 || n[0] === 'D' || +n.slice(1) % 4 === 0)) { g.lineWidth = 3; g.strokeStyle = '#101820'; const lx = q[0] + lerp(5, 13, s.e), ly = q[1] - lerp(6, 14, s.e); g.strokeText(n, lx, ly); g.fillText(n, lx, ly); }
+  }
+  if (s.trip) { const q = P(ST[s.at]); g.strokeStyle = '#2fb36d'; g.lineWidth = lerp(1.6, 3, s.e); g.beginPath(); g.arc(q[0], q[1], lerp(5, 11, s.e), 0, 7); g.stroke(); }
+  return P;
+}
+function drawSection(g, t, s, w, h) {
+  const k = Math.min(w / 9, h / 8), P = ([u, z]) => [w / 2 + u * k, h * 0.62 - z * k];
+  const line = (pts, c, lw) => { g.beginPath(); pts.forEach((p, i) => { const q = P(p); i ? g.lineTo(...q) : g.moveTo(...q); }); g.strokeStyle = c; g.lineWidth = lw; g.stroke(); };
+  for (let i = -8; i <= 8; i++) { line([[i, -5], [i, 8]], 'rgba(120,140,161,.13)', 1); line([[-9, i], [9, i]], 'rgba(120,140,161,.13)', 1); }
+  for (const p of SPLAY2D) { line([[0, 0], p], INK.splay, 1.4); const q = P(p); g.fillStyle = INK.splay; g.beginPath(); g.arc(q[0], q[1], 3.5, 0, 7); g.fill(); }
+  for (const st of STROKES) if (st.v === 'section' && t > st.t0) { const n = Math.max(2, Math.round(st.pts.length * seg(t, st.t0, st.t1))); for (let i = 1; i < n; i++) line([st.pts[i - 1], st.pts[i]], st.c, st.w * (0.75 + 0.35 * Math.sin(i / 9))); }
+  const o = P([0, 0]); g.fillStyle = INK.text; g.beginPath(); g.arc(o[0], o[1], 4, 0, 7); g.fill(); g.strokeStyle = '#2fb36d'; g.lineWidth = 3; g.beginPath(); g.arc(o[0], o[1], 11, 0, 7); g.stroke();
+  g.font = '600 15px system-ui'; g.fillText(s.at, o[0] + 15, o[1] + 20);
+  return P;
+}
+function drawProfile(s) {
+  const c = $('prof'), w = c.clientWidth, h = c.clientHeight; if (!w || !h) return;
+  const g = fitCanvas(c, w, h), run = ['D1', 'D2', 'D3', 'D4', 'D6', 'D7', 'D8', 'D9', 'D10', ...s.shots.filter((q) => q.to).map((q) => q.to)];
+  let d = 0; const pts = run.map((n, i) => { if (i) d += Math.hypot(ST[n][0] - ST[run[i - 1]][0], ST[n][1] - ST[run[i - 1]][1]); return [d, ST[n][2], n]; });
+  const k = Math.min((w - 40) / Math.max(d, 60), (h - 50) / 28), P = (a, z) => [20 + a * k, 34 + (-20 - z) * k];
+  const line = (f, col, lw) => { g.beginPath(); pts.forEach((p, i) => { const q = f(p); i ? g.lineTo(...q) : g.moveTo(...q); }); g.strokeStyle = col; g.lineWidth = lw; g.stroke(); };
+  line((p) => P(p[0], p[1] + 2), INK.passage, 1.4); line((p) => P(p[0], p[1] - 0.8), INK.passage, 1.4); line((p) => P(p[0], p[1]), INK.survey, 1.2);
+  g.fillStyle = INK.text; g.font = '600 10px system-ui'; let lx = -99;
+  for (const p of pts) { const q = P(p[0], p[1]); g.beginPath(); g.arc(q[0], q[1], 1.8, 0, 7); g.fill(); if (q[0] - lx > 20) { g.fillText(p[2], q[0] - 6, q[1] + 18); lx = q[0]; } }
+}
+
+/* ---- the screens' words ---- */
+const f2 = (v) => v.toFixed(2), f1 = (v) => v.toFixed(1);
+const BASE = [['D7', 'D8', 10.36, 68.4, -5.0], ['D8', 'D9', 9.22, 51.6, -3.7], ['D9', 'D10', 6.62, 38.3, -1.7]];
+const TOOLS = [['undo-2', 'Undo'], ['redo-2', 'Redo'], ['pen-line', 'Wall'], ['footprints', 'Ledge'], ['chevron-right', 'Lines'], ['box', 'Breakdown'], ['triangle-alert', 'Danger'], ['shapes', 'Symbols'], ['eraser', 'Eraser']];
+const TOOLSVG = { Wall: '<svg class="i l" viewBox="0 0 24 24"><path d="M3 18c3-1 4-6 8-7s5-6 10-7"/></svg>', Ledge: '<svg class="i l" viewBox="0 0 24 24"><path d="M3 9h18M6 9v5M10 9v5M14 9v5M18 9v5"/></svg>', Lines: '<svg class="i l" viewBox="0 0 24 24"><path d="M3 6h18M3 12h3M9 12h3M15 12h3M3 18c3-3 6 3 9 0s6 3 9 0"/></svg>', Breakdown: '<svg class="i l" viewBox="0 0 24 24"><path d="M4 17 7 9l5-3 6 3 2 8z"/></svg>' };
+function words(t, s, port) {
+  html($('names'), `<b>${s.at}</b>${ic('chevron-right', 's')}<span>${s.next}</span>`);
+  html($('views'), ['Plan', 'Profile', 'Section'].map((v) => `<b data-view="${v}" class="${v === s.view ? 'on' : ''}">${v}</b>`).join(''));
+  html($('sw'), `<span class="${s.inCave ? '' : 'on'}">${ic('mountain', 's')}Out of cave</span><span class="${s.inCave ? 'on' : ''}">${ic('flashlight', 's')}In cave</span>`);
+  const tr = $('trip'); tr.style.display = s.trip && s.e < 0.5 ? '' : 'none'; tr.style.opacity = seg(1 - s.e, 0.85, 1); tr.className = s.held ? 'wait' : '';
+  html(tr, s.held ? `${ic('triangle-alert', 's')}${s.at} · ${s.held} shot waiting` : `<i class="dot"></i>${s.at} · trip open`);
+  html($('rail'), TOOLS.map(([i, l]) => `<div data-tool="${l}" class="${l === s.tool ? 'on' : ''}${l === 'Danger' ? ' dg' : ''}">${TOOLSVG[l] ?? ic(i, 'l')}<span>${l}</span></div>`).join(''));
+  html($('fit'), ic('maximize'));
+  const L = s.last, lr = LRUD[s.at], here = s.shots.filter((q) => q.from === s.at && !q.to).length;
+  const side = (i) => (s.at === 'D11' ? [18, 19.8, 21.2, 21.6][i] <= t : s.at === 'D12' ? [51.6, 52.1, 1e9, 1e9][i] <= t : true) ? lr[i] : '';
+  const x1 = `<div class="x1"><i class="dot"></i>Cavway X1<span class="bat">84%</span></div>`;
+  const nm = `<div class="nm"><div><small>At</small><b>${s.at}</b></div>${ic('chevron-right')}<div><small>Next</small><b>${s.next}</b></div></div>`;
+  const rd = `<div class="rd ${s.flash ? 'flash' : ''}">${[[L && f2(L.d), 'Tape m'], [L && f1(L.az) + '°', 'Compass'], [L && f1(L.inc) + '°', 'Clino']].map(([v, l]) => `<div><b>${v || '–'}</b><small>${l}</small></div>`).join('')}</div>`;
+  const lrud = `<div class="lr">${['L', 'R', 'U', 'D'].map((n, i) => `<div><i>${n}</i>${side(i)}</div>`).join('')}</div>`;
+  const md = `<div class="md"><div class="big">${ic('camera')}Photo</div><div class="big">${ic('video')}Clip</div><div class="big">${ic('mic')}Note</div></div>`;
+  const held = s.held ? `<div class="held"><span>${s.held} shot waiting</span><div class="big add" id="addheld">Add at ${s.at}</div><div class="big">${ic('x')}</div></div>` : '';
+  const nx = `<div class="big go ${s.leg ? '' : 'no'}" id="next">Next station ${s.next}${ic('chevron-right')}</div>`, pv = `<div class="big">${ic('chevron-left')}Previous shot</div>`;
+  if (port) html($('card'), `<div class="two"><div style="display:grid;gap:8px">${x1}${nm}</div>${rd}</div>` + (held || `<div class="two">${lrud}${md}</div>`) + `<div class="dockrow">${pv}${nx}</div>`);
+  else {
+    const rows = s.shots.slice(-7).reverse().map((q) => `<div><b>${q.from}${q.to ? ' to ' + q.to : ' splay'}</b><span>${f2(q.d)} · ${f1(q.az)}°</span></div>`).join('');
+    html($('card'), x1 + nm + rd + lrud + md + held + `<div class="log">${rows}</div>` + pv + nx);
+  }
+  const all = [...BASE.map(([a, b, d, z, i]) => ({ from: a, to: b, d, az: z, inc: i })), ...s.shots].slice(port ? -14 : -8);
+  html($('nb'), `<div class="nbbar">${s.shots.length ? 'Trip 5 · 31 Dec' : 'Trip 4 · Sump Passage'}</div><table class="nb"><tr><th>From</th><th>To</th><th>Tape</th><th>Compass</th><th>Clino</th></tr>${all.map((q) => `<tr><td>${q.from}</td><td>${q.to ?? '-'}</td><td>${f2(q.d)}</td><td>${f1(q.az)}</td><td>${f1(q.inc)}</td></tr>`).join('')}</table>`);
+  html($('ready'), `<b>Get ready</b><div class="f"><small>Cave</small>Pitfall Cave</div><div class="f"><small>Trip</small>New trip · 31 Dec<em>Nathan, Ari</em></div><div class="f"><small>Start at</small>D10<em>first new station D11</em></div><div class="f"><small>Laser</small>Cavway X1<em class="${s.linked ? 'ok' : ''}">${s.linked ? ic('check', 's') + 'Connected · 84%' : 'Connecting…'}</em></div><div class="big go" id="goin">${ic('flashlight')}Go in</div><div class="big">Not now</div>`);
+  const n = s.shots.length, legs = s.shots.filter((q) => q.to).length;
+  html($('out'), `<b>${s.at}, Trip 5</b><div class="sum">${legs} ${legs === 1 ? 'leg' : 'legs'} · ${n - legs} splays · X1 connected</div><div class="big hold" id="holdout"><i style="width:${(t < 60 ? s.hold1 * 100 : 0).toFixed(0)}%"></i><span>${ic('mountain')}Hold to go out, trip stays open</span></div><div class="big hold end" id="holdend"><i style="width:${(s.hold2 * 100).toFixed(0)}%"></i><span>${ic('log-out')}Hold to end trip</span></div><div class="big">Stay in the cave</div>`);
+  const mins = t < 11 ? 9 * 60 + 12 : t < 59 ? 11 * 60 + 40 + Math.floor(t - 11) : t < 68 ? 13 * 60 + 5 : 14 * 60 + 2;
+  html($('clock'), `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`); html($('batt'), `${t < 11 ? 96 : t < 59 ? 81 : 74}%`);
+}
+
+/* ---- one frame, from the time alone ---- */
+let fits = null;
+function render() {
+  const t = T, s = state(t), [LW, LH] = size(), left = $('hand').value === 'L', way = $('way').value;
+  const turn = way === '' ? s.turn : +way, port = turn >= 0.5, W = port ? LH : LW, H = port ? LW : LH;
+  layout(W, H, port, left);
+  // the frame: fits the window either way up; the two outlines agree at 45 degrees, so the swap is not seen
+  const room = $('stage').clientWidth - 36, high = Math.max(380, Math.min(innerHeight - 190, 1040));
+  const fl = Math.min(1, room / LW, high / LH), fp = Math.min(1, room / LH, high / LW), k = ease(turn), sc = lerp(fl, fp, k);
+  const boxH = way === '' ? Math.max(LH * fl, LW * fp) : (port ? LW * fp : LH * fl);
+  $('stage').style.height = boxH + 40 + 'px';
+  $('frame').style.transform = `translate(${($('stage').clientWidth - W * sc) / 2}px, ${16 + (lerp(LH * fl, LW * fp, k) - H * sc) / 2}px) scale(${sc})`;
+  $('turn').style.transform = turn > 0 && turn < 1 ? `rotate(${port ? (k - 1) * 90 : k * 90}deg)` : '';
+  $('dev').style.opacity = 1 - 0.8 * Math.sin(Math.PI * turn);
+
+  words(t, s, port);
+  const r = rects(W, H, port, left), R = r.dock.map((v, i) => lerp(v, r.cave[i], s.e)); put($('map'), R);
+  const e = s.e, show = (id, on, tr) => { const el = $(id); el.style.visibility = on ? '' : 'hidden'; el.style.transform = tr; };
+  show('dhead', e < 1, `translateY(${-160 * e}px)`); show('mhead', e < 1, `translateY(${-200 * e}px)`);
+  show('right', e < 1, `translateX(${(W - r.dock[2]) * e}px)`); show('foot', e < 1, `translateY(${24 * e}px)`);
+  const o = 1 - e, off = (q) => (port ? `translateY(${(r.card[3] + r.rail[3]) * o}px)` : `translateX(${(left ? 1 : -1) * 392 * o}px)`);
+  show('ctop', e > 0, `translateY(${-84 * o}px)`); show('card', e > 0, off()); show('rail', e > 0, off());
+  const fx = left ? r.cave[0] + 14 : r.cave[0] + r.cave[2] - 66; $('fit').style.left = fx + 'px'; $('fit').style.top = r.cave[1] + 14 + 'px'; $('fit').style.opacity = seg(e, 0.8, 1);
+  $('corner').style.top = lerp(27, 30, e) + 'px'; $('corner').style.gap = 8 * o + 'px';
+  $('sw').style.height = lerp(32, 48, e) + 'px'; $('avatar').style.width = 28 * o + 'px'; $('avatar').style.opacity = o; $('avatar').style.overflow = 'hidden';
+  const pop = Math.max(s.ready, s.out); $('veil').style.opacity = pop; $('veil').style.visibility = pop ? '' : 'hidden';
+  for (const [id, v] of [['ready', s.ready], ['out', s.out]]) { const el = $(id); el.style.visibility = v ? '' : 'hidden'; el.style.opacity = v; el.style.transform = `translate(-50%, -50%) translateY(${(1 - v) * 24}px)`; }
+  const P = drawMap(t, s, R); if (e < 1) drawProfile(s);
+  pointers(t, s, P, R, sc, left);
+
+  const i = SCENES.findLastIndex((q) => q[0] <= t + 0.001);
+  [...$('chips').children].forEach((b, j) => b.classList.toggle('on', j === i));
+  if ($('narr').textContent !== SCENES[i][2]) $('narr').textContent = SCENES[i][2];
+  $('scrub').value = t; const mm = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, '0')}`; $('time').textContent = `${mm(t)} / ${mm(END)}`;
+}
+function centre(sel) {
+  const el = $('dev').querySelector(sel); if (!el) return null;
+  let x = el.offsetWidth / 2, y = el.offsetHeight / 2;
+  for (let n = el; n && n !== $('dev'); n = n.offsetParent) { x += n.offsetLeft; y += n.offsetTop; if (n.classList.contains('sheet')) { x -= n.offsetWidth / 2; y -= n.offsetHeight / 2; } }
+  if (sel === '#sw') x += el.offsetWidth * (T < 50 || (T > 60 && T < 72) ? 0.25 : -0.25);
+  return [x, y];
+}
+function pointers(t, s, P, R, sc, left) {
+  const f = $('finger'), tap = TAPS.find(([a, , d = 0.12]) => t > a - 0.6 && t < a + d + 0.35);
+  let fp = null, press = 0;
+  if (tap) { const [a, sel, d = 0.12] = tap, c = centre(sel), k = ease(seg(t, a - 0.6, a - 0.05)); if (c) { fp = [c[0] + 40 * (1 - k), c[1] + 60 * (1 - k)]; press = t >= a && t <= a + d ? 1 : 0; f.style.opacity = Math.min(seg(t, a - 0.6, a - 0.35), 1 - seg(t, a + d + 0.1, a + d + 0.35)); } }
+  else if (t > DRAG[0] - 0.4 && t < DRAG[1] + 0.3) { const k = ease(seg(t, ...DRAG)); fp = [R[0] + R[2] * 0.6 - 4.2 * 30 * k, R[1] + R[3] * 0.68 + 1.8 * 30 * k]; press = t > DRAG[0] && t < DRAG[1]; f.style.opacity = Math.min(seg(t, DRAG[0] - 0.4, DRAG[0]), 1 - seg(t, DRAG[1], DRAG[1] + 0.3)); }
+  f.style.visibility = fp ? '' : 'hidden'; if (fp) { f.style.left = fp[0] + 'px'; f.style.top = fp[1] + 'px'; f.style.transform = `scale(${press ? 0.8 : 1})`; f.style.background = press ? 'rgb(24 140 255 / .55)' : ''; }
+  // the pen: on a stroke, on a stamp, or lifted on its way to the next
+  const at = []; for (const q of STROKES) at.push([q.t0, q.t1, q.v, q]); for (const [a, p] of STAMPS) at.push([a - 0.08, a + 0.08, 'plan', { pts: [p, p] }]); at.sort((a, b) => a[0] - b[0]);
+  const v = s.view === 'Section' ? 'section' : 'plan', mine = at.filter((q) => q[2] === v);
+  const on = mine.find((q) => t >= q[0] && t <= q[1]), pt = (q, k) => q[3].pts[Math.min(q[3].pts.length - 1, Math.round((q[3].pts.length - 1) * k))];
+  let p = null, lift = 0;
+  if (on) p = P(pt(on, seg(t, on[0], on[1])));
+  else { const a = mine.filter((q) => q[1] < t).at(-1), b = mine.find((q) => q[0] > t); const near = b && b[0] - t < 0.7, just = a && t - a[1] < 0.5;
+    if (a && b && b[0] - a[1] < 2.2) { const k = ease(seg(t, a[1], b[0])), A = P(pt(a, 1)), B = P(pt(b, 0)); p = [lerp(A[0], B[0], k), lerp(A[1], B[1], k)]; lift = Math.sin(Math.PI * k) * 26; }
+    else if (near) { p = P(pt(b, 0)); lift = (b[0] - t) * 60; } else if (just) { p = P(pt(a, 1)); lift = (t - a[1]) * 80; } }
+  const pen = $('pen'); pen.style.visibility = p && s.e === 1 ? '' : 'hidden'; if (p) { pen.style.left = R[0] + p[0] + 'px'; pen.style.top = R[1] + p[1] - lift + 'px'; pen.style.transformOrigin = '0 0'; pen.style.transform = left ? 'scaleX(-1)' : ''; }
+}
+
+/* ---- the player ---- */
+function setPlay(on) { playing = on; if (on && T >= END) T = 0; html($('playbtn'), on ? ic('pause', 's') + 'Pause' : ic('play', 's') + 'Play'); last = performance.now(); if (on) requestAnimationFrame(tick); }
+function tick(now) { if (!playing) return; T = Math.min(END, T + Math.min(0.1, (now - last) / 1000)); last = now; render(); if (T >= END) setPlay(false); else requestAnimationFrame(tick); }
+const seek = (t) => { T = t; render(); };
+$('scrub').max = END; $('scrub').oninput = (e) => { setPlay(false); seek(+e.target.value); };
+$('playbtn').onclick = () => setPlay(!playing);
+html($('chips'), SCENES.map(([t, n]) => `<button data-t="${t}">${n}</button>`).join(''));
+$('chips').onclick = (e) => { const b = e.target.closest('button'); if (b) { seek(+b.dataset.t); setPlay(true); } };
+$('sw').onclick = () => { const s = state(T); seek(s.e > 0.5 ? (T < 62 ? 55.2 : 74.2) : s.trip ? 67.6 : 3.8); setPlay(true); };
+for (const id of ['size', 'way', 'hand']) $(id).onchange = render;
+addEventListener('resize', render);
+addEventListener('keydown', (e) => { if (e.key === ' ' && e.target === document.body) { e.preventDefault(); setPlay(!playing); } });
+window.demo = { seek: (t) => { setPlay(false); seek(t); } };
+setPlay(false); render();
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !location.hash) setPlay(true);
+</script>
+</body>
+</html>
