@@ -281,11 +281,11 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
     ['half typed', 3, () => type('#strip-tape', String(int(1, 40)))],
     ['wall', 9, async () => {
       const side = pick(['left', 'right', 'up', 'down'] as const);
-      const at = survey.state.from;
+      const at = $<HTMLInputElement>('.pad .names .at')?.value ?? ''; // the old shot's station while looking back
       const v = int(0, 900) / 100;
       if (!at.trim() || !type(`#strip-${side}`, `${v} m`)) return;
       await tick();
-      if (survey.state.from !== at) return;
+      if ($<HTMLInputElement>('.pad .names .at')?.value !== at) return;
       const got = wallsFor(at).walls[side];
       if (got === null || Math.abs(got - v) > 0.006) problem('wall', `${side} at ${at}: typed ${v} m, kept ${got}; the field reads ${$<HTMLInputElement>(`#strip-${side}`)?.value}, station walls ${JSON.stringify(wallsFor(at))}, now at ${survey.state.from}`);
     }],
@@ -336,6 +336,7 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
       mayLoseDrawn = true; // putting an erase back takes the drawing away again
       for (let i = int(1, 5); i > 0; i--) tool(1);
     }],
+    ['latest', 4, () => tap($('.pad .back-to'))],
     ['done', 4, () => tap($('.pad .over .go'))],
     ['pinch', 8, async () => {
       const c = spot();

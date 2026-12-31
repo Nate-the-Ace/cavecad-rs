@@ -15,11 +15,11 @@
   import * as live from '../lib/survey.svelte';
   import { survey } from '../lib/survey.svelte';
   import { isLinked, linkLabel, sweepName } from '../lib/phone-survey';
-  import { formatLength } from '../lib/units';
+  import { formatLength, unitName } from '../lib/units';
   import { SIDES, SIDE_LETTER, angleText, type Side } from '../lib/notebook';
-  import { review, previousShot } from '../lib/shot-review.svelte';
+  import { review, nextShot, previousShot, shotAt, tripShots } from '../lib/shot-review.svelte';
   import { parseAngle } from '../lib/cave-mode';
-  import { flushWalls, pendingWalls, setWall, wallsFor } from '../lib/pending-walls.svelte';
+  import { flushWalls, pendingWalls, setWall, stationOf, wallsFor } from '../lib/pending-walls.svelte';
 
   /** `strip`: all of it in one row, for the iPad in the cave (components/PadCave.svelte, which shows the names). */
   let { strip = false }: { strip?: boolean } = $props();
@@ -113,7 +113,19 @@
 
   // L R U D of the At station, in any order: written when the station can hold them, else kept on this device until it
   // can (lib/pending-walls.svelte.ts). Never greyed out.
-  const wallsAt = $derived(survey.state.from);
+  // Looking back on the iPad (Nathan, 2026-12-31): the strip itself shows the old shot, marked; no panel over the Map
+  const past = $derived.by(() => {
+    void cave.version;
+    return strip ? shotAt(review.shot) : null;
+  });
+  /** What is taken while looking back belongs to the shot on screen, not to where the surveyor stands now. */
+  const pastStation = $derived.by(() => {
+    const s = past && stationOf(past.from);
+    return past && s ? { id: s.id, label: past.from } : undefined;
+  });
+  const newest = $derived(!!past && tripShots().at(-1) === review.shot);
+  const pastTape = $derived(past?.distance == null ? ['—', ''] : [formatLength(past.distance, cave.units, 2).replace(/\s.*$/, ''), unitName(cave.units)]);
+  const wallsAt = $derived(past ? past.from : survey.state.from);
   let wallInput = $state<Record<Side, number | null>>({ left: null, right: null, up: null, down: null });
   let shown: Record<Side, number | null> = { left: null, right: null, up: null, down: null };
   let waiting = $state(false);
@@ -180,8 +192,8 @@
 
 {#if strip}
 <section class="pad" aria-label="Survey">
-  {#if review.shot}
-    <div class="up"><ShotReview compact /></div>
+  {#if past}
+    {#if review.error}<div class="up"><p class="msg">{review.error}</p></div>{/if}
   {:else if typed || survey.status === 'lost' || survey.sweep || held || survey.stored.length || survey.message}
     <div class="up">
       {#if survey.status === 'lost'}<p class="amber" role="status">X1 link lost. Shots wait on the X1 until it is back.</p>{/if}
@@ -190,19 +202,26 @@
   {/if}
   <div class="nums">
     <button class="link" class:ok={survey.status === 'connected'} class:lost={survey.status === 'lost'} title={linkLabel(survey.status, survey.device)} aria-label={linkLabel(survey.status, survey.device)} disabled={linked && survey.status !== 'lost'} onclick={() => live.connect('auto')}><span class="dot"></span>{#if !linked}<span>Connect</span>{/if}</button>
+    {#if past}
+      <span class="big past" role="group" aria-label="Tape"><b>{pastTape[0]}</b><i>{pastTape[1]}</i></span>
+      <span class="big past" role="group" aria-label="Compass"><b>{angle(past.azimuth) || '—'}</b><i>°</i></span>
+      <span class="big past" role="group" aria-label="Clino"><b>{angle(past.inclination) || '—'}</b><i>°</i></span>
+    {:else}
     <span class="big" class:flash class:typed oninput={markTyped} onfocusin={selectAll}><LengthField id="strip-tape" live bind:value={tape} min={0} placeholder="—" name="Tape" /></span>
     <label class="big" class:flash class:typed><input bind:value={compass} inputmode="decimal" placeholder="—" oninput={markTyped} onfocus={selectAll} onkeydown={enterAdd} aria-label="Compass" /><i>°</i></label>
     <label class="big" class:flash class:typed><input bind:value={clino} inputmode="decimal" placeholder="—" oninput={markTyped} onfocus={selectAll} onkeydown={enterAdd} aria-label="Clino" /><i>°</i></label>
+    {/if}
     {#each SIDES as s (s)}
       <span class="wall" class:waiting><LengthField id="strip-{s}" bind:value={wallInput[s]} min={0} prefix={SIDE_LETTER[s]} name="{s} wall at {wallsAt}" /></span>
     {/each}
   </div>
   <div class="acts">
-    <CameraButton strip scope="notebook" mode="photo" label="Photo" />
-    <CameraButton strip scope="notebook" mode="clip" label="Clip" />
-    <NoteButton strip scope="notebook" />
-    <button class="act" onclick={previousShot} disabled={!survey.log.length && !cave.trip}><ChevronLeft size={20} /><span>Previous</span></button>
-    <button class="next" onclick={nextStation} disabled={!canMoveOn}>Next {survey.state.to}<ChevronRight size={20} /></button>
+    <CameraButton strip station={pastStation} scope="notebook" mode="photo" label="Photo" />
+    <CameraButton strip station={pastStation} scope="notebook" mode="clip" label="Clip" />
+    <NoteButton strip station={pastStation} scope="notebook" />
+    <button class="act" onclick={previousShot} disabled={past ? tripShots()[0] === review.shot : !survey.log.length && !cave.trip}><ChevronLeft size={20} /><span>Previous</span></button>
+    {#if past}<button class="next past" onclick={nextShot}>{newest ? 'Latest' : 'Next shot'}<ChevronRight size={20} /></button>
+    {:else}<button class="next" onclick={nextStation} disabled={!canMoveOn}>Next {survey.state.to}<ChevronRight size={20} /></button>{/if}
   </div>
 </section>
 {:else}
@@ -324,6 +343,10 @@
   .big { flex-grow: 1.35; transition: background 0.3s; }
   .big.flash { background: color-mix(in srgb, var(--accent) 25%, var(--panel)); }
   .big.typed { box-shadow: inset 0 0 0 2px var(--accent); }
+  .big.past { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--panel)); }
+  .big.past b { flex: 1; text-align: center; font-size: 24px; font-variant-numeric: tabular-nums; }
+  .big.past i { padding-right: 4px; }
+  .next.past { background: var(--warn); color: var(--panel); }
   .big i { font-style: normal; font-size: 18px; color: var(--muted); }
   .pad input, .pad .big :global(input) { flex: 1; width: 100%; min-width: 0; min-height: 46px; padding: 0; border: 0; background: none; text-align: center; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
   .pad .nums :global(.field) { flex: 1; min-width: 0; height: 100%; gap: 1px; padding: 0 4px; box-sizing: border-box; }

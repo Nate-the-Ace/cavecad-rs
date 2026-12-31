@@ -3,7 +3,7 @@
   // the room they leave. Left-handed: the tools stand on the right. Test build: only the Plan, no Get ready, and a
   // readout of how smoothly the Map slid (tap it to change how it is drawn while it slides).
   import { untrack } from 'svelte';
-  import { Check, ChevronRight, Eraser, Maximize, Minus, Redo2, Route, Shapes, Spline, TriangleAlert, Undo2, Pentagon } from '@lucide/svelte';
+  import { Check, ChevronRight, CornerDownLeft, Eraser, Maximize, Minus, Redo2, Route, Shapes, Spline, TriangleAlert, Undo2, Pentagon } from '@lucide/svelte';
   import CaveSwitch from './CaveSwitch.svelte';
   import PadShelf from './PadShelf.svelte';
   import PhoneSurveyCard from './PhoneSurveyCard.svelte';
@@ -15,6 +15,8 @@
   import { phonePrefs } from '../lib/phone-prefs.svelte';
   import { DANGER } from '../lib/cave-mode';
   import { notePick } from '../lib/cave-mode.svelte';
+  import { latest, review, revise, shotAt, tripShots } from '../lib/shot-review.svelte';
+  import { reviewBanner } from '../lib/shot-review';
   import { mapCommands } from '../lib/map-commands';
   import * as live from '../lib/survey.svelte';
   import { survey } from '../lib/survey.svelte';
@@ -59,6 +61,21 @@
     menu = '';
   }
 
+  // looking back: the names are the old shot's (a To makes it a leg, none a splay), and Shot 3 of 9 goes back to live
+  const past = $derived.by(() => {
+    void cave.version;
+    return ready ? shotAt(review.shot) : null;
+  });
+  const banner = $derived(past ? reviewBanner(tripShots(), review.shot, review.had) : null);
+  const pastTo = $derived(past && !past.splay ? past.to : '');
+  function rename(e: Event, end: 'from' | 'to') {
+    if (!past) return;
+    const el = e.currentTarget as HTMLInputElement;
+    const name = el.value.trim() === '-' ? '' : el.value.trim();
+    const was = end === 'from' ? past.from : pastTo;
+    if (name !== was && !revise(end === 'from' ? name : past.from, end === 'from' ? pastTo : name)) el.value = was;
+  }
+
   let slot: HTMLDivElement;
   $effect(() => offerSlot(slot));
   $effect(() => () => untrack(() => armTool('')));
@@ -68,6 +85,14 @@
 <div class="back" class:open={padCave.open} style="--slide: {SLIDE_MS}ms"></div>
 <div class="pad" class:open={padCave.open} style="--slide: {SLIDE_MS}ms">
   <header>
+    {#if past}
+    <span class="names past">
+      <input class="at" value={past.from} onchange={(e) => rename(e, 'from')} onkeydown={enter} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="From" />
+      <ChevronRight size={18} />
+      <input value={pastTo} placeholder="splay" onchange={(e) => rename(e, 'to')} onkeydown={enter} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="To" />
+    </span>
+    <button class="back-to" onclick={latest} title="Back to the latest shot" aria-label="{banner?.text}, back to the latest shot"><CornerDownLeft size={18} />{banner?.text}{banner?.fresh ? ` · ${banner.fresh} new` : ''}</button>
+    {:else}
     <span class="names">
       <input class="at" value={survey.state.from} oninput={(e) => live.setNames(e.currentTarget.value, survey.state.to)} onkeydown={enter} disabled={survey.state.awaiting !== null} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="At station" />
       <ChevronRight size={18} />
@@ -75,6 +100,7 @@
     </span>
     <span class="view">Plan</span>
     <button class="test" onclick={() => (padCave.way = padCave.way === 'once' ? 'each' : 'once')}>Test {padCave.way === 'once' ? 'A' : 'B'}{padCave.measured && ` · ${padCave.measured}`}</button>
+    {/if}
     <CaveSwitch />
   </header>
 
@@ -124,6 +150,8 @@
   .names { display: flex; align-items: center; color: var(--muted); }
   .names input { width: 3.4em; height: 40px; padding: 0 2px; border: 0; background: none; font: inherit; font-size: 24px; text-align: center; color: var(--muted); }
   .names .at { font-weight: 700; color: var(--text); }
+  .names.past input { color: var(--warn); }
+  .back-to { margin-right: auto; height: 36px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--warn); border-radius: 6px; background: none; color: var(--warn); font-size: 18px; font-weight: 600; white-space: nowrap; }
   .view { font-size: 18px; font-weight: 600; color: var(--accent); }
   .test { margin-left: auto; height: 34px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 6px; background: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
   .slot { flex: 1; min-height: 0; order: 1; }

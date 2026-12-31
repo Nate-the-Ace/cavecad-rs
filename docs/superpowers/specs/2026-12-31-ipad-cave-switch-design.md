@@ -84,3 +84,13 @@ Mockup: `docs/prototypes/ipad-symbols-mockup.html`.
 
 The passage shell (the survey tube) and the cave void are never visible in the cave, and are not built there either: the
 same rule as the phone's (`loadPassage` in `Viewport3D.svelte`). They come back when the iPad leaves the cave.
+
+## Previous shot is in the strip (Nathan, 2026-12-31)
+
+Previous turns the strip into the old shot; no panel opens over the Map. Amber marks it: its tape, compass and clino in the
+strip, its From and To in the header (a name typed there changes the shot; no To makes it a splay), `Shot 12 of 14` in place
+of the view's name (a tap goes back to the latest). L R U D, Photo, Clip and Note are for that shot's From station. Next shot
+steps forward, and Latest on the newest goes back to live. Nothing here removes a shot, and shots arriving do not move it.
+The phone keeps its card. The typed note on an old shot is not in the strip (the Notebook has it).
+
+The cave is entered in the installed app only: the switch is not on the website (Nathan, 2026-12-31).
