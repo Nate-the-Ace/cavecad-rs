@@ -1,5 +1,5 @@
 // What a station holds, for the phone's station card (components/PadProps.svelte). Pure, for tests/padprops.check.ts.
-import { isClipInfo } from './photo-files';
+import { isClipInfo } from './photo-files.ts';
 
 export interface Held {
   id: string;

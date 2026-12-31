@@ -33,7 +33,7 @@ The guides are worked out from the clips each time and never saved in the cave: 
 
 ## On the phone
 
-The phone has no ribbon. In the sketchpad, Settings > Sketch > **Wall guides from clips** shows the plan guides of the station you stand at and snaps to them, with the same height and slice. **Make wall lines** is on the desktop and the web app only.
+The phone has no ribbon. It shows the plan guides of the station you stand at by itself, and drawing snaps to them. **Make wall lines** is on the desktop and the web app only.
 
 ## What can go wrong
 

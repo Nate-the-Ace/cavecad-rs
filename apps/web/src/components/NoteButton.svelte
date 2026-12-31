@@ -14,7 +14,7 @@
   import { MIN_HOLD_MS, pressAction } from '../lib/voice-files';
 
   // `station` (spec 2026-12-14-notebook-videos): records at that station instead (a picked station's slide-up on Sketch).
-  let { scope, strip = false, station }: { scope: Scope; strip?: boolean; station?: { id: string; label: string } } = $props();
+  let { scope, strip = false, station, label }: { scope: Scope; strip?: boolean; station?: { id: string; label: string }; label?: string } = $props();
   const at = $derived(station?.label ?? survey.standing);
   const able = canRecord();
   let downAt = 0;
@@ -67,7 +67,7 @@
     onpointercancel={() => void act('up')}
     oncontextmenu={(e) => e.preventDefault()}
   >
-    {#if recorder.on}<Square size={16} />{#if strip}<span>Stop</span>{/if}{:else}<Mic size={18} />{#if strip}<span>Note</span>{/if}{/if}
+    {#if recorder.on}<Square size={16} />{#if strip}<span>Stop</span>{/if}{:else}<Mic size={18} />{#if strip}<span>{label ?? 'Note'}</span>{/if}{/if}
   </button>
   {#if hint || (recorder.message && !recorder.on)}<span class="msg" role="status">{hint || recorder.message}{#if recorder.unsaved && !hint}<button class="retry" onclick={() => void retrySave()}>Retry</button>{/if}</span>{/if}
 </span>

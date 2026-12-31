@@ -39,7 +39,7 @@ A lead that a later trip surveyed on from shows a small **pushed?** button next 
 
 ### Change a station from the ribbon or the phone
 
-1. Pick a station on the [Map](map), Profile or [Cross Section](section). Its tab on the ribbon (and the settings strip on a phone) shows its settings.
+1. Pick a station on the [Map](map), Profile or [Cross Section](section). Its tab on the ribbon shows its settings. On a [phone](phone), a card shows its note; its status is set on the iPad or the computer.
 2. Type a new **Name** to rename it. A name another station already has is refused, and the message says so. Name is only there when one station is picked.
 3. Set **Status**, **Who has it** and **Team note** in the **Lead** group: the same marks as this panel's columns. A lead nobody has marked reads **open (a lead)**.
 4. Pick several stations to set a status on all of them at once. A setting they differ in reads VARIOUS.

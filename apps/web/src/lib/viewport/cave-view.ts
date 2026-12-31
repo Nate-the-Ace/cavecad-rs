@@ -13,6 +13,7 @@ import { option } from '../cave.svelte';
 import { arrowAt, attachOf, resolveLeaders, withArrow, withoutArrow } from '../leader-edit';
 import { acquireHover, chosen, clearPick, commit, overrideName, query, snap, snapping } from '../snap.svelte';
 import { drawAperture, drawSnap } from '../snap-draw';
+import { phone } from '../phone.svelte';
 import { sceneThings } from '../snap-scene';
 import { drawingSection } from '../drawing-section';
 import { cameraOf, planFrame, type SnapScene, type SnapThing } from '../snap-types';
@@ -3644,7 +3645,8 @@ export class CaveView {
       g.fillText(`${length} ${unitName(this.units)}`, 16, base - 6);
     }
     // Object snap: what a pick here would land on, the guides, the markers and the aperture.
-    if (this.cursorPx && this.wantsPoint() && snapping()) {
+    // A finger that has left the phone points at nothing: no marker or tip stays behind.
+    if (this.cursorPx && this.wantsPoint() && snapping() && (!phone.on || this.fingers.size > 0)) {
       const at = drawSnap(g, snap.result, snap.session, { cursor: this.cursorPx, aperture: snap.settings.aperture, width: this.width, project: (p) => this.project(p), prefs: snap.prefs, overrideName: overrideName(), tab: snap.tab });
       drawAperture(g, at, snap.settings.aperture);
     }

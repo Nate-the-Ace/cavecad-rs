@@ -371,10 +371,11 @@
   .icons .ahead { width: 88px; }
   .icons .ahead .next { min-width: 0; }
   /* the phone: the reading over the buttons, finger sized */
-  .pad.phone { --bar: 56px; flex-direction: column; }
-  .phone .nums { flex: none; height: 52px; border-bottom: 1px solid var(--line); }
-  .phone .acts > :global(:is(.cam, .note)), .phone .acts > .act { flex: 1 1 0; height: 56px; }
-  .phone .acts > :global(:is(.cam, .note) > button), .phone .acts > .act { flex: 1; width: auto; height: 56px; }
+  .pad.phone { --bar: 44px; flex-direction: column; }
+  .phone .nums { flex: none; height: 38px; border-bottom: 1px solid var(--line); }
+  .phone .acts > :global(:is(.cam, .note)), .phone .acts > .act { flex: 1 1 0; height: 44px; }
+  .phone .acts > :global(:is(.cam, .note) > button), .phone .acts > .act { flex: 1; width: auto; height: 44px; }
+  .pad.phone .nums input, .pad.phone .big :global(input), .pad.phone .wall :global(input) { min-height: 34px; }
   .phone .next, .phone .ahead { flex: 2.2 1 0; min-width: 0; }
   .to:not(:first-child) { margin-left: 0.3em; }
   .to { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

@@ -71,10 +71,14 @@ export function placedHere(id: string): void {
   danger.asking = id;
 }
 
-/** Saves what a Danger is and its note (two notebook-free edits on the drawn symbol). */
+/** Saves what a Danger is and its note, as one step; what did not change is not written, so Undo right after placing
+ * one takes the mark away, never an empty step. */
 export function saveDanger(id: string, hazard: string, note: string): void {
-  engine.setLineText(id, hazard);
-  engine.setLineNote(id, note);
+  const was = engine.lineInfo(id);
+  engine.editGroup(() => {
+    if (hazard !== (was?.text ?? '')) engine.setLineText(id, hazard);
+    if (note !== (was?.note ?? '')) engine.setLineNote(id, note);
+  });
   changed();
 }
 

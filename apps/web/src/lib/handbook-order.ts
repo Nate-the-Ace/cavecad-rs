@@ -2,7 +2,7 @@
 // group (Nathan, 2026-12-12: every page, in-cave first). Pure, so tests/handbook-order.check.ts runs it without the app.
 
 /** Pages for the cave itself, in the order a surveyor reaches for them. Ids missing from a catalog are skipped. */
-export const IN_CAVE: readonly string[] = ['survey', 'cavway-x1', 'notebook', 'stations', 'map', 'profile', 'section', 'photos', 'walls-from-clips', 'notes', 'cavers', 'caves'];
+export const IN_CAVE: readonly string[] = ['phone', 'survey', 'cavway-x1', 'notebook', 'stations', 'map', 'profile', 'section', 'photos', 'walls-from-clips', 'notes', 'cavers', 'caves'];
 
 /** The name of the group the in-cave pages are listed under. */
 export const IN_CAVE_GROUP = 'In the cave';

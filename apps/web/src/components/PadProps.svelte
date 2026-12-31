@@ -62,7 +62,9 @@
   // every setting, until something else is picked
   const key = $derived(subjects.map((s) => `${s.type}:${s.id}`).join('|'));
   let all = $state('');
-  const few = $derived(one && all !== key ? FEW[one.type] : undefined);
+  /** The phone's station card has the note alone: a lead's mark and the rest are for the iPad and the computer (Nathan, 2026-12-31). */
+  const bare = $derived(docked && one?.type === 'station');
+  const few = $derived(bare ? ['note'] : one && all !== key ? FEW[one.type] : undefined);
 
   function letGo() {
     setPick('', '');
@@ -108,11 +110,11 @@
 
 <div class="room" bind:this={box} bind:clientWidth={null, (w) => (room = [w ?? 0, room[1]])} bind:clientHeight={null, (h) => (room = [room[0], h ?? 0])}>
   {#if subjects.length}
-    <div class="win" class:docked role="group" aria-label="Properties" style={docked ? `bottom: ${covered}px; max-height: ${free[1]}px` : `left: ${pos[0]}px; top: ${pos[1]}px; max-height: ${free[1]}px`} bind:offsetWidth={null, (w) => (size = [w ?? 0, size[1]])} bind:offsetHeight={null, (h) => (size = [size[0], h ?? 0])}>
+    <div class="win" class:docked class:bare role="group" aria-label="Properties" style={docked ? `bottom: ${covered}px; max-height: ${free[1]}px` : `left: ${pos[0]}px; top: ${pos[1]}px; max-height: ${free[1]}px`} bind:offsetWidth={null, (w) => (size = [w ?? 0, size[1]])} bind:offsetHeight={null, (h) => (size = [size[0], h ?? 0])}>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="bar" onpointerdown={grab} onpointermove={drag} onpointerup={drop} onpointercancel={drop}>
-        {#if !docked}<GripVertical size={20} />{/if}<b>{title}</b>
-        {#if few && !folded}<button aria-label="All settings" title="All settings" onclick={() => (all = key)}><Ellipsis size={22} /></button>{/if}
+        {#if !docked}<GripVertical size={20} />{/if}<b>{bare && one ? title.replace(/^Station /, '') : title}</b>
+        {#if few && !bare && !folded}<button aria-label="All settings" title="All settings" onclick={() => (all = key)}><Ellipsis size={22} /></button>{/if}
         {#if !docked}<button aria-label={folded ? 'Unfold' : 'Fold'} aria-expanded={!folded} onclick={() => ((folded = !folded), keep())}>{#if folded}<ChevronDown size={22} />{:else}<ChevronUp size={22} />{/if}</button>{/if}
         <button aria-label="Let go" title="Let go" onclick={letGo}><X size={22} /></button>
       </div>
@@ -120,6 +122,7 @@
         <div class="body">
           {#key key}<CommonProps {subjects} only={few} />{/key}
         </div>
+        <div class="second">
         {#if holds.length}
           <div class="holds" role="group" aria-label="At this station">
             {#each holds as h (h.id)}
@@ -133,12 +136,13 @@
         {#if station}
           <div class="acts take">
             <CameraButton {scope} mode="photo" strip {station} label="Photo" />
-            <CameraButton {scope} mode="clip" strip {station} label="Clip" />
-            <NoteButton {scope} strip {station} />
+            <CameraButton {scope} mode="clip" strip {station} label={docked ? 'Video' : 'Clip'} />
+            <NoteButton {scope} strip {station} label={docked ? 'Audio' : undefined} />
           </div>
         {:else if drawn}
           <div class="acts"><button class="del" onclick={remove}><Trash2 size={20} /> Delete</button></div>
         {/if}
+        </div>
       {/if}
     </div>
   {/if}
@@ -149,12 +153,27 @@
   .room { position: absolute; inset: 0; pointer-events: none; }
   .win { --p-font-input: 17px; --p-hit: 44px; --radius: 0px; position: absolute; pointer-events: auto; width: 304px; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
   .win.docked { left: 0; right: 0; width: 100%; border-width: 2px 0 0; box-shadow: none; }
-  .docked .bar { height: 50px; padding-left: 10px; cursor: default; }
-  .docked .bar button { width: 52px; }
-  .docked .take :global(:is(.cam, .note) > button) { min-height: 56px; font-size: 17px; font-weight: 600; }
-  .holds { flex: none; display: flex; gap: 6px; padding: 8px 10px; overflow-x: auto; border-top: 1px solid var(--line); }
-  .holds button { flex: none; min-width: 48px; height: 48px; padding: 0 10px; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); border-radius: 0; background: var(--panel-2); font-size: 16px; font-variant-numeric: tabular-nums; }
-  .holds img { height: 46px; width: 46px; margin: 0 -10px; object-fit: cover; }
+  .second { display: contents; }
+  /* the phone's station card, two rows: name, note and close; then the camera, video and mic with what the station holds */
+  .win.bare { flex-flow: row wrap; }
+  .bare .bar { display: contents; }
+  .bare .bar b { order: 1; flex: none; max-width: 40%; height: 44px; line-height: 44px; padding: 0 12px; }
+  .bare .body { order: 2; flex: 1; width: 0; height: 44px; overflow: hidden; border: 0; }
+  .bare .bar button { order: 3; height: 44px; }
+  .bare .body :global(.line) { border: 0; }
+  .bare .body :global(.line span) { display: none; }
+  .bare .body :global(.line b:empty::before) { content: 'Note'; color: var(--muted); }
+  .bare .second { order: 4; display: flex; flex: 0 0 100%; min-width: 0; border-top: 1px solid var(--line); }
+  .bare .take { order: 1; flex: none; display: flex; border: 0; }
+  .bare .take :global(:is(.cam, .note) > button) { width: 58px; border: 0; border-right: 1px solid var(--line); }
+  .bare .take :global(:is(.cam, .note) > button > span) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .bare .holds { order: 2; flex: 1; min-width: 0; border: 0; }
+  .docked .bar { height: 44px; padding-left: 10px; cursor: default; }
+  .docked .bar button { width: 46px; }
+  .docked .take :global(:is(.cam, .note) > button) { min-height: 44px; font-size: 17px; font-weight: 600; }
+  .holds { flex: none; display: flex; gap: 0; overflow-x: auto; border-top: 1px solid var(--line); }
+  .holds button { flex: none; min-width: 44px; height: 44px; padding: 0 10px; display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-right: 1px solid var(--line); border-radius: 0; background: var(--panel-2); font-size: 16px; font-variant-numeric: tabular-nums; }
+  .holds img { height: 44px; width: 44px; margin: 0 -10px; object-fit: cover; }
   .holds em { font-style: normal; color: var(--ok, #3fce7f); }
   .bar { flex: none; display: flex; align-items: stretch; height: 44px; touch-action: none; cursor: grab; }
   .bar > :global(svg) { flex: none; align-self: center; margin: 0 2px; color: var(--muted); }
@@ -191,6 +210,7 @@
   .body :global(.rng > span) { flex: 1 0 100%; width: 100%; padding: 0; display: flex; justify-content: space-between; }
   .body :global(.rng input) { flex: 1 1 calc(100% - 44px); min-width: 0; height: 34px; margin: 0; }
   .body :global(.undos) { padding: 0; }
+  .docked .body :global(.undos) { display: none; } /* the phone's Undo is on top; a field is put right by typing it again */
   .body :global(.undos button) { min-width: 44px; min-height: 40px; border: 0; border-radius: 0; background: none; color: var(--text); }
   .body :global(.undos button:disabled) { opacity: 0.35; }
   .body :global(:is(.hint, .err, .why, .warnline)) { padding: 4px 8px; font-size: 15px; }

@@ -91,13 +91,13 @@
 </div>
 
 <style>
-  .at { position: absolute; left: var(--p-gap); top: var(--p-gap); z-index: 33; }
+  .at { position: absolute; left: 0; top: 0; z-index: 33; }
   .scrim { position: absolute; inset: 0; z-index: 32; border: 0; padding: 0; background: transparent; }
   button { font: inherit; touch-action: manipulation; }
-  .chip { min-height: var(--p-row); padding: 0 10px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel); color: var(--text); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+  .chip { min-height: 48px; padding: 0 12px; font-size: 18px; border: solid var(--line); border-width: 0 1px 1px 0; border-radius: var(--p-radius); background: var(--panel); color: var(--text); display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
   .chip.ahead { border-color: var(--warn); color: var(--warn); }
-  .menu { position: absolute; left: 0; top: calc(100% + 6px); width: min(240px, 80vw); display: flex; flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--p-radius); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
-  .menu > button { min-height: 40px; padding: 0 8px; border: 0; border-radius: var(--p-radius); background: none; color: var(--text); text-align: left; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .menu { position: absolute; left: 0; top: 100%; width: min(240px, 80vw); display: flex; flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--p-radius); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
+  .menu > button { min-height: 48px; padding: 0 8px; border: 0; border-radius: var(--p-radius); background: none; color: var(--text); text-align: left; display: flex; align-items: center; gap: 6px; cursor: pointer; }
   .menu > button.on { color: var(--accent); background: var(--accent-bg, var(--panel-2)); }
   .ahead { display: flex; gap: 4px; padding: 4px 0 0; border-top: 1px solid var(--line); margin-top: 4px; }
   .ahead input { flex: 1; min-width: 0; font: inherit; font-size: 16px; min-height: 38px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); }

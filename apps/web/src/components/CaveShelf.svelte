@@ -8,6 +8,7 @@
   // one, its three dots show its details, and Escape only cancels a removal.
   import { inHere, keeper } from '../lib/where';
   import { deliverFile } from '../lib/deliver-file';
+  import { CAPTURE } from '../lib/capture-build'; // a test build's phone shelf offers the samples too
   import { Share, Trash2 } from '@lucide/svelte';
   import { ask } from '../lib/ask';
   import { phone } from '../lib/phone.svelte';
@@ -340,6 +341,13 @@
   /** The cave's newest save is nowhere but on this phone. A folder of its own is on the phone too, so it does not count. */
   const onlyPhone = (rec: ShelfRecord) => !(rec.roomId && can('server')) && !((rec.copiedOutAt ?? 0) >= rec.updated);
   const recent = $derived([...listed(shelf.records)].sort((a, b) => b.updated - a.updated));
+  /** The phone asks before a cave goes, and says what goes with it. */
+  let dropping = $state(false);
+  async function drop(rec: ShelfRecord) {
+    await forgetCave(rec.id);
+    picked = '';
+    info = dropping = false;
+  }
   /** Hands a copy over by the share sheet; it counts as copied out only once it was handed over. */
   async function sendCopy(rec: ShelfRecord) {
     const bytes = await keptBytes(rec.id);
@@ -999,35 +1007,39 @@
 
 <!-- The phone: the caves, last used first, and one sheet with all else about a cave. -->
 {#snippet phoneList()}
-  {@render removal()}
   <div class="pk" data-tour="shelf-list">
     {#if message && !info}<p class="say" role="alert">{message}</p>{/if}
     {#if shelf.problem}<p class="say" role="alert">{shelf.problem}{#if shelf.full}<button onclick={() => void retryStorage()}>Try again</button>{/if}</p>{/if}
     {#each recent as c (c.id)}
       <div class="pkrow">
         <button class="pkgo" onclick={() => pick(c.id)}>
-          <span class="pkpic"><CaveLines summary={c.summary} w={62} h={62} /></span>
+          <span class="pkpic"><CaveLines summary={c.summary} w={62} h={62} thick={0.4} /></span>
           <span class="pktx"><b>{shownName(c)}</b><small>{c.summary && !c.summary.empty ? `${c.summary.trips.length} trip${c.summary.trips.length === 1 ? '' : 's'} · ${length(c.summary.length_m)}` : 'Nothing surveyed yet'}</small>
             {#if c.damage}<small class="bad">Damaged</small>{:else if onlyPhone(c)}<small class="amb">Only on this phone</small>{/if}</span>
         </button>
-        <button class="pkmore" aria-label="About {shownName(c)}" onclick={() => ((message = ''), (picked = c.id), (info = true))}><EllipsisVertical size={22} /></button>
+        <button class="pkmore" aria-label="About {shownName(c)}" onclick={() => ((message = ''), (dropping = false), (picked = c.id), (info = true))}><EllipsisVertical size={22} /></button>
       </div>
     {/each}
+    {#if CAPTURE && recent.length}
+      {#each DEMOS as d (d.id)}<div class="pkrow"><button class="pkgo" onclick={() => pick(`sample:${d.id}`)}><span class="pkpic"><CaveLines summary={null} w={62} h={62} /></span><span class="pktx"><b>{d.title.replace(/ \(.*\)$/, '')}</b><small>Test build only</small></span></button></div>{/each}
+    {/if}
     {#if !recent.length}
       <div class="pkfirst">
         {#if !account.member}<button class="go" onclick={() => (cave.newDialog = false, onsignin?.())}>Sign in</button>{/if}
-        <button onclick={() => newCave()}>New cave</button>
         <button onclick={() => pick('sample:pitfall')}>Practice cave</button>
       </div>
     {/if}
   </div>
-  {#if recent.length}<button class="pknew" data-tour="shelf-new" onclick={() => newCave()}><Plus size={24} />New cave</button>{/if}
 
   {#if info && record}
     <button class="pkveil" aria-label="Close" onclick={() => (info = false)}></button>
     <div class="pksheet" role="dialog" aria-modal="true" aria-label="About {shownName(record)}">
       <h2>{shownName(record)}</h2>
-      <div class="pkbig"><CaveLines summary={record.summary} w={360} h={170} thick={1.6} /></div>
+      {#if dropping}
+        <p class="pkask">{onlyPhone(record) ? `It is only on this phone${record.summary && !record.summary.empty ? `: ${record.summary.trips.length} trip${record.summary.trips.length === 1 ? '' : 's'}, ${length(record.summary.length_m)}` : ''}. Removing it loses it for good.` : 'It is kept elsewhere too. Only this phone\'s copy goes.'}</p>
+        <div class="pkact"><button onclick={() => (dropping = false)}>Keep it</button><button class="bad" onclick={() => void drop(record!)}><Trash2 size={20} />Remove</button></div>
+      {:else}
+      <div class="pkbig"><CaveLines summary={record.summary} w={360} h={170} thick={0.6} /></div>
       {#if record.summary && !record.summary.empty}
         <div class="pknums"><span><small>Surveyed</small>{length(record.summary.length_m)}</span><span><small>Depth</small>{length(record.summary.depth_m ?? 0)}</span><span><small>Stations</small>{record.summary.stations}</span></div>
       {/if}
@@ -1037,8 +1049,9 @@
       {:else if record.openRepairs}<div class="pkln"><span>Repaired, except {record.openRepairs}</span><button onclick={() => void repairIt(record!)}>Show</button></div>{/if}
       {#each backups as b (b.id)}<div class="pkln"><span>Damaged original</span><button onclick={() => void sendCopy(b)}>Send</button></div>{/each}
       {#if message}<p class="say" role="alert">{message}</p>{/if}
-      <div class="pkact"><button onclick={() => void sendCopy(record!)}><Share size={20} />Send a copy</button><button class="bad" onclick={() => ((info = false), remove(record))}><Trash2 size={20} />Remove</button></div>
+      <div class="pkact"><button onclick={() => void sendCopy(record!)}><Share size={20} />Send a copy</button><button class="bad" onclick={() => (dropping = true)}><Trash2 size={20} />Remove</button></div>
       <button class="pkin" onclick={() => ((info = false), pick(record!.id))}>Go in</button>
+      {/if}
     </div>
   {/if}
 {/snippet}
@@ -1248,13 +1261,13 @@
 {/snippet}
 
 <style>
-  .box { width: min(980px, 96vw); height: min(600px, 92vh); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; display: flex; outline: none; overflow: hidden; }
+  .box { width: min(980px, 96vw); height: min(600px, 92vh); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--p-sq, 10px); display: flex; outline: none; overflow: hidden; }
   .rail { width: 290px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; padding: 12px; }
   .list { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
   .group { font-size: 11px; font-weight: 600; color: var(--muted); padding: 10px 6px 2px; }
   .group.fold { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 32px; border: 0; background: none; font-family: inherit; text-align: left; cursor: pointer; }
   .embedded .group.fold { min-height: 44px; }
-  .cave { text-align: left; display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border: none; background: none; border-radius: 6px; color: var(--text); cursor: pointer; font: inherit; }
+  .cave { text-align: left; display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border: none; background: none; border-radius: var(--p-sq, 6px); color: var(--text); cursor: pointer; font: inherit; }
   .cave:hover:not(:disabled) { background: var(--panel-2); }
   .cave:disabled { opacity: 0.35; cursor: not-allowed; }
   .cave.sel { background: var(--accent-bg); }
@@ -1276,7 +1289,7 @@
   /* each cave in the list: its name, and on the phone the three dots that open its details */
   .caverow { display: contents; }
   .embedded .caverow { display: flex; align-items: center; gap: 2px; }
-  .more { flex: none; width: var(--p-hit, 44px); min-height: var(--p-hit, 44px); padding: 0; display: inline-flex; align-items: center; justify-content: center; border: none; background: none; color: var(--muted); border-radius: 6px; }
+  .more { flex: none; width: var(--p-hit, 44px); min-height: var(--p-hit, 44px); padding: 0; display: inline-flex; align-items: center; justify-content: center; border: none; background: none; color: var(--muted); border-radius: var(--p-sq, 6px); }
   .more:hover { background: var(--panel-2); color: var(--text); }
   .embedded .group { padding: var(--p-pad) var(--p-pad) 0; }
   .embedded .detail { flex: 1; min-height: 0; overflow: auto; padding: var(--p-pad); gap: var(--p-gap); }
@@ -1302,13 +1315,13 @@
   .actions button { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 8px; }
   .ends { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .lead { font-size: 12px; color: var(--muted); }
-  .chip { padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+  .chip { padding: 2px 9px; border-radius: var(--p-sq, 999px); border: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
   .chip.on { background: var(--accent-bg); border-color: var(--accent); }
   /* laid out as the chips would be, taking no room and never shown */
   .endsbox { position: relative; flex: none; }
   .ends.measure { position: absolute; left: 0; right: 0; top: 0; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
-  .endpick { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); max-width: 100%; }
-  .table { flex: 1; min-height: 80px; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+  .endpick { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--p-sq, 6px); background: var(--panel-2); color: var(--text); max-width: 100%; }
+  .table { flex: 1; min-height: 80px; overflow: auto; border: 1px solid var(--line); border-radius: var(--p-sq, 8px); }
   table { border-collapse: collapse; width: 100%; font-size: 12px; }
   th { position: sticky; top: 0; background: var(--panel); text-align: left; padding: 5px 8px; color: var(--muted); font-weight: 600; border-bottom: 1px solid var(--line); }
   td { padding: 4px 8px; border-bottom: 1px solid var(--line); }
@@ -1320,10 +1333,10 @@
   .grow { flex: 1; }
   .none { color: var(--muted); font-size: 12px; padding: 8px 6px; }
   .none.big { font-size: 14px; padding: 40px 0; text-align: center; }
-  .wait { margin: 0; font-size: 12px; color: var(--text); background: var(--accent-bg); border: 1px solid var(--accent); border-radius: 6px; padding: 6px 10px; }
+  .wait { margin: 0; font-size: 12px; color: var(--text); background: var(--accent-bg); border: 1px solid var(--accent); border-radius: var(--p-sq, 6px); padding: 6px 10px; }
   .err { margin: 0; color: var(--danger); font-size: 12px; }
   /* the words and choices on the left, the plan of where the damage is on the right (under them when there is no room) */
-  .damagebox { flex: none; padding: 8px 10px; border: 1px solid var(--danger); border-radius: 6px; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+  .damagebox { flex: none; padding: 8px 10px; border: 1px solid var(--danger); border-radius: var(--p-sq, 6px); display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
   .damagebox .words { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
   .damagebox p { margin: 0; font-size: 12px; color: var(--danger); white-space: normal; overflow: visible; }
   .damagebox .repair { flex: none; padding: 6px 18px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
@@ -1332,16 +1345,16 @@
   .backup span { flex: 1 1 160px; }
   .backup .danger { border-color: var(--danger); color: var(--danger); }
   .damagebox.mend p { color: var(--text); }
-  .damaged { margin-left: 6px; padding: 0 5px; border: 1px solid var(--danger); border-radius: 3px; color: var(--danger); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
-  input[type='search'] { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); }
-  button { font: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; }
+  .damaged { margin-left: 6px; padding: 0 5px; border: 1px solid var(--danger); border-radius: var(--p-sq, 3px); color: var(--danger); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; }
+  input[type='search'] { font: inherit; font-size: 13px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--p-sq, 6px); background: var(--panel-2); color: var(--text); }
+  button { font: inherit; font-size: 13px; padding: 6px 12px; border: 1px solid var(--line); border-radius: var(--p-sq, 6px); background: var(--panel-2); color: var(--text); cursor: pointer; }
   button:disabled { opacity: 0.5; cursor: default; }
   button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
   .box { position: relative; }
   .remove-veil { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.45); z-index: 4; }
   /* the phone's window of a cave's details */
   .info-veil { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.5); z-index: 2; }
-  .info { position: absolute; z-index: 3; inset: 8px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); overflow: hidden; }
+  .info { position: absolute; z-index: 3; inset: 8px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--p-sq, 10px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); overflow: hidden; }
   .info-close { position: absolute; top: 4px; right: 4px; z-index: 1; width: 40px; min-height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: none; background: none; color: var(--muted); }
   .info :global(h2) { padding-right: 36px; }
   .remove { position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, 90%); background: var(--panel); border: 1px solid var(--line); border-radius: var(--sq, 10px); padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); }
@@ -1349,27 +1362,26 @@
   .remove p { margin: 0; font-size: 12px; color: var(--muted); }
   .choice { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
   .confirm { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
-  .confirm input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); }
+  .confirm input { font: inherit; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--p-sq, 6px); background: var(--panel-2); color: var(--text); }
   .remove .row { display: flex; justify-content: flex-end; gap: 8px; }
   button.danger { color: var(--danger); border-color: var(--danger); }
   button.danger.solid { background: var(--danger); color: #fff; }
   /* the phone's shelf */
   .pk { flex: 1; min-height: 0; overflow-y: auto; }
-  .embedded :is(.pk, .pksheet) button, .pknew, .pkveil { font: inherit; color: var(--text); border: 0; border-radius: 0; background: none; touch-action: manipulation; }
+  .embedded :is(.pk, .pksheet) button, .pkveil { font: inherit; color: var(--text); border: 0; border-radius: 0; background: none; touch-action: manipulation; }
   .pkrow { display: flex; align-items: stretch; width: 100%; min-height: 78px; padding: 0; border-bottom: 1px solid var(--line) !important; }
   .pkgo { flex: 1; min-width: 0; display: flex; padding: 0; text-align: left; }
   .pkpic { flex: none; width: 78px; display: grid; place-items: center; background: var(--panel-2); border-right: 1px solid var(--line); }
   .pktx { flex: 1; min-width: 0; padding: 10px 14px; display: flex; flex-direction: column; justify-content: center; }
   .pktx b { font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pktx small { font-size: 16px; color: var(--muted); }
-  .pk .pkmore { flex: none; width: 56px; padding: 0; display: grid; place-items: center; align-self: stretch; }
+  .embedded .pk .pkmore { flex: none; width: 56px; padding: 0; display: grid; place-items: center; align-self: stretch; }
   .amb, .pktx .amb { color: var(--warn); }
-  .bad, .pktx .bad, .pksheet button.bad { color: var(--danger); }
+  .bad, .pktx .bad, .embedded .pksheet button.bad { color: var(--danger); }
   .say { margin: 0; padding: 12px 16px; background: var(--panel-2); border-bottom: 1px solid var(--line); color: var(--warn); }
   .pkfirst { min-height: 100%; box-sizing: border-box; padding: 0 16px; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
-  .pk .pkfirst button { min-height: 62px; border: 1px solid var(--line); font-size: 20px; font-weight: 700; }
-  .pk .pkfirst .go { border: 0; background: var(--accent); color: var(--on-accent, #fff); }
-  .pknew { flex: none; height: 64px; display: flex; align-items: center; justify-content: center; gap: 8px; border-top: 1px solid var(--line) !important; font-size: 20px !important; font-weight: 700 !important; }
+  .embedded .pk .pkfirst button { min-height: 62px; border: 1px solid var(--line); font-size: 20px; font-weight: 700; }
+  .embedded .pk .pkfirst .go { border: 0; background: var(--accent); color: var(--on-accent, #fff); }
   .pkveil { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.6) !important; }
   .pksheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; max-height: 88%; overflow-y: auto; background: var(--panel); border-top: 2px solid var(--accent); padding-bottom: env(safe-area-inset-bottom); }
   .pksheet h2 { margin: 0; padding: 14px 16px; font-size: 22px; }
@@ -1380,9 +1392,10 @@
   .pknums small { display: block; font-size: 15px; font-weight: 400; color: var(--muted); }
   .pkln { display: flex; align-items: center; justify-content: space-between; min-height: 54px; padding: 0 16px; border-top: 1px solid var(--line); font-size: 18px; }
   .pkln span { color: var(--muted); }
-  .pksheet .pkln button { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); font-weight: 600; }
+  .embedded .pksheet .pkln button { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); font-weight: 600; }
   .pkact { display: flex; border-top: 1px solid var(--line); }
-  .pksheet .pkact button { flex: 1; height: 60px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 18px; font-weight: 600; }
+  .embedded .pksheet .pkact button { flex: 1; height: 60px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 18px; font-weight: 600; }
   .pkact button + button { border-left: 1px solid var(--line) !important; }
-  .pksheet .pkin { width: 100%; height: 64px; background: var(--accent); color: var(--on-accent, #fff); font-size: 21px; font-weight: 700; }
+  .pkask { margin: 0; padding: 4px 16px 18px; font-size: 18px; line-height: 1.4; }
+  .embedded .pksheet .pkin { width: 100%; height: 64px; background: var(--accent); color: var(--on-accent, #fff); font-size: 21px; font-weight: 700; }
 </style>

@@ -11,7 +11,7 @@ simplified". The phone had 17 screens behind one menu. The iPad's new in-cave lo
 
 ## Decisions (Nathan, 2026-12-31)
 
-1. **Three screens**: Start (a trip nearby to join, the caves, New cave, a settings button), one sheet to go in (Trip,
+1. **Three screens**: Start (a trip nearby to join, the caves, a settings button), one sheet to go in (Trip,
    I am, I draw, X1, Go in), and the cave. The screen menu, the Survey, Sketch, Notebook and Settings screens go.
 2. **The cave screen**: names, one view button (Plan, Profile, Section), Undo, and Out of cave (held, never tapped) on top;
    the sketch; four tools (Wall, Other lines, Symbols, Eraser) down one side; the reading; Photo, Video, Audio, Previous
@@ -26,6 +26,7 @@ simplified". The phone had 17 screens behind one menu. The iPad's new in-cave lo
 7. **Settings is one sheet**: Units, Tools on the left or right, X1, Account.
 8. **No downloading of caves on the phone** (Nathan, 2026-12-31): a phone works on a cave only on a trip, and gets the cave
    by joining the trip leader's device. The shelf lists only what is on the phone.
+   **No New cave either**: a cave is started on a computer. A phone makes trips, and nothing else.
 9. L R U D shows only while the survey needs it (Manual standard, shots taken as walls). Nathan has not yet said whether it
    should go for good.
 

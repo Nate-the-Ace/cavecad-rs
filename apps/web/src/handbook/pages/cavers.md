@@ -12,9 +12,9 @@ The Cavers panel lists everyone who has worked on this cave: each person who has
 
 ## How to use it
 
-1. Open **Cavers** from the View tab. On the phone it is the last button (people) on the [Notebook](notebook) screen.
+1. Open **Cavers** from the View tab.
 2. The list is worked out from the trips each time. Add people to a trip's **Team** (in the [Notebook](notebook), or on the trip sheet) and they appear here.
-3. Click a name to pick it. Its **Name** and **Note** show below the list; change them there. Shift-click or Ctrl-click (on the phone, tap each) to pick several and change their notes together.
+3. Click a name to pick it. Its **Name** and **Note** show below the list; change them there. Shift-click or Ctrl-click to pick several and change their notes together.
 4. A name that looks like a slip of another ("Anna Ruiz" beside "Ana Ruiz", or "A. Ruiz") shows **like Ana Ruiz? · Merge**. Tap it to fold the slip into the right name: every trip moves.
 5. To merge any two names, pick both and choose **Merge 2 cavers**. The one with more trips is kept.
 6. **Undo** in the panel takes back a rename, a note or a Merge.

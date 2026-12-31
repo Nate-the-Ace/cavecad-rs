@@ -31,7 +31,10 @@
   $effect(() => {
     const all = [...starts.leads, ...starts.others];
     untrack(() => {
-      if (!all.some((r) => r.id === start)) start = all[0]?.id ?? '';
+      if (all.some((r) => r.id === start)) return;
+      // a lead first; else where the last trip with a station ended
+      const ended = trips.map((t) => engine.notebookPage(t.id)?.rows.filter((r) => r.kind === 'station').at(-1)?.label).find((l) => l);
+      start = (starts.leads[0] ?? all.find((r) => r.station === ended) ?? all[0])?.id ?? '';
     });
   });
   let me = $state(untrack(() => crew(caveMode.trip).find((m) => m.caver === caveMode.holder)?.name ?? whoIsHere() ?? ''));
@@ -78,27 +81,24 @@
 
 <button class="veil" aria-label="Close" onclick={closeReady}></button>
 <div class="sheet" role="dialog" aria-modal="true" aria-label="Go in">
-  <h2>{cave.name}</h2>
-  {#if marks.length}<div class="ln danger"><TriangleAlert size={20} /><b>{marks.length === 1 ? '1 Danger marked' : `${marks.length} Dangers marked`}</b></div>{/if}
-  <label class="ln"><span>Trip</span>
-    <select bind:value={trip} disabled={joining}>
+  <h2><span>{cave.name}</span>{#if marks.length}<b class="danger"><TriangleAlert size={20} />{marks.length === 1 ? '1 Danger' : `${marks.length} Dangers`}</b>{/if}</h2>
+  <div class="ln"><span>Trip</span>
+    <select bind:value={trip} disabled={joining} aria-label="Trip">
       {#if !joining}<option value="">New trip</option>{/if}
       {#each trips as t (t.id)}<option value={t.id}>{t.name || 'Untitled trip'}{t.date ? ` · ${t.date}` : ''}</option>{/each}
     </select>
-  </label>
-  {#if !trip && rows.length}
-    <label class="ln"><span>Start at</span>
-      <select bind:value={start}>
+    {#if !trip && rows.length}
+      <span class="from">from</span>
+      <select class="at" bind:value={start} aria-label="Start at">
         {#if starts.leads.length}<optgroup label="Leads">{#each starts.leads as r (r.id)}<option value={r.id}>{r.station}</option>{/each}</optgroup>{/if}
         <optgroup label="Stations">{#each starts.others as r (r.id)}<option value={r.id}>{r.station}</option>{/each}</optgroup>
       </select>
-    </label>
-  {/if}
+    {/if}
+  </div>
   <label class="ln"><span>I am</span><input bind:value={me} placeholder="Name" list="goin-cavers" autocapitalize="words" autocomplete="off" /><datalist id="goin-cavers">{#each cavers as c (c)}<option value={c}></option>{/each}</datalist></label>
   <div class="ln"><span>I draw</span><div class="seg">{#each DRAWS as d (d)}<button class:on={draws.includes(d)} aria-pressed={draws.includes(d)} onclick={() => (draws = toggleDraw(draws, d))}>{DRAW_NAME[d]}</button>{/each}</div></div>
   {#if !joining}
-    <div class="ln"><span>X1</span><div class="seg" role="radiogroup" aria-label="X1"><button role="radio" aria-checked={caveMode.primary} class:on={caveMode.primary} onclick={() => setKept({ primary: true })}>This phone</button><button role="radio" aria-checked={!caveMode.primary} class:on={!caveMode.primary} onclick={() => setKept({ primary: false })}>Another</button></div></div>
-    {#if caveMode.primary}<div class="ln"><span></span>{#if linked}<b class="ok">Connected</b>{:else}<button class="con" onclick={() => void live.connect('auto')} disabled={survey.status === 'connecting'}>{survey.status === 'connecting' ? 'Connecting' : 'Connect'}</button>{/if}</div>{/if}
+    <div class="ln"><span>X1</span><div class="seg" role="radiogroup" aria-label="X1"><button role="radio" aria-checked={caveMode.primary} class:on={caveMode.primary} onclick={() => setKept({ primary: true })}>This phone</button><button role="radio" aria-checked={!caveMode.primary} class:on={!caveMode.primary} onclick={() => setKept({ primary: false })}>Another</button></div>{#if caveMode.primary}{#if linked}<b class="ok">Connected</b>{:else}<button class="con" onclick={() => void live.connect('auto')} disabled={survey.status === 'connecting'}>{survey.status === 'connecting' ? 'Connecting' : 'Connect'}</button>{/if}{/if}</div>
   {/if}
   {#if problem}<p role="alert">{problem}</p>{/if}
   <button class="go" onclick={goIn}>Go in</button>
@@ -108,17 +108,21 @@
   button, select, input { font: inherit; color: var(--text); border-radius: 0; touch-action: manipulation; }
   .veil { position: fixed; inset: 0; z-index: 60; border: 0; background: rgba(0, 0, 0, 0.6); }
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; max-height: 92%; overflow-y: auto; background: var(--panel); border-top: 2px solid var(--accent); padding-bottom: env(safe-area-inset-bottom); }
-  h2 { margin: 0; padding: 14px 16px; font-size: 22px; }
-  .ln { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 0 16px; border-top: 1px solid var(--line); font-size: 18px; }
-  .ln > span { flex: none; min-width: 64px; color: var(--muted); }
+  h2 { margin: 0; display: flex; align-items: center; gap: 10px; height: 50px; padding: 0 12px; font-size: 21px; }
+  h2 span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  h2 .danger { display: flex; align-items: center; gap: 6px; font-size: 17px; }
+  .ln { display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 12px; border-top: 1px solid var(--line); font-size: 18px; }
+  .ln > span { flex: none; min-width: 52px; color: var(--muted); }
   .ln select, .ln input { flex: 1; width: 0; min-width: 0; height: 44px; padding: 0 10px; border: 1px solid var(--line); background: var(--panel-2); font-weight: 600; }
   .seg { margin-left: auto; display: flex; border: 1px solid var(--line); }
-  .seg button { min-height: 44px; padding: 0 13px; border: 0; background: none; color: var(--muted); }
+  .seg button { min-height: 44px; padding: 0 10px; white-space: nowrap; border: 0; background: none; color: var(--muted); }
   .seg button + button { border-left: 1px solid var(--line); }
   .seg .on { background: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
-  .ok { margin-left: auto; color: var(--ok, #3fce7f); }
-  .con { margin-left: auto; min-height: 44px; padding: 0 18px; border: 1px solid var(--accent); background: none; font-weight: 600; }
+  .ln .from { min-width: 0; }
+  .ln .at { flex: 0.6; }
+  .ok { color: var(--ok, #3fce7f); }
+  .con { min-height: 46px; padding: 0 10px; border: 1px solid var(--accent); background: none; font-weight: 600; }
   .danger { color: var(--danger); }
   p { margin: 0; padding: 10px 16px; color: var(--warn); }
-  .go { width: 100%; height: 64px; border: 0; background: var(--accent); color: var(--on-accent, #fff); font-size: 21px; font-weight: 700; }
+  .go { width: 100%; height: 54px; border: 0; background: var(--accent); color: var(--on-accent, #fff); font-size: 21px; font-weight: 700; }
 </style>

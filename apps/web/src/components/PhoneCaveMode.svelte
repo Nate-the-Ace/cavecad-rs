@@ -13,6 +13,8 @@
   import PadProps from './PadProps.svelte';
   import CameraButton from './CameraButton.svelte';
   import NoteButton from './NoteButton.svelte';
+  import RecordingBar from './RecordingBar.svelte';
+  import { recorder } from '../lib/recorder.svelte';
   import { cave, changed, option } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
   import { phone } from '../lib/phone.svelte';
@@ -102,6 +104,7 @@
     <PhoneSketch live={false} caveBar />
     <PhoneTools {left} />
     <div class="props"><PadProps docked /></div>
+    {#if recorder.on}<div class="rec"><RecordingBar slim /></div>{/if}
     {#if choosing}
       <button class="scrim" aria-label="Close" onclick={() => (choosing = false)}></button>
       <div class="views" role="menu">
@@ -124,27 +127,28 @@
 <style>
   .cm { display: flex; flex-direction: column; height: 100%; min-height: 0; user-select: none; -webkit-user-select: none; }
   button { font: inherit; color: var(--text); border-radius: 0; touch-action: manipulation; cursor: pointer; }
-  .top { display: flex; flex: none; height: calc(54px + env(safe-area-inset-top)); box-sizing: border-box; padding-top: env(safe-area-inset-top); background: var(--panel); border-bottom: 1px solid var(--line); }
+  .top { display: flex; flex: none; height: calc(44px + env(safe-area-inset-top)); box-sizing: border-box; padding-top: env(safe-area-inset-top); background: var(--panel); border-bottom: 1px solid var(--line); }
   .top > button { border: 0; border-left: 1px solid var(--line); }
   .names { flex: 1; min-width: 0; display: flex; align-items: center; color: var(--muted); }
-  .names input { flex: 1; width: 0; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; font: inherit; font-size: 23px; text-align: center; color: var(--muted); }
+  .names input { flex: 1; width: 0; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; font: inherit; font-size: 21px; text-align: center; color: var(--muted); }
   .names .at { font-weight: 700; color: var(--text); }
   .names.past input { color: var(--warn); }
-  .cavename { flex: 1; min-width: 0; padding: 0 10px; font-size: 19px; line-height: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .view { flex: none; padding: 0 8px 0 12px; display: inline-flex; align-items: center; gap: 4px; background: none; font-size: 18px; font-weight: 600; }
-  .sq { flex: none; width: 54px; padding: 0; display: grid; place-items: center; background: none; }
+  .cavename { flex: 1; min-width: 0; padding: 0 10px; font-size: 19px; line-height: 44px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .view { flex: none; padding: 0 6px 0 10px; display: inline-flex; align-items: center; gap: 4px; background: none; font-size: 18px; font-weight: 600; }
+  .sq { flex: none; width: 46px; padding: 0; display: grid; place-items: center; background: none; }
   .sq:disabled { opacity: 0.35; }
   .out { touch-action: none; -webkit-touch-callout: none; background: linear-gradient(to right, var(--accent) calc(var(--held) * 100%), transparent 0); }
   .sketch { flex: 1; min-height: 0; position: relative; }
   .props { position: absolute; inset: 0; z-index: 34; pointer-events: none; }
+  .rec { position: absolute; left: 0; right: 0; bottom: 0; z-index: 35; }
   .scrim { position: absolute; inset: 0; z-index: 36; border: 0; background: none; }
-  .views { position: absolute; right: 108px; top: 0; z-index: 37; min-width: 140px; background: var(--panel); border: 1px solid var(--line); border-top: 0; }
-  .views button { display: block; width: 100%; height: 54px; padding: 0 14px; border: 0; background: none; text-align: left; font-size: 18px; }
+  .views { position: absolute; right: 92px; top: 0; z-index: 37; min-width: 140px; background: var(--panel); border: 1px solid var(--line); border-top: 0; }
+  .views button { display: block; width: 100%; height: 48px; padding: 0 14px; border: 0; background: none; text-align: left; font-size: 18px; }
   .views button + button { border-top: 1px solid var(--line); }
   .views .on { color: var(--accent); font-weight: 600; }
   .foot { flex: none; background: var(--panel); border-top: 1px solid var(--line); }
   .media { display: flex; }
   .media > :global(*) { flex: 1; display: flex; }
   .media > :global(* + *) { border-left: 1px solid var(--line); }
-  .media :global(button) { flex: 1; min-height: 60px; border: 0; border-radius: 0; background: none; color: var(--text); font: inherit; font-size: 17px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  .media :global(button) { flex: 1; min-height: 44px; border: 0; border-radius: 0; background: none; color: var(--text); font: inherit; font-size: 17px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 </style>

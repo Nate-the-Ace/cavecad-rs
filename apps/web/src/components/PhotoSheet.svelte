@@ -97,9 +97,10 @@
     {:else}
       <div class="miss">{pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id])}</div>
     {/if}
+    <div class="two" class:one={phone.on}>
     <label class="f">
       <span>Caption</span>
-      <input bind:value={caption} placeholder="Optional" onblur={saveCaption} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+      <input bind:value={caption} placeholder={phone.on ? 'Caption' : 'Optional'} onblur={saveCaption} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
       <!-- the clipTranscriptSlot hook: the voice notes plan (Part F) fills clipTranscriptSlot(); nothing shows until then -->
       {#if heard}<button class="offer" data-slot="clip-transcript" onclick={() => (caption = heard)}>Use the words heard: “{heard}”</button>{/if}
     </label>
@@ -111,6 +112,7 @@
       </select>
       {#if photos.place[p.id]?.by_cards}<span class="meta">{placeWords(photos.place[p.id]!, survey.standing || p.station_label).stationNote}</span>{/if}
     </label>
+    </div>
     {#if clip && !clipElsewhere(p.path) && !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id])}
       <div class="clipacts">
         {#if ontrim}<button onclick={() => (saveCaption(), ontrim())}><Scissors size={18} /> Trim</button>{/if}
@@ -127,12 +129,18 @@
 {/if}
 
 <style>
-  .badge { align-self: flex-start; font-size: 11px; padding: 1px 6px; border-radius: 8px; background: var(--panel-2); color: var(--muted); }
+  .badge { align-self: flex-start; font-size: 11px; padding: 1px 6px; border-radius: var(--sq, 8px); background: var(--panel-2); color: var(--muted); }
   .warn { color: var(--warn, #a15c00); }
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 40; }
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 88%; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); background: var(--panel); border-radius: var(--sq, 14px 14px 0 0); box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.2); max-width: 560px; margin: 0 auto; }
   .mid > .veil { z-index: 70; }
   .mid > .sheet { z-index: 71; top: var(--mid); bottom: auto; transform: translateY(-50%); max-height: min(88%, var(--tall)); width: min(560px, calc(100% - 24px)); box-sizing: border-box; padding-bottom: 14px; border: 1px solid var(--line); border-radius: 0; }
+  .two { display: contents; }
+  .two.one { display: flex; align-items: flex-start; border: 1px solid var(--line); }
+  .one .f { flex: 1; min-width: 0; }
+  .one .f + .f { flex: none; max-width: 40%; border-left: 1px solid var(--line); }
+  .one .f > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .one :is(input, select) { width: 100%; height: 44px; padding: 0 12px; border: 0; border-radius: 0; background: var(--panel-2); font-size: 17px; }
   header { display: flex; justify-content: space-between; align-items: center; }
   header button { min-height: 40px; padding: 0 10px; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
   header .done { font-weight: 700; }

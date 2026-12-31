@@ -1064,9 +1064,9 @@ import { planFrame } from '../lib/snap-types';
     }}
   ></canvas>
   <!-- in the cave the iPad has the run, undo and fit in its own bars (PadCave) -->
-  <div class="bar strip corner" class:gone={padCave.on} bind:clientHeight={barH}>
+  <div class="bar strip corner" class:gone={padCave.on} class:pocket={phone.on} bind:clientHeight={barH}>
     <select bind:value={cave.run} aria-label="Run">
-      {#each runs as r}<option value={r.key}>{r.key} · {r.stations} stations · {formatLength(r.length, cave.units)}{r.tie ? ` · from ${r.tie}` : ''}</option>{/each}
+      {#each runs as r}<option value={r.key}>{phone.on ? `Run ${r.key}` : `${r.key} · ${r.stations} stations · ${formatLength(r.length, cave.units)}${r.tie ? ` · from ${r.tie}` : ''}`}</option>{/each}
     </select>
     {#if phone.on && !caveMode.on}
       <!-- the phone has no ribbon: the Profile tab's Show switches stay here (not in cave mode: only what drawing needs) -->
@@ -1093,5 +1093,9 @@ import { planFrame } from '../lib/snap-types';
   .show { display: flex; gap: 4px; align-items: center; color: var(--muted); }
   button:disabled { opacity: 0.4; cursor: default; }
   .bar.gone { display: none; }
+  /* the phone in the cave: the run alone, in the corner */
+  .bar.pocket { top: 0; left: 0; right: auto; padding: 0; border-width: 0 1px 1px 0; }
+  .bar.pocket > :global(:not(select)) { display: none; }
+  .bar.pocket select { min-height: 48px; padding: 0 12px; border: 0; font-size: 18px; }
   .note { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; font-size: var(--small, 12px); color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 </style>

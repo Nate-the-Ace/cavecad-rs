@@ -151,7 +151,7 @@
 
   // The view lock (View tab, or the padlock beside the cube): the map cannot be turned by accident while sketching.
   // How the view may move (Free, Pinned, Locked; lib/view-hold.ts), however it changed: the cube menu, the View tab, a key
-  const hold = $derived(padCave.on ? 'pin' : viewHold()); // in the cave the iPad's Map stays seen from the top
+  const hold = $derived(padCave.on || phone.on ? 'pin' : viewHold()); // in the cave the Map stays seen from the top; a phone is only for that
   const locked = $derived(hold === 'lock');
   $effect(() => {
     const h = hold; // read first so the effect always tracks it
@@ -1223,7 +1223,7 @@
     {#if drawHint}<button class="warn" title="Drawing on the map works in the Top view" onclick={() => mapCommands.look?.(LOOK_FROM.top)}><Square size={14} /> {drawHint}</button>{:else if entrancePick.message}<span class="status pick">{entrancePick.message}{#if entrancePick.canUndo}<button title="Put the entrance and its surface back as they were before this pick" onclick={undoPick}>Undo</button>{/if}<button title="Dismiss" aria-label="Dismiss" onclick={() => ((entrancePick.message = ''), (entrancePick.canUndo = false))}><X size={13} /></button></span>{:else if status}<span class="status">{status}</span>{/if}
   </div>
   {/if}
-  <div class="cube" class:locked={hold !== 'free'}>
+  <div class="cube" class:gone={phone.on} class:locked={hold !== 'free'}>
     <div bind:this={cubeHost} class="cubehost" class:gone={cubeSize === 'hidden'}></div>
     <div class="cubemenu">
       <button class:on={locked || cubeMenu} aria-expanded={cubeMenu} aria-haspopup="menu" title={phone.on ? 'View controls: lock, home, fit, projection and the size of this cube' : 'Home view and fit (lock, projection and cube size are in the Map tab)'} onclick={() => (cubeMenu = !cubeMenu)}>
@@ -1263,7 +1263,7 @@
   /* z-index 20: over the phone's favourite chips (10), under the symbol sheet (30), so the open dropdown is never hidden by them */
   .bar { z-index: 20; position: absolute; top: 4px; left: 4px; max-width: calc(100% - 120px); flex-wrap: wrap; display: flex; gap: 6px 10px; align-items: center; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--small, 12px); }
   .cube { z-index: 20; position: absolute; top: 4px; right: 4px; display: flex; flex-direction: column; align-items: flex-end; }
-  .cubehost.gone { display: none; }
+  .cubehost.gone, .cube.gone { display: none; }
   .cubemenu { position: relative; }
   .cubemenu > button { padding: 2px 6px; grid-auto-flow: column; gap: 2px; }
   .pop.cubepop { left: auto; right: 0; top: calc(100% + 4px); min-width: 150px; }

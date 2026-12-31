@@ -7,6 +7,8 @@
   import { FlipHorizontal2, Landmark, Lock, RotateCcw, TriangleAlert, VolumeX } from '@lucide/svelte';
   import type { Component } from 'svelte';
   import LengthField from './LengthField.svelte';
+  import NoteLine from './NoteLine.svelte';
+  import { phone } from '../lib/phone.svelte';
   import PanelUndo from './PanelUndo.svelte';
   import TeamField from './TeamField.svelte';
   import { cave, changed } from '../lib/cave.svelte';
@@ -215,6 +217,8 @@
     <button type="button" class="press" aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} onclick={() => write(p, st !== 'on')}><Icon size={18} strokeWidth={1.6} />{p.label}</button>
   {:else if p.control === 'toggle'}
     <label class="chk"><input type="checkbox" checked={sv.value === true} indeterminate={sv.various} onchange={(e) => write(p, e.currentTarget.checked)} />{p.label}</label>
+  {:else if p.control === 'note' && phone.on}
+    <NoteLine label={p.label} value={sv.various ? '' : String(sv.value ?? '')} various={sv.various} onwrite={(t) => write(p, t)} />
   {:else if p.control === 'note'}
     <!-- a note can be long: a box that grows with its words, written when the caret leaves it (Done on the phone) -->
     <label class="note">{#if !only}<span>{p.label}</span>{/if}<textarea rows="2" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label}

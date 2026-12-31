@@ -10,18 +10,19 @@
   import PhoneGoIn from './PhoneGoIn.svelte';
   import PhoneSets from './PhoneSets.svelte';
   import QuickRef from './QuickRef.svelte';
-  import RecordingBar from './RecordingBar.svelte';
   import VoiceNoteSheet from './VoiceNoteSheet.svelte';
   import { cave } from '../lib/cave.svelte';
-  import { caveMode, openReady } from '../lib/cave-mode.svelte';
-  import { available as peerAvailable } from '../lib/peer-link.svelte';
+  import { openKept } from '../lib/caves';
+  import { engine } from '../lib/engine';
+  import { caveMode, endCaveMode, openReady } from '../lib/cave-mode.svelte';
+  import { available as peerAvailable, peer, stopPeer } from '../lib/peer-link.svelte';
   import { quickRef, closeQuickRef } from '../lib/quick-ref.svelte';
-  import { recorder, rerecordSheet } from '../lib/recorder.svelte';
-  import { shelf } from '../lib/shelf.svelte';
+  import { rerecordSheet } from '../lib/recorder.svelte';
+  import { shelf, shelfCaveWithId } from '../lib/shelf.svelte';
   import { voice } from '../lib/voice.svelte';
 
   let settings = $state(false);
-  // a cave picked, joined or made: on to the going-in sheet (the one open when the app starts waits to be picked)
+  // a cave picked or joined: on to the going-in sheet (the one open when the app starts waits to be picked)
   let picked = false;
   let lastOpened = cave.opened;
   $effect(() => {
@@ -29,9 +30,26 @@
     untrack(() => {
       if (o === lastOpened) return;
       lastOpened = o;
+      if (caveMode.on && cave.hasCave && caveMode.room !== engine.caveId()) endCaveMode(); // that trip was in another cave
       if (picked && cave.hasCave && !caveMode.on) openReady();
       picked = false;
     });
+  });
+  // the app was closed or stopped in the middle of a trip: straight back into its cave
+  let back = caveMode.on && !cave.hasCave;
+  $effect(() => {
+    if (!back || !shelf.records.length) return;
+    back = false;
+    untrack(() => void resume());
+  });
+  async function resume() {
+    const rec = cave.hasCave ? null : await shelfCaveWithId(caveMode.room);
+    if (cave.hasCave) return;
+    if (!rec || (await openKept(rec.id)) !== null) endCaveMode();
+  }
+  // out of the cave with nobody linked: the link closes, and the shelf listens for a trip to join again
+  $effect(() => {
+    if (!caveMode.on && !caveMode.ready && (peer.mode === 'hub' || peer.mode === 'client') && !peer.links.length) untrack(() => void stopPeer());
   });
   // the shelf is this screen, not a window
   $effect(() => {
@@ -39,13 +57,12 @@
   });
   /** A tap on the shelf opens a cave; the one already open does not open again, so it goes straight to the sheet. */
   function touched(e: MouseEvent) {
-    const b = (e.target as Element).closest('.pkgo, .pkin, .pknew, .pkfirst button');
+    const b = (e.target as Element).closest('.pkgo, .pkin, .pkfirst button');
     if (b) picked = true;
   }
 </script>
 
 <div class="phone shell-phone">
-  {#if recorder.on}<RecordingBar />{/if}
   {#if caveMode.on && cave.hasCave}
     <PhoneCaveMode />
   {:else}
@@ -64,7 +81,7 @@
 </div>
 
 <style>
-  .phone { position: relative; display: flex; flex-direction: column; flex: 1; width: 100%; min-width: 0; height: 100%; box-sizing: border-box; padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--panel); }
+  .phone { --p-radius: 0px; --radius: 0px; --sq: 0px; --p-sq: 0px; position: relative; display: flex; flex-direction: column; flex: 1; width: 100%; min-width: 0; height: 100%; box-sizing: border-box; padding: 0 env(safe-area-inset-right) max(0px, calc(env(safe-area-inset-bottom) - 14px)) env(safe-area-inset-left); background: var(--panel); }
   header { flex: none; display: flex; align-items: center; height: calc(58px + var(--top-inset, env(safe-area-inset-top))); box-sizing: border-box; padding: var(--top-inset, env(safe-area-inset-top)) 0 0 16px; border-bottom: 1px solid var(--line); }
   h1 { flex: 1; margin: 0; font-size: 24px; }
   header button { width: 58px; height: 58px; padding: 0; border: 0; background: none; color: var(--text); display: grid; place-items: center; touch-action: manipulation; }

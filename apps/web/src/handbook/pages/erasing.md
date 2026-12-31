@@ -19,7 +19,7 @@ One drag is one step: Undo brings back everything that drag took.
 
 **Trim** removes one piece of a line: the stretch between the lines that cross it on either side of where you tap.
 
-1. On the Draw tab, in the **Erase** group, click **Trim** (on a phone: **Draw** › **Trim**, at the bottom of the list).
+1. On the Draw tab, in the **Erase** group, click **Trim**.
 2. Tap the piece you want gone. It goes back to the nearest crossing on each side; where nothing crosses on a side, it goes to that end of the line.
 3. Tap more pieces, or press Escape (or **Done**) to put Trim down.
 
@@ -46,7 +46,7 @@ The Eraser's options tab has **Size**, in millimetres on the printed page. It er
 | Symbols | The whole symbol goes when the eraser touches it. |
 | Text and leaders | The whole text or leader goes when the eraser touches it. |
 
-Things hidden in the Map tab (or the phone's Map menu) are never erased.
+Things hidden in the Map tab are never erased.
 
 ## Related
 
