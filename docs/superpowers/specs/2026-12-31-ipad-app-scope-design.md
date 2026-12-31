@@ -15,7 +15,9 @@ Replaces the out-of-cave half of `2026-12-31-ipad-cave-switch-design.md`. The ph
 
 ## Screens
 
-**Shelf.** Cave tiles, then a New cave tile. The bottom row names the picked cave and its sync state, then the four jobs. Scans
+**Shelf.** The same Cave Shelf as the desktop and website, in the same look (Nathan: "let's have the shelf still in the look like
+the desktop and website"): search, order, pictures or list, New group, New cave, account; the caves with stars, groups and Samples
+at the left; tiles at the right. Import file and the close cross go. Only the bottom row changes: in place of Open it names the picked cave and its sync state, then the four jobs. Scans
 shows how many pages are left to finish, Notebook how many trips. A cave with no survey has only Start Trip available.
 New cave asks for a name and feet or metres; it is kept on the iPad.
 
