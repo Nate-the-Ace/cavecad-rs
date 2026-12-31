@@ -67,25 +67,25 @@ export const STEPS: TourStep[] = [
   {
     id: 'find', title: 'Find a cave', target: 'shelf-rail', next: true, place: 'shelf', setup: 'openShelf',
     text: {
-      free: 'Search at the top, then pick from the list. Your own caves come first, then the Samples. A Sample is a practice cave: your first change makes your own copy.',
-      member: 'Search at the top, then pick from the list. Your own caves come first, then the Samples. A Sample is a practice cave: your first change makes your own copy. Caves from your other devices, and caves other people shared with you, are listed here too.',
+      free: 'Search at the top, then pick a cave from the list to see its page. Your own caves come first, then the Samples. A Sample is a practice cave: your first change makes your own copy.',
+      member: 'Search at the top, then pick a cave from the list to see its page. Your own caves come first, then the Samples. A Sample is a practice cave: your first change makes your own copy. Caves from your other devices, and caves other people shared with you, are listed here too.',
     },
   },
   {
     id: 'server', title: 'Caves on the server', target: 'shelf-list', next: true, place: 'shelf', setup: 'openShelf', member: true,
-    text: 'A cave listed under "On your other devices" is on the CaveCAD server but not on this computer yet. Opening it fetches it and keeps a copy here. A cave shared with you shows the owner\'s name, and "watching" if you can look but not edit. One that says "still coming over" opens by itself when the device that has it comes online.',
+    text: 'A cave with a cloud beside it is on the CaveCAD server. One marked "On your other devices" is not on this computer yet. Opening it fetches it and keeps a copy here. A cave shared with you shows the owner\'s name, and "watching" if you can look but not edit. One that says "still coming over" opens by itself when the device that has it comes online.',
   },
   {
     id: 'about', title: 'About the cave you picked', target: 'shelf-detail', next: true, place: 'shelf', setup: 'openShelf',
-    text: 'How much is surveyed, how many stations and trips, and how well the loops close. Open ends are where surveying can continue. Each row is one trip: a survey session with its shots.',
+    text: 'How much is surveyed, how many stations and trips, and how well the loops close. Open ends are where surveying can continue. Each picture is one trip: a survey session, drawn in colour on the rest of the cave.',
   },
   {
     id: 'start', title: 'Start something new', target: 'shelf-new', next: true, place: 'shelf', setup: 'openShelf',
-    text: 'New cave… begins a blank cave. Import file… brings one in from a file.',
+    text: 'New cave begins a blank cave. Import file brings one in from a file.',
   },
   {
-    id: 'buttons', title: 'What the buttons do', target: 'shelf-foot', next: true, place: 'shelf', setup: 'openShelf',
-    text: 'The buttons beside the cave\'s name act on it. Open opens the cave. New trip opens it and starts a fresh survey trip (pick an open end first and it reads New trip from…). Download a copy saves one of your own caves as a file. Start empty (Close, if a cave is already open) puts the shelf away without opening a cave. The rest, such as Back up all caves and Remove, is under More.',
+    id: 'buttons', title: 'What the bar does', target: 'shelf-foot', next: true, place: 'shelf', setup: 'openShelf',
+    text: 'The bar at the bottom acts on what you picked: Open opens that cave, or the cave at that trip. Double-click does the same. On a cave\'s page, New trip comes after its trips, and the rest, such as Remove, is under the three dots.',
   },
   {
     id: 'pick', title: 'Pick Pitfall Cave', target: 'shelf-list', also: 'shelf-sample-pitfall', clickTarget: 'shelf-sample-pitfall', click: true, hint: 'Click Pitfall Cave', place: 'shelf', setup: 'openShelf', lockShelfTo: 'sample:pitfall',
@@ -112,7 +112,7 @@ export const STEPS: TourStep[] = [
   {
     id: 'scans-add', title: 'Add scans', target: 'scans-add', next: true, place: 'below', setup: 'showScans',
     text: {
-      free: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave in this browser and go inside its file when you save it. Once a page is matched to stations, it goes with the trips that surveyed them.',
+      free: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave and go inside its file when you save it. Once a page is matched to stations, it goes with the trips that surveyed them.',
       member: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave on the CaveCAD server, so your other devices and anyone you share the cave with see them too. Once a page is matched to stations, it goes with the trips that surveyed them.',
     },
   },

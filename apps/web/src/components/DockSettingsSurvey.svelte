@@ -10,6 +10,6 @@
 </div>
 
 <style>
-  .dset { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .dset { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs, 13px); }
   .row { display: flex; align-items: center; gap: 8px; min-height: 30px; cursor: pointer; }
 </style>

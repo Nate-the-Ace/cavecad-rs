@@ -5,6 +5,7 @@
   import { drawGrips } from '../lib/grips';
   import { paneGripHover } from '../lib/grip-menu.svelte';
   import { phone } from '../lib/phone.svelte';
+  import { padCave } from '../lib/pad-cave.svelte';
   import { drawHalo, type HaloLine } from '../lib/halo';
   import { onMount, untrack } from 'svelte';
   import { onTheme } from '../lib/theme';
@@ -790,7 +791,7 @@ import { planFrame } from '../lib/snap-types';
   function pickStation(e: MouseEvent) {
     const lines = editor.takeStack();
     // a click during Copy or Paste is a point for that command: it picks nothing under it (picking would end the Copy)
-    if (cave.tool || copyOp.on || pasteOp.on || !band || Math.hypot(e.clientX - pressedAt[0], e.clientY - pressedAt[1]) > 4) return;
+    if (cave.tool || copyOp.on || pasteOp.on || !band || Math.hypot(e.clientX - pressedAt[0], e.clientY - pressedAt[1]) > ((e as unknown as PointerEvent).pointerType === 'touch' ? 10 : 4)) return;
     const r = canvas.getBoundingClientRect();
     let best: { label: string } | null = null;
     let bestD = 11;
@@ -1018,7 +1019,7 @@ import { planFrame } from '../lib/snap-types';
   });
 </script>
 
-<div class="profile" bind:this={wrap}>
+<div class="profile" data-canvas bind:this={wrap}>
   <canvas
     bind:this={canvas}
     tabindex="0"
@@ -1069,7 +1070,8 @@ import { planFrame } from '../lib/snap-types';
       openContextMenu(e.clientX, e.clientY, lineItems('profile', similar, editWords));
     }}
   ></canvas>
-  <div class="bar" bind:clientHeight={barH}>
+  <!-- in the cave the iPad has the run, undo and fit in its own bars (PadCave) -->
+  <div class="bar strip corner" class:gone={padCave.on} bind:clientHeight={barH}>
     <select bind:value={cave.run} aria-label="Run">
       {#each runs as r}<option value={r.key}>{r.key} · {r.stations} stations · {formatLength(r.length, cave.units)}{r.tie ? ` · from ${r.tie}` : ''}</option>{/each}
     </select>
@@ -1092,10 +1094,11 @@ import { planFrame } from '../lib/snap-types';
 <style>
   .profile { position: relative; height: 100%; overflow: hidden; background: var(--panel-2); }
   canvas { position: absolute; inset: 0; display: block; touch-action: none; outline: none; }
-  .bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; width: fit-content; max-width: calc(100% - 16px); }
-  select, button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
+  .bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--small, 12px); width: fit-content; max-width: calc(100% - 16px); }
+  select, button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
   select { max-width: 260px; }
   .show { display: flex; gap: 4px; align-items: center; color: var(--muted); }
   button:disabled { opacity: 0.4; cursor: default; }
-  .note { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+  .bar.gone { display: none; }
+  .note { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; font-size: var(--small, 12px); color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 </style>

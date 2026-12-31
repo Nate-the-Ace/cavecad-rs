@@ -39,5 +39,5 @@
 <style>
   .bar { position: relative; display: flex; align-items: center; gap: 4px; align-self: center; padding: 0 6px; }
   .who { position: relative; display: grid; place-items: center; }
-  .more { font-size: 11px; color: var(--muted); padding: 0 2px; }
+  .more { font-size: var(--small, 11px); color: var(--muted); padding: 0 2px; }
 </style>

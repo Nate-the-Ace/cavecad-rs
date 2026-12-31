@@ -216,26 +216,26 @@
 
 <style>
   .team { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 200px; }
-  .chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 8px; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--line); font-size: 12px; white-space: nowrap; }
+  .chip { display: inline-flex; align-items: center; gap: 2px; padding: 1px 2px 1px 8px; border-radius: var(--sq, 999px); background: var(--panel-2); border: 1px solid var(--line); font-size: var(--small, 12px); white-space: nowrap; }
   .chip.written { color: var(--muted); border-style: dashed; }
   .chip.open { border-color: var(--accent); }
   .chip .who { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
   .chip .role { color: var(--muted); }
   .chip .x { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; }
-  .roles { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+  .roles { flex-basis: 100%; display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--sq, 8px); background: var(--panel); }
   .roles .four { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-  .roles button { font: inherit; padding: 6px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; }
+  .roles button { font: inherit; padding: 6px 4px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); color: var(--text); cursor: pointer; }
   .roles button.on, .roles button.ok { background: var(--accent); border-color: var(--accent); color: #fff; }
   .roles .end { display: flex; justify-content: space-between; gap: 6px; }
-  .list li.head { padding: 4px 8px 2px; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); cursor: default; }
-  input { flex: 1 1 120px; min-width: 100px; font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; }
-  .list { position: absolute; z-index: 70; top: 100%; left: 0; right: 0; margin: 2px 0 0; padding: 2px 0; list-style: none; max-height: 220px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
-  .list li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; cursor: pointer; font-size: 13px; }
+  .list li.head { padding: 4px 8px 2px; font-size: var(--small, 10px); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); cursor: default; }
+  input { flex: 1 1 120px; min-width: 100px; font: inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--sq, 6px); }
+  .list { position: absolute; z-index: 70; top: 100%; left: 0; right: 0; margin: 2px 0 0; padding: 2px 0; list-style: none; max-height: 220px; overflow-y: auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--sq, 6px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
+  .list li { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; cursor: pointer; font-size: var(--fs, 13px); }
   .list li.on { background: var(--accent); color: #fff; }
-  .from { color: var(--muted); font-size: 11px; }
+  .from { color: var(--muted); font-size: var(--small, 11px); }
   .list li.on .from { color: inherit; opacity: 0.8; }
-  .msg { flex-basis: 100%; font-size: 11px; color: var(--warn); }
+  .msg { flex-basis: 100%; font-size: var(--small, 11px); color: var(--warn); }
   .chip.part { border-style: dashed; }
   .team.compact { flex-wrap: wrap; align-content: center; max-height: calc(var(--ribbon-body) - 2px); max-width: 360px; overflow: hidden; }
-  .add { display: inline-flex; align-items: center; gap: 2px; font: inherit; font-size: 12px; padding: 1px 8px; border: 1px dashed var(--line); border-radius: 999px; background: none; color: var(--muted); cursor: pointer; }
+  .add { display: inline-flex; align-items: center; gap: 2px; font: inherit; font-size: var(--small, 12px); padding: 1px 8px; border: 1px dashed var(--line); border-radius: var(--sq, 999px); background: none; color: var(--muted); cursor: pointer; }
 </style>

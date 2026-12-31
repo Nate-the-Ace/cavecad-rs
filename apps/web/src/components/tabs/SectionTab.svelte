@@ -37,13 +37,3 @@
     <label class="row" title="The passage outline from clips at the station"><input type="checkbox" checked={option('wallsSection', true)} onchange={(e) => setOption('wallsSection', e.currentTarget.checked)} /> Wall guides</label>
   </div>
 {/if}
-
-<style>
-  .col { display: flex; flex-direction: column; gap: 4px; justify-content: center; height: 100%; font-size: 12px; overflow: hidden; }
-  .row { display: flex; align-items: center; gap: 6px; height: 22px; color: var(--text); white-space: nowrap; }
-  label.row { gap: 4px; }
-  select { flex: 1; min-width: 160px; height: 22px; box-sizing: border-box; padding: 0 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font: inherit; }
-  .btn { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 8px; background: none; border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); font: inherit; cursor: pointer; }
-  .btn:hover:not(:disabled) { background: var(--panel-2); }
-  .btn:disabled { opacity: 0.45; cursor: default; }
-</style>

@@ -44,12 +44,10 @@
 </div>
 
 <style>
-  .opts { display: flex; flex-direction: column; gap: 4px; justify-content: center; height: 100%; min-width: 260px; font-size: 12px; overflow: hidden; }
-  .row { display: flex; gap: 14px; }
-  .words { flex: 1; min-width: 0; height: 22px; box-sizing: border-box; padding: 0 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font: inherit; }
-  .opt { display: flex; align-items: center; gap: 8px; height: 22px; color: var(--text); white-space: nowrap; }
-  .name { min-width: 92px; }
-  .toggle .name { min-width: 0; }
-  input[type='range'] { width: 110px; accent-color: var(--accent); }
+  .opts { min-width: 260px; }
+  .words { flex: 1; min-width: 140px; }
+  .opt { display: flex; align-items: center; height: var(--row); color: var(--text); white-space: nowrap; }
+  .name { min-width: 92px; padding: 0 8px; }
+  .toggle .name { min-width: 0; padding: 0; }
   .val { color: var(--muted); min-width: 70px; }
 </style>

@@ -124,7 +124,7 @@
     </div>
     <PhoneObjectSettings kinds={['station']} />
   {:else}
-  <div class="bar">
+  <div class="bar strip">
     <PanelUndo scope="stations" label="in the station table" />
     <div class="chips" role="group" aria-label="Kinds of station">
       {#each KINDS as k}
@@ -177,21 +177,21 @@
 </div>
 
 <style>
-  .panel { display: flex; flex-direction: column; height: 100%; background: var(--panel); color: var(--text); font-size: 13px; outline: none; }
+  .panel { display: flex; flex-direction: column; height: 100%; background: var(--panel); color: var(--text); font-size: var(--fs, 13px); outline: none; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
   .chips { display: flex; flex-wrap: wrap; gap: 4px; }
-  .chip { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--text); cursor: pointer; font-size: 12px; }
+  .chip { padding: 2px 8px; border-radius: var(--sq, 999px); border: 1px solid var(--line); background: none; color: var(--text); cursor: pointer; font-size: var(--small, 12px); }
   .chip.on { background: var(--accent-bg); border-color: var(--accent); }
-  .chip .n { color: var(--muted); font-size: 11px; }
-  input, select { font: inherit; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); }
+  .chip .n { color: var(--muted); font-size: var(--small, 11px); }
+  input, select { font: inherit; font-size: var(--small, 12px); padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); }
   input[type='search'] { width: 190px; }
-  .count { color: var(--muted); font-size: 12px; }
+  .count { color: var(--muted); font-size: var(--small, 12px); }
   .icon { display: inline-grid; place-items: center; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: none; color: var(--text); cursor: pointer; }
   .icon:disabled { opacity: 0.4; cursor: default; }
-  .msg { color: var(--danger); font-size: 12px; }
+  .msg { color: var(--danger); font-size: var(--small, 12px); }
   .scroll { overflow: auto; flex: 1; }
   table { border-collapse: collapse; width: 100%; }
-  th { position: sticky; top: 0; background: var(--panel-2); text-align: left; padding: 4px 8px; font-weight: 600; font-size: 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { position: sticky; top: 0; background: var(--panel-2); text-align: left; padding: 4px 8px; font-weight: 600; font-size: var(--small, 12px); border-bottom: 1px solid var(--line); white-space: nowrap; }
   td { padding: 3px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
   tr:hover td { background: var(--panel-2); }
   tr.sel td { background: var(--accent-bg); box-shadow: inset 0 1px 0 var(--accent), inset 0 -1px 0 var(--accent); }
@@ -206,7 +206,7 @@
   .badge.openEnd { border-color: var(--accent); color: var(--accent); }
   .badge.flagged { border-color: var(--danger); color: var(--danger); }
   .badge.shared { border-color: var(--warn, #f0a020); color: var(--warn, #f0a020); font-weight: 600; }
-  .hint { margin-left: 4px; font-size: 11px; padding: 0 5px; border: 1px dashed var(--warn); border-radius: 4px; background: none; color: var(--warn); cursor: pointer; }
+  .hint { margin-left: 4px; font-size: var(--small, 11px); padding: 0 5px; border: 1px dashed var(--warn); border-radius: var(--sq, 4px); background: none; color: var(--warn); cursor: pointer; }
   .none { color: var(--muted); padding: 14px; }
 
   /* Phone layout: only when PhoneNotebook passes `compact`. */
@@ -219,7 +219,7 @@
   .r2 select { flex: 1; min-width: 0; }
   .r2 :global(button) { flex: none; width: 40px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--p-radius, 8px); background: var(--panel-2); color: var(--text); }
   .r2 :global(button:disabled) { opacity: 0.4; }
-  .compact .count { font-size: 13px; }
+  .compact .count { font-size: var(--fs, 13px); }
   .clist { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; touch-action: pan-y; -webkit-overflow-scrolling: touch; }
   .srow { display: flex; flex-direction: column; justify-content: center; gap: 2px; width: 100%; min-height: 44px; padding: var(--p-gap, 4px) var(--p-pad, 6px); border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
   .srow.sel { background: var(--accent-bg); }
@@ -227,9 +227,9 @@
   .l1 .stn { flex: none; }
   .l1 .said { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
   .l1 .num { flex: none; }
-  .chip { flex: none; padding: 0 7px; border-radius: 999px; font-size: 12px; border: 1px solid var(--line); color: var(--muted); }
+  .chip { flex: none; padding: 0 7px; border-radius: var(--sq, 999px); font-size: var(--small, 12px); border: 1px solid var(--line); color: var(--muted); }
   .chip.st-open { border-color: var(--warn); color: var(--warn); }
   .chip.st-assigned { border-color: var(--accent); color: var(--accent); }
-  .nt { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .nt { color: var(--muted); font-size: var(--fs, 13px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .compact .none { padding: var(--p-pad, 6px); }
 </style>

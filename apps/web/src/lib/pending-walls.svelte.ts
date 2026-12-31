@@ -32,7 +32,7 @@ function keep(): void {
 const key = (label: string) => label.trim().toLowerCase();
 
 /** The station named `label` and the walls it holds now (null when it cannot hold walls yet). */
-function stationOf(label: string): { id: string; walls: StationWalls | null } | null {
+export function stationOf(label: string): { id: string; walls: StationWalls | null } | null {
   const k = key(label);
   if (!k) return null;
   try {

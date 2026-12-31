@@ -5,6 +5,8 @@
 export const mapCommands: {
   fit?: () => void;
   look?: (dir: [number, number, number]) => void;
+  /** Turns the Map so north is up, where it is and as large as it is. */
+  faceNorth?: () => void;
   /** Frames a box ([x0, y0, z0, x1, y1, z1], metres), looking from `from` when given; `animate` glides there. */
   frame?: (box: number[], opts?: { animate?: boolean; from?: [number, number, number] }) => void;
   /** A stretch of passage to draw a wall along, as a box for `frame` (lib/drawing-section.ts); null with no cave. */

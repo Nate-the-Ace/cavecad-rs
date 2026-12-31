@@ -10,6 +10,7 @@
   import { cave, option, setCompactRibbon, setOption, setUnits } from '../lib/cave.svelte';
   import GridSettings from './GridSettings.svelte';
   import SnapSettings from './SnapSettings.svelte';
+  import { inCaveHere } from '../lib/pad-cave.svelte';
   import { resetLayout } from '../lib/workspace.svelte';
 
   let c = $state<Choice>(load());
@@ -46,20 +47,29 @@
       <button class:on={cave.units === 'imperial'} aria-pressed={cave.units === 'imperial'} onclick={() => setUnits('imperial')}>Imperial</button>
     </div>
   </div>
+  <div class="row"><span class="lab">Size</span>
+    <div class="seg" role="group" aria-label="Size of the controls">
+      <button class:on={!option('roomy', false)} aria-pressed={!option('roomy', false)} onclick={() => setOption('roomy', false)}>Compact</button>
+      <button class:on={option('roomy', false)} aria-pressed={option('roomy', false)} onclick={() => setOption('roomy', true)}>Roomy</button>
+    </div>
+  </div>
+  <label class="row check" title="Off, the ribbon's buttons close up round their icons. A button without an icon keeps its word."><input type="checkbox" checked={option('buttonWords', true)} onchange={(e) => setOption('buttonWords', e.currentTarget.checked)} /> Button text</label>
   <label class="row check" title="The Map, Profile and Cross Section draw every line in its layer's look, as sheets do"><input type="checkbox" checked={option('layerLooks', false)} onchange={(e) => setOption('layerLooks', e.currentTarget.checked)} /> Layer looks</label>
   <label class="row check"><input type="checkbox" checked={cave.compactRibbon} onchange={(e) => setCompactRibbon(e.currentTarget.checked)} /> Compact ribbon (every group folds into a dropdown)</label>
+  {#if inCaveHere}<label class="row check"><input type="checkbox" checked={option('inCaveText', true)} onchange={(e) => setOption('inCaveText', e.currentTarget.checked)} /> Button text in the cave</label>
+  <label class="row check"><input type="checkbox" checked={option('inCaveWalls', false)} onchange={(e) => setOption('inCaveWalls', e.currentTarget.checked)} /> L R U D in the cave</label>{/if}
   <GridSettings />
   <SnapSettings />
   <div class="row"><button class="btn" onclick={resetLayout}>Reset the panel layout</button></div>
 </div>
 
 <style>
-  .dset { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .dset { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs, 13px); }
   .row { display: flex; align-items: center; gap: 8px; min-height: 30px; }
   .lab { min-width: 60px; color: var(--muted); }
-  .check { gap: 8px; font-size: 13px; cursor: pointer; }
+  .check { gap: 8px; font-size: var(--fs, 13px); cursor: pointer; }
   .seg { display: flex; }
-  .seg button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); cursor: pointer; font: inherit; font-size: 12px; }
+  .seg button { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 12px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); cursor: pointer; font: inherit; font-size: var(--small, 12px); }
   .seg button + button { border-left: 0; }
   .seg button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
   .seg button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
@@ -70,7 +80,7 @@
   .custom { background: conic-gradient(from 0deg, #e5484d, #f0a020, #2fb86a, #188cff, #8e6cef, #e5484d); }
   .custom.on { background: var(--sw); }
   .custom input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
-  .btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: 12px; }
+  .btn { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: var(--small, 12px); }
   .btn:hover { background: var(--accent-bg); }
   button:focus-visible, .sw:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
 </style>

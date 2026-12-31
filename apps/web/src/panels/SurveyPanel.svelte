@@ -316,7 +316,7 @@
 {:else}
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the panel takes Space, Enter, Escape and Ctrl/Cmd+Z for the survey -->
 <div class="panel" role="region" aria-label="Survey" tabindex="-1" onkeydown={onKey}>
-  <div class="bar">
+  <div class="bar strip">
     <PanelUndo scope="notebook" label="in the notebook" />
     <span class="chip" class:on={survey.status === 'connected'} class:warn={survey.status === 'lost' || survey.status === 'error'} role="status">
       {#if survey.status === 'connected'}{survey.device || 'Connected'}
@@ -658,13 +658,13 @@
   .panel { display: flex; flex-direction: column; height: 100%; background: var(--panel); color: var(--text); font-size: 14px; outline: none; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
   .scroll { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 10px; display: flex; flex-direction: column; gap: 12px; }
-  .chip { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  .chip { padding: 3px 10px; border-radius: var(--sq, 999px); border: 1px solid var(--line); color: var(--muted); font-size: var(--small, 12px); }
   .chip.on { border-color: var(--accent); color: var(--text); }
   .chip.warn { border-color: var(--warn); color: var(--warn); }
-  .trip { color: var(--muted); font-size: 12px; max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .trip { color: var(--muted); font-size: var(--small, 12px); max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   button { font: inherit; padding: 10px 14px; min-height: 44px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; touch-action: manipulation; }
   button:disabled { opacity: 0.45; cursor: default; }
-  button.small { min-height: 34px; padding: 4px 10px; font-size: 13px; }
+  button.small { min-height: 34px; padding: 4px 10px; font-size: var(--fs, 13px); }
   button.go, button.shoot { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
   button.no { color: var(--danger); }
   button.shoot { font-size: 17px; font-weight: 600; min-height: 56px; width: 100%; }
@@ -676,23 +676,23 @@
   .shots { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .shots button.shoot { font-size: 16px; padding: 8px 6px; }
   button.shoot .lines { display: flex; flex-direction: column; align-items: center; min-width: 0; line-height: 1.2; }
-  button.shoot small { font-size: 12px; font-weight: 500; opacity: 0.9; }
+  button.shoot small { font-size: var(--small, 12px); font-weight: 500; opacity: 0.9; }
   button.shoot.armed { background: var(--danger, #e4572e); border-color: var(--danger, #e4572e); }
   button.shoot .where { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .simnote { margin: 0; padding: 6px 10px; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--muted); font-size: 12px; }
-  .banner { margin: 0; padding: 8px 10px; border: 1px solid var(--warn); border-radius: var(--radius); font-size: 13px; }
+  .simnote { margin: 0; padding: 6px 10px; border: 1px dashed var(--line); border-radius: var(--radius); color: var(--muted); font-size: var(--small, 12px); }
+  .banner { margin: 0; padding: 8px 10px; border: 1px solid var(--warn); border-radius: var(--radius); font-size: var(--fs, 13px); }
   .reading { display: flex; flex-wrap: wrap; gap: 8px; min-height: 72px; align-items: stretch; }
   .dock { border-top: 1px solid var(--line); padding: 8px 10px; display: flex; flex-direction: column; gap: 8px; background: var(--panel); }
   .slots { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-  .slots button { padding: 8px 6px; font-size: 13px; }
+  .slots button { padding: 8px 6px; font-size: var(--fs, 13px); }
   .big { flex: 1 1 70px; min-width: 0; text-align: center; padding: 10px 4px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
   .big b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
-  .big small { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .big small { color: var(--muted); font-size: var(--small, 11px); text-transform: uppercase; letter-spacing: 0.06em; }
   .idle { color: var(--muted); margin: 6px 0; align-self: center; }
   .problem { margin: 0; color: var(--danger); }
-  .caution { margin: 0; color: var(--warn); font-size: 13px; }
+  .caution { margin: 0; color: var(--warn); font-size: var(--fs, 13px); }
   .stoplink { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; min-height: 36px; padding: 2px 10px; font: inherit; color: var(--text); background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; vertical-align: middle; }
-  .stored { margin: 0; padding-left: 1.2em; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .stored { margin: 0; padding-left: 1.2em; font-size: var(--fs, 13px); font-variant-numeric: tabular-nums; }
   .hold { padding: 10px; border: 1px solid var(--accent); border-radius: var(--radius); }
   .hold p { margin: 0 0 8px; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -704,35 +704,35 @@
   .names label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
   input.name { width: 6.5em; font: inherit; font-size: 18px; font-weight: 600; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); }
   input.name:disabled { opacity: 0.5; }
-  button.link { min-height: 0; padding: 2px 8px; font-size: 12px; margin-left: 6px; }
-  .wait { margin: 0; flex: 1 1 100%; font-size: 13px; color: var(--accent); min-height: 2.6em; }
+  button.link { min-height: 0; padding: 2px 8px; font-size: var(--small, 12px); margin-left: 6px; }
+  .wait { margin: 0; flex: 1 1 100%; font-size: var(--fs, 13px); color: var(--accent); min-height: 2.6em; }
   .next { margin: 0; flex: 1 1 100%; font-size: 15px; font-weight: 600; min-height: 2.6em; }
-  h4 { margin: 0 0 6px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
+  h4 { margin: 0 0 6px; font-size: var(--small, 12px); color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; }
   .lrud { display: flex; flex-wrap: wrap; gap: 10px; }
   .lr { display: inline-flex; align-items: center; gap: 6px; }
   .lr :global(input) { font-size: 16px; padding: 8px; width: 5.5em; }
-  .hint { color: var(--muted); font-size: 12px; }
-  .log .entry { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .hint { color: var(--muted); font-size: var(--small, 12px); }
+  .log .entry { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: var(--fs, 13px); }
   .log .entry span { color: var(--muted); font-variant-numeric: tabular-nums; }
   .log .entry.flag b { color: var(--warn); }
   .link { display: flex; flex-direction: column; gap: 8px; }
   .devhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .devhead h4 { margin: 0; }
   .tools { display: flex; flex-wrap: wrap; gap: 8px; }
-  button.qr { min-height: 36px; padding: 4px 10px; font-size: 13px; flex: 1; }
+  button.qr { min-height: 36px; padding: 4px 10px; font-size: var(--fs, 13px); flex: 1; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
   .seg button { border: 0; border-radius: 0; min-height: 36px; padding: 4px 14px; background: var(--panel-2); color: var(--muted); }
   .seg button.on { background: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
   .sweep.waiting { border-style: dashed; }
   .grow { flex: 1 1 100%; margin: 0; }
   .aim { font-size: 17px; font-weight: 700; color: var(--warn); }
-  .acc { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
-  .acc select { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); }
+  .acc { display: flex; align-items: center; gap: 8px; font-size: var(--fs, 13px); color: var(--muted); }
+  .acc select { flex: 1; min-width: 0; font: inherit; font-size: var(--fs, 13px); padding: 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); }
   .due { margin: 0; color: var(--warn); font-weight: 600; }
   .device { display: flex; flex-direction: column; gap: 8px; }
-  .device select { font: inherit; font-size: 12px; padding: 2px 4px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); }
+  .device select { font: inherit; font-size: var(--small, 12px); padding: 2px 4px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); }
   button.sweepbtn { flex-direction: column; gap: 2px; min-height: 64px; font-weight: 600; }
-  button.sweepbtn small { font-weight: 400; font-size: 11px; color: var(--muted); }
+  button.sweepbtn small { font-weight: 400; font-size: var(--small, 11px); color: var(--muted); }
   .sweep { display: flex; gap: 10px; align-items: center; padding: 8px; border: 1px solid var(--warn); border-radius: var(--radius); }
   .sweep.done { border-color: var(--accent); }
   .sweepinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -741,8 +741,8 @@
   .todo { color: var(--warn); font-weight: 600; font-size: 14px; }
   .ok { color: var(--accent); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
   .warnline { color: var(--warn); }
-  .capture summary { cursor: pointer; color: var(--muted); font-size: 13px; padding: 6px 0; }
-  .capture textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 12px; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); margin: 6px 0; }
+  .capture summary { cursor: pointer; color: var(--muted); font-size: var(--fs, 13px); padding: 6px 0; }
+  .capture textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: var(--small, 12px); padding: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); margin: 6px 0; }
   /* ---- the phone (phone.on): one screen, the --p-* tokens from phone.css ---- */
   .ps button { min-height: var(--p-row); padding: 0 8px; gap: 4px; border-radius: var(--p-radius); white-space: nowrap; overflow: hidden; }
   .ps { position: relative; }
@@ -766,7 +766,7 @@
   .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--p-gap); flex: none; }
   .num { min-width: 0; text-align: center; padding: 2px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); }
   .num b { display: block; font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .num small { display: block; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
+  .num small { display: block; color: var(--muted); font-size: var(--small, 10px); text-transform: uppercase; letter-spacing: 0.06em; }
   .pnames { display: flex; gap: var(--p-gap); flex: none; }
   .nm { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: var(--p-gap); color: var(--muted); font-size: var(--p-font-small); }
   .ps input.name { flex: 1 1 0; width: auto; min-width: 0; min-height: var(--p-row); box-sizing: border-box; padding: 0 8px; font-size: 18px; border-radius: var(--p-radius); }
@@ -800,14 +800,14 @@
   .pdock .two .ico :global(.note > button.rec) { min-width: var(--p-hit); min-height: var(--p-hit); border-radius: var(--p-radius); }
   .pdock .two .ico :global(.msg) { left: auto; right: 0; }
   .pdock { flex: none; display: flex; flex-direction: column; gap: var(--p-gap); padding: var(--p-pad); border-top: 1px solid var(--line); background: var(--panel); }
-  .capture pre { max-height: 200px; overflow: auto; font-size: 11px; background: var(--panel-2); padding: 6px; border-radius: var(--radius); margin: 8px 0 0; white-space: pre-wrap; word-break: break-all; }
+  .capture pre { max-height: 200px; overflow: auto; font-size: var(--small, 11px); background: var(--panel-2); padding: 6px; border-radius: var(--radius); margin: 8px 0 0; white-space: pre-wrap; word-break: break-all; }
   .gimbal { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border, #ccc4); }
   .gimbal .gname { font-size: 0.85em; opacity: 0.85; align-self: center; }
   .hint.warn { color: var(--warn, #b26a00); }
   .aimpos .warn { color: var(--warn, #b26a00); }
   .tabs { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; margin: 0 0 8px;
     padding: 4px 0; background: var(--panel-bg, var(--bg, Canvas)); }
-  .tabs button { position: relative; padding: 8px 4px; min-height: 40px; border: 1px solid var(--border, #8884); border-radius: 8px;
+  .tabs button { position: relative; padding: 8px 4px; min-height: 40px; border: 1px solid var(--border, #8884); border-radius: var(--sq, 8px);
     background: transparent; color: inherit; font: inherit; font-weight: 600; }
   .tabs button.on { background: var(--accent, #2b7de9); border-color: var(--accent, #2b7de9); color: #fff; }
   .tabs .busy { position: absolute; top: 5px; right: 6px; width: 7px; height: 7px; border-radius: 50%; background: #e8a33d; }
@@ -819,7 +819,7 @@
   .gimbal .detailside { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .gimbal .detailside small { opacity: 0.75; font-size: 0.8em; }
   .gimbal .levels { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
-  .gimbal .levels button { padding: 5px 4px; border: 1px solid var(--border, #8884); border-radius: 8px; font-size: 0.85em; line-height: 1.15; }
+  .gimbal .levels button { padding: 5px 4px; border: 1px solid var(--border, #8884); border-radius: var(--sq, 8px); font-size: 0.85em; line-height: 1.15; }
   .gimbal .levels button.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
   .gimbal .levels small { display: block; font-size: 0.8em; opacity: 0.8; font-weight: 400; }
   .gimbal .three { display: grid; gap: 6px; }

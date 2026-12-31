@@ -1,6 +1,10 @@
 import { mount } from 'svelte';
 import App from './App.svelte';
 import './app.css';
+import './desk.css';
+import './panels.css';
+import './shelf.css';
+import './ribbon.css';
 import { startTheme } from './lib/theme';
 import { startDebugBridge } from './lib/debug-bridge';
 import { keepEscape } from './lib/keep-escape';

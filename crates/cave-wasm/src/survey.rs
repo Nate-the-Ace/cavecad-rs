@@ -249,6 +249,10 @@ pub fn survey_connect(kind: &str, options: &str) -> String {
             }
             _ => {}
         }
+        s.set_leg_flag(
+            kind == "x1"
+                || (kind == "sim" && choice.device.unwrap_or(DeviceKind::X1) == DeviceKind::X1),
+        );
         s.connected(groups);
         if matches!(kind.as_str(), "x1" | "sap6" | "sap5" | "bric") {
             // what arrives first is what the instrument had stored (the screen says when it has gone quiet)
@@ -987,8 +991,8 @@ mod tests {
         let v = json(survey_flush_link());
         assert!(v["settle_ms"].is_null());
         assert_eq!(
-            v["snapshot"]["waiting"], 1,
-            "one shot so far: it may yet become a leg"
+            v["snapshot"]["log"][0]["kind"], "splay",
+            "one shot so far: a splay until two more make it a leg"
         );
     }
 

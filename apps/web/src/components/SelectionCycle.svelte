@@ -55,7 +55,7 @@
 
 {#if cycle.open}
   <div
-    class="cycle"
+    class="cycle menu-rows"
     role="listbox"
     aria-label="Things under the click"
     tabindex="-1"
@@ -85,13 +85,13 @@
 {/if}
 
 <style>
-  .cycle { position: fixed; z-index: 89; min-width: 180px; max-width: 320px; max-height: min(360px, calc(100vh - 8px)); overflow: auto; padding: 4px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); font-size: 13px; color: var(--text); }
-  .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 2px 6px 4px 10px; font-size: 11px; font-weight: 600; color: var(--muted); }
-  .off { font: inherit; font-weight: 400; font-size: 11px; padding: 1px 4px; border: 0; background: none; color: var(--muted); cursor: pointer; text-decoration: underline; }
+  .cycle { position: fixed; z-index: 89; min-width: 180px; max-width: 320px; max-height: min(360px, calc(100vh - 8px)); overflow: auto; padding: 4px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); font-size: var(--fs, 13px); color: var(--text); }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 2px 6px 4px 10px; font-size: var(--small, 11px); font-weight: 600; color: var(--muted); }
+  .off { font: inherit; font-weight: 400; font-size: var(--small, 11px); padding: 1px 4px; border: 0; background: none; color: var(--muted); cursor: pointer; text-decoration: underline; }
   .off:hover { color: var(--text); }
-  button[role='option'] { display: flex; align-items: baseline; gap: 8px; font: inherit; text-align: left; padding: 5px 10px 5px 6px; border: 0; border-radius: 4px; background: none; color: var(--text); cursor: pointer; }
+  button[role='option'] { display: flex; align-items: baseline; gap: 8px; font: inherit; text-align: left; padding: 5px 10px 5px 6px; border: 0; border-radius: var(--sq, 4px); background: none; color: var(--text); cursor: pointer; }
   button[role='option'].lit { background: var(--panel-2); }
-  kbd { font: inherit; font-size: 11px; color: var(--muted); min-width: 1em; text-align: right; }
+  kbd { font: inherit; font-size: var(--small, 11px); color: var(--muted); min-width: 1em; text-align: right; }
   .label { flex: 0 0 auto; }
-  .detail { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--muted); }
+  .detail { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--small, 11px); color: var(--muted); }
 </style>

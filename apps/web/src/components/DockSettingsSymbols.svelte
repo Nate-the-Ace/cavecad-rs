@@ -15,11 +15,11 @@
 </div>
 
 <style>
-  .dset { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .dset { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs, 13px); }
   .row { display: flex; align-items: center; gap: 8px; min-height: 30px; }
   .lab { min-width: 60px; color: var(--muted); }
   .seg { display: flex; }
-  .seg button { height: 28px; padding: 0 12px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); cursor: pointer; font: inherit; font-size: 12px; }
+  .seg button { height: 28px; padding: 0 12px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); cursor: pointer; font: inherit; font-size: var(--small, 12px); }
   .seg button + button { border-left: 0; }
   .seg button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
   .seg button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }

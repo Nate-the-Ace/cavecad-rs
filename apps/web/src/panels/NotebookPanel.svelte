@@ -402,7 +402,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the panel takes Ctrl/Cmd+Z for its own undo -->
 <div class="panel" class:compact role="region" aria-label="Survey notebook" tabindex="-1" onkeydown={onKey}>
   {#if !compact}
-  <div class="bar">
+  <div class="bar strip">
     <PanelUndo scope="notebook" label="in the notebook" />
     <div class="tripchip">
       <button class="chipbtn" aria-haspopup="listbox" aria-expanded={listOpen} title="Turn to another trip, or pick trips to change their settings together" onclick={() => (listOpen = !listOpen)}>{trips.find((t) => t.id === cave.trip) ? tripLabel(trips.find((t) => t.id === cave.trip)!) : 'No trip'} <ChevronDown size={13} /></button>
@@ -500,7 +500,7 @@
         {/key}
       </table>
     </div>
-    <div class="add">
+    <div class="add strip low">
       <label>From <input class="st-in" bind:value={from} tabindex="-1" maxlength="40" aria-label="Shot starts at" /></label>
       <label>To <input class="st-in" bind:value={to} oninput={() => (toTyped = true)} maxlength="40" aria-label="Shot ends at" onkeydown={(e) => e.key === 'Enter' && add(false)} /></label>
       <button onclick={() => add(false)} disabled={!from.trim() || !to.trim()}>Add shot</button>
@@ -638,25 +638,25 @@
 
 <style>
   .tripchip { position: relative; }
-  .chipbtn { font: inherit; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--text); cursor: pointer; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chipbtn { font: inherit; padding: 2px 10px; border: 1px solid var(--line); border-radius: var(--sq, 999px); background: var(--panel-2); color: var(--text); cursor: pointer; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .listveil { position: fixed; inset: 0; z-index: 40; }
-  .triplist { position: absolute; z-index: 41; top: 100%; left: 0; margin-top: 2px; min-width: 260px; max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
-  .triplist button { text-align: left; font: inherit; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--text); cursor: pointer; }
+  .triplist { position: absolute; z-index: 41; top: 100%; left: 0; margin-top: 2px; min-width: 260px; max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--sq, 8px); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+  .triplist button { text-align: left; font: inherit; padding: 4px 8px; border: 0; border-radius: var(--sq, 6px); background: none; color: var(--text); cursor: pointer; }
   .triplist button:hover { background: var(--panel-2); }
   .triplist button.cur { font-weight: 600; }
   .triplist button.picked { background: var(--accent-bg); color: var(--accent); }
   .triplist hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
-  .panel { display: flex; flex-direction: column; height: 100%; background: var(--panel); color: var(--text); font-size: 13px; outline: none; }
+  .panel { display: flex; flex-direction: column; height: 100%; background: var(--panel); color: var(--text); font-size: var(--fs, 13px); outline: none; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
-  input, select { font: inherit; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); min-width: 0; }
+  input, select { font: inherit; font-size: var(--small, 12px); padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); min-width: 0; }
   input.num { width: 4.6em; text-align: right; }
-  .msg { color: var(--danger); font-size: 12px; }
-  .totals { padding: 4px 10px; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .msg { color: var(--danger); font-size: var(--small, 12px); }
+  .totals { padding: 4px 10px; border-bottom: 1px solid var(--line); font-size: var(--small, 12px); }
   .totals .warn { color: var(--warn); }
-  .note { color: var(--muted); font-size: 11px; margin-left: 8px; }
+  .note { color: var(--muted); font-size: var(--small, 11px); margin-left: 8px; }
   .scroll { flex: 1; overflow: auto; }
   table { border-collapse: collapse; width: 100%; }
-  th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 600; font-size: 11px; color: var(--muted); padding: 4px 4px; border-bottom: 1px solid var(--line); }
+  th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 600; font-size: var(--small, 11px); color: var(--muted); padding: 4px 4px; border-bottom: 1px solid var(--line); }
   td { padding: 1px 3px; }
   td.st, th.st { min-width: 110px; }
   td.st input { width: 80px; font-weight: 600; }
@@ -671,14 +671,14 @@
   tr.gap td { height: 10px; background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 5px); }
   tr.sel td { outline: 1px solid var(--accent); outline-offset: -1px; }
   .splay-name { display: inline-block; margin-left: 22px; padding-left: 8px; border-left: 2px solid var(--line); }
-  .splay-name, .tag { font-size: 11px; color: var(--muted); margin-left: 4px; }
-  .ro { color: var(--muted); font-size: 12px; }
-  .total { color: var(--muted); font-size: 12px; text-align: right; white-space: nowrap; }
+  .splay-name, .tag { font-size: var(--small, 11px); color: var(--muted); margin-left: 4px; }
+  .ro { color: var(--muted); font-size: var(--small, 12px); }
+  .total { color: var(--muted); font-size: var(--small, 12px); text-align: right; white-space: nowrap; }
   .add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--line); }
-  .add label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+  .add label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--small, 12px); }
   .st-in { width: 90px; }
   .closures { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 10px 8px; border-top: 1px solid var(--line); max-height: 90px; overflow: auto; }
-  .closure { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--text); cursor: pointer; font-size: 12px; }
+  .closure { padding: 2px 8px; border-radius: var(--sq, 999px); border: 1px solid var(--line); background: none; color: var(--text); cursor: pointer; font-size: var(--small, 12px); }
   .none { padding: 14px; color: var(--muted); }
   button.icon { background: none; border: none; color: var(--muted); cursor: pointer; padding: 2px; }
   button.icon:hover { color: var(--text); }
@@ -696,7 +696,7 @@
   .r2 :global(button:disabled), .compact button:disabled { opacity: 0.4; }
   button.moreb, .cadd button, button.nxt { flex: none; position: relative; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--p-radius, 8px); background: var(--panel-2); color: var(--text); font: inherit; }
   .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: 4px; vertical-align: middle; }
-  .sum, .chead .msg { flex: none; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sum, .chead .msg { flex: none; min-width: 0; font-size: var(--fs, 13px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sum b { color: var(--text); }
   .sum .warn { color: var(--warn); }
   .chead .msg { color: var(--danger); }
@@ -708,13 +708,13 @@
   .track.moving { transition: none; }
   .cst { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 3px; align-items: center; padding: 2px 0; }
   .cst .stn { width: 48px; min-height: 44px; padding: 0 2px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; color: var(--text); font: inherit; font-weight: 600; }
-  .cst .stn.cl { font-weight: 400; font-size: 12px; color: var(--muted); border-left: 2px solid var(--line); padding-left: 4px; }
+  .cst .stn.cl { font-weight: 400; font-size: var(--small, 12px); color: var(--muted); border-left: 2px solid var(--line); padding-left: 4px; }
   .cl1, .cl2 { display: grid; gap: 3px; align-items: center; min-width: 0; }
   .cl1 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .bs .cl1 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .cl2 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .c { position: relative; display: block; min-width: 0; }
-  .c i { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 11px; color: var(--muted); pointer-events: none; }
+  .c i { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: var(--small, 11px); color: var(--muted); pointer-events: none; }
   .c input { width: 100%; }
   .compact .c input.num { height: 44px; text-align: right; padding: 0 4px 0 22px; }
   .cl2 .c input.num { padding-left: 14px; }
@@ -723,7 +723,7 @@
   .tape :global(.field) { display: flex; width: 100%; font-size: 16px; }
   .tape :global(.unit) { display: none; }
   .tape :global(.box) { height: 44px; box-sizing: border-box; padding: 0 4px; background: var(--panel-2); border-radius: var(--radius); }
-  .tape :global(.box i) { font-size: 11px; }
+  .tape :global(.box i) { font-size: var(--small, 11px); }
   .tape :global(.box input) { font-size: 16px; padding: 0; }
   .tape :global(.msg) { display: none; }
   .cgap { height: 10px; background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 5px); margin: 2px 0; }
@@ -732,12 +732,12 @@
   .cl1.out { text-decoration: line-through; opacity: 0.6; }
   .cl1.bad input, .cl1.bad :global(.box) { border-color: var(--warn); }
   .cadd { display: grid; grid-template-columns: 1fr 1fr auto auto; align-items: center; gap: var(--p-gap, 4px); padding: var(--p-gap, 4px) var(--p-pad, 6px); border-top: 1px solid var(--line); background: var(--panel); flex: none; }
-  .cadd .c i { top: 9px; transform: none; font-size: 10px; }
+  .cadd .c i { top: 9px; transform: none; font-size: var(--small, 10px); }
   .cadd .c input { padding-top: 10px; }
   .cadd button.go { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   .compact .closures { max-height: none; padding: 0; border: 0; }
   .compact .closure { min-height: 40px; }
-  .fld { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); min-width: 0; }
+  .fld { display: flex; flex-direction: column; gap: 2px; font-size: var(--small, 12px); color: var(--muted); min-width: 0; }
   .fld input { width: 100%; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--p-gap, 4px); }
   .compact .none { padding: var(--p-pad, 6px); }

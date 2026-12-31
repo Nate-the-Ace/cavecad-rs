@@ -110,24 +110,24 @@
 </div>
 
 <style>
-  .mp { display: flex; flex-direction: column; justify-content: center; gap: 4px; height: 100%; font-size: 12px; }
+  .mp { display: flex; flex-direction: column; justify-content: center; gap: 4px; height: 100%; font-size: var(--small, 12px); }
   .row { display: flex; align-items: center; gap: 8px; }
   .play { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent); color: #fff; cursor: pointer; }
-  .track { position: relative; width: 220px; height: 26px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); cursor: pointer; touch-action: none; }
+  .track { position: relative; width: 220px; height: 26px; border-radius: var(--sq, 6px); background: var(--panel-2); border: 1px solid var(--line); cursor: pointer; touch-action: none; }
   .wave { position: absolute; inset: 3px; display: flex; align-items: center; gap: 2px; }
-  .wave i { flex: 1; background: var(--accent); opacity: 0.4; border-radius: 2px; }
+  .wave i { flex: 1; background: var(--accent); opacity: 0.4; border-radius: var(--sq, 2px); }
   .wave i.on { opacity: 1; }
   .lit { position: absolute; top: 0; bottom: 0; background: var(--accent-bg); border-left: 2px solid #f5c542; border-right: 2px solid #f5c542; box-sizing: border-box; }
-  .poster { position: absolute; top: 2px; bottom: 2px; width: 3px; margin-left: -1px; background: #3b82f6; border-radius: 2px; }
-  .h { position: absolute; top: -3px; bottom: -3px; width: 12px; margin-left: -6px; background: #f5c542; border-radius: 3px; cursor: ew-resize; }
+  .poster { position: absolute; top: 2px; bottom: 2px; width: 3px; margin-left: -1px; background: #3b82f6; border-radius: var(--sq, 2px); }
+  .h { position: absolute; top: -3px; bottom: -3px; width: 12px; margin-left: -6px; background: #f5c542; border-radius: var(--sq, 3px); cursor: ew-resize; }
   .head { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--text); pointer-events: none; }
   .time { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .pic { width: 100%; max-height: 28vh; object-fit: contain; border-radius: 8px; background: #111; }
+  .pic { width: 100%; max-height: 28vh; object-fit: contain; border-radius: var(--sq, 8px); background: #111; }
   .tt { display: contents; }
   .mini .row { gap: 0; }
   .ribbon .row { gap: 6px; }
   .ribbon .tt { display: flex; flex-direction: column; gap: 2px; }
   .ribbon .track { width: 150px; height: 24px; }
-  .ribbon .time { font-size: 10px; line-height: 1; }
-  .msg { color: var(--danger); font-size: 11px; }
+  .ribbon .time { font-size: var(--small, 10px); line-height: 1; }
+  .msg { color: var(--danger); font-size: var(--small, 11px); }
 </style>

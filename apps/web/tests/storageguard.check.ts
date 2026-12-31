@@ -1,4 +1,4 @@
-import { COPIES, COPY_NAME, GENERATION_MS, NO_ROOM, acquireCave, ensurePersistent, generationDue, isQuotaError, isStale, longMoves, COPY_OLD_MS, NUDGE_AFTER_MS, NUDGE_QUIET_MS, copyNudgeDue, outsideCopyNeeded, RECHECK_MS, recheckDue, replacedCopy, roomFor, type StorageEnv } from '../src/lib/storage-guard.ts';
+import { COPIES, COPY_NAME, GENERATION_MS, noRoom, acquireCave, ensurePersistent, generationDue, isQuotaError, isStale, longMoves, COPY_OLD_MS, NUDGE_AFTER_MS, NUDGE_QUIET_MS, copyNudgeDue, outsideCopyNeeded, RECHECK_MS, recheckDue, replacedCopy, roomFor, type StorageEnv } from '../src/lib/storage-guard.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m); } };
@@ -19,7 +19,7 @@ ok(roomFor(st, 100) === 'ok' && roomFor(st, 800) === 'low' && roomFor(none, 1) =
 // quota errors by name
 ok(isQuotaError(Object.assign(new Error('x'), { name: 'QuotaExceededError' })) && isQuotaError({ code: 22 }) && isQuotaError({ name: 'NS_ERROR_DOM_QUOTA_REACHED' }) && isQuotaError(new Error('The quota has been exceeded.')), 'full-storage errors are recognised');
 ok(!isQuotaError(new Error('network')) && !isQuotaError(null) && !isQuotaError('text'), 'other errors are not');
-ok(NO_ROOM.includes('Save a copy'), 'the sentence says what to do');
+ok(noRoom().includes('Save a copy'), 'the sentence says what to do');
 
 // the lock: the second tab does not get the cave until the first lets go
 const held = new Set<string>();

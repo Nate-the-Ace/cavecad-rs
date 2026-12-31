@@ -390,38 +390,38 @@
 <style>
   .editor { display: flex; flex-direction: column; gap: 10px; outline: none; }
   .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  .small { font-size: 11px; }
-  .muted { color: var(--muted); font-size: 11px; }
+  .small { font-size: var(--small, 11px); }
+  .muted { color: var(--muted); font-size: var(--small, 11px); }
   .name input { flex: 1; min-width: 120px; }
-  .builtin { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent-bg); font-size: 12px; }
+  .builtin { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent-bg); font-size: var(--small, 12px); }
   .builtin span { flex: 1; min-width: 180px; }
   .preview { display: flex; flex-direction: column; gap: 4px; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-  .seg button { border: none; border-radius: 0; padding: 2px 8px; font-size: 11px; background: var(--panel-2); color: var(--muted); }
+  .seg button { border: none; border-radius: 0; padding: 2px 8px; font-size: var(--small, 11px); background: var(--panel-2); color: var(--muted); }
   .seg button.on { background: var(--accent-bg); color: var(--text); }
   .stripbox, .partbox { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); }
   .strip { display: flex; align-items: stretch; gap: 3px; overflow-x: auto; padding: 4px 2px; min-height: 40px; }
-  .block { position: relative; flex: none; height: 34px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 4px; background: var(--panel-2); cursor: pointer; }
+  .block { position: relative; flex: none; height: 34px; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: var(--sq, 4px); background: var(--panel-2); cursor: pointer; }
   .block.gap { background: repeating-linear-gradient(45deg, transparent 0 4px, color-mix(in srgb, var(--line) 55%, transparent) 4px 5px); }
   .block.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-bg); }
   .block:focus-visible { outline: 2px solid var(--accent); }
-  .ink { display: block; height: 3px; width: calc(100% - 8px); background: var(--text); border-radius: 2px; }
+  .ink { display: block; height: 3px; width: calc(100% - 8px); background: var(--text); border-radius: var(--sq, 2px); }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text); }
   .icon { width: 26px; }
   .rowtabs { display: flex; gap: 3px; flex-wrap: wrap; }
-  .rowtabs button { font-size: 11px; padding: 2px 8px; color: var(--muted); }
+  .rowtabs button { font-size: var(--small, 11px); padding: 2px 8px; color: var(--muted); }
   .rowtabs button.on { background: var(--accent-bg); border-color: var(--accent); color: var(--text); }
   .rowtabs small { display: block; font-size: 9px; color: var(--muted); }
   .addrow { border-style: dashed; }
-  .small-btn { font-size: 11px; padding: 1px 6px; margin-left: auto; }
+  .small-btn { font-size: var(--small, 11px); padding: 1px 6px; margin-left: auto; }
   .danger { color: var(--danger, #c0392b); }
-  .words { font-size: 12px; font-weight: 600; max-width: 100%; overflow: hidden; white-space: nowrap; padding: 0 3px; }
+  .words { font-size: var(--small, 12px); font-weight: 600; max-width: 100%; overflow: hidden; white-space: nowrap; padding: 0 3px; }
   .field .wide { grid-column: 2 / 5; }
   .icon :global(canvas) { border: none; background: none; }
-  .grip { position: absolute; right: -4px; top: 4px; bottom: 4px; width: 8px; cursor: ew-resize; border-radius: 3px; background: var(--accent); opacity: 0; }
+  .grip { position: absolute; right: -4px; top: 4px; bottom: 4px; width: 8px; cursor: ew-resize; border-radius: var(--sq, 3px); background: var(--accent); opacity: 0; }
   .block:hover .grip, .block.sel .grip { opacity: 0.85; }
-  .add button { font-size: 12px; }
-  .field { display: grid; grid-template-columns: 110px 1fr 64px auto; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+  .add button { font-size: var(--small, 12px); }
+  .field { display: grid; grid-template-columns: 110px 1fr 64px auto; gap: 6px; align-items: center; font-size: var(--small, 12px); color: var(--muted); }
   .field select { grid-column: 2 / 4; }
   input[type='number'] { width: 64px; }
   input[type='range'] { width: 100%; padding: 0; }
@@ -430,10 +430,10 @@
   button:disabled { opacity: 0.5; cursor: default; }
   .primary { background: var(--accent-bg); border-color: var(--accent); }
   .btns { margin-left: auto; display: flex; gap: 3px; }
-  .btns button { font-size: 11px; }
+  .btns button { font-size: var(--small, 11px); }
   .actions .danger { margin-left: auto; color: var(--danger, #c0392b); }
-  .unsaved { font-size: 11px; color: var(--warn, #d08a00); }
-  .problem { color: var(--danger, #c0392b); font-size: 12px; margin: 0; }
-  .note { font-size: 12px; color: var(--muted); margin: 0; }
+  .unsaved { font-size: var(--small, 11px); color: var(--warn, #d08a00); }
+  .problem { color: var(--danger, #c0392b); font-size: var(--small, 12px); margin: 0; }
+  .note { font-size: var(--small, 12px); color: var(--muted); margin: 0; }
   .footer { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 0 2px; background: var(--panel); border-top: 1px solid var(--line); }
 </style>

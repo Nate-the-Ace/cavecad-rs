@@ -35,12 +35,12 @@
 {/if}
 
 <style>
-  svg { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; flex: none; max-width: 100%; height: auto; }
+  svg { background: var(--bg); border: 1px solid var(--line); border-radius: var(--sq, 4px); flex: none; max-width: 100%; height: auto; }
   .leg { stroke: var(--muted); stroke-width: 1; }
   .drawn { stroke: var(--line); stroke-width: 1; fill: none; }
   .after { stroke: var(--warn); stroke-width: 2.5; fill: none; stroke-linecap: round; }
   .hurt { stroke: var(--danger); stroke-width: 3.5; fill: none; stroke-linecap: round; }
   .dot.after { fill: var(--warn); stroke: none; }
   .dot.hurt { fill: var(--danger); stroke: var(--bg); stroke-width: 1; }
-  .quiet { margin: 0; font-size: 12px; color: var(--muted); white-space: normal; }
+  .quiet { margin: 0; font-size: var(--small, 12px); color: var(--muted); white-space: normal; }
 </style>

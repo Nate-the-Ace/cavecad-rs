@@ -1,5 +1,5 @@
 // What is picked when a trip, member or scan page joins a pick, and a list's Shift / Ctrl clicks (lib/pick-run.ts).
-import { listClick, menuIds, runBetween, toggledPicks, type Pick } from '../src/lib/pick-run.ts';
+import { listClick, menuIds, runBetween, toggledPicks, type Pick, tapLetsGo } from '../src/lib/pick-run.ts';
 
 let bad = false;
 const ok = (c: boolean, m: string) => {
@@ -38,6 +38,14 @@ ok(menuIds([P('trip', 'a'), P('trip', 'b')], 'scanpage', order, 'a').join() === 
 // a layer row is picked only among layers (spec 2026-12-23-layers-design)
 ok(txt(toggledPicks([P('station', 's'), P('layer', 'a')], 'layer', 'b')!) === 'layer:a,layer:b', 'Ctrl on a layer row keeps only layers');
 ok(txt(toggledPicks([P('layer', 'a')], 'station', 's')!) === 'station:s', 'a station lets go of the layers');
+
+// a tap away lets go of the selection on a touch screen
+ok(tapLetsGo([], [P('station', 's')], 0), 'a tap on nothing lets go');
+ok(tapLetsGo(['scan:a'], [P('station', 's')], 0), 'a tap on a scan alone lets go of a station');
+ok(tapLetsGo(['scan:a'], [], 1), 'a tap on a scan alone lets go of a line');
+ok(!tapLetsGo(['scan:a'], [], 0), 'with nothing selected a tap picks the scan');
+ok(!tapLetsGo(['scan:b'], [P('scan', 'a')], 0), 'with a scan picked another joins it');
+ok(!tapLetsGo(['station:s', 'scan:a'], [P('leg', 'l')], 0), 'a tap on a station does not let go');
 
 if (bad) process.exit(1);
 console.log('pick run ok');

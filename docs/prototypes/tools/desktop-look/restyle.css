@@ -1,0 +1,253 @@
+/* The in-cave look on the desktop, as one stylesheet laid over today's app for the mockup's pictures. A sketch, not the build:
+   once approved the same rules move into app.css and the components. capture.mjs marks every declaration !important. */
+
+/* ---- tokens: two densities ---- */
+:root { --row: 26px; --fs: 13px; --fs-num: 14px; --icon-tab: 30px; --tabs-h: 38px; --ribbon-name: 19px; --foot: 24px;
+  --lit: inset 0 0 0 2px var(--accent); }
+:root.roomy { --row: 32px; --fs: 14px; --fs-num: 16px; --icon-tab: 36px; --tabs-h: 42px; --ribbon-name: 20px; --foot: 26px; }
+:root { --ribbon-body: calc(2 * var(--row) + 1px); --ribbon-h: calc(var(--ribbon-body) + var(--ribbon-name) + 1px); --radius: 0px; }
+.dv-shell { --dv-tabs-and-actions-container-height: var(--icon-tab); }
+
+/* ---- header: tabs are cells, edge to edge ---- */
+.shell > header .tabs { height: var(--tabs-h); padding: 0 8px 0 0; gap: 0; align-items: stretch; }
+.shell > header .tabs > button { padding: 0 18px; border-radius: 0; border-right: 1px solid var(--line); font-size: calc(var(--fs) + 2px); font-weight: 600; color: var(--muted); box-shadow: none; }
+.shell > header .tabs > button.ctx.first { margin-left: 0; }
+.shell > header .tabs > button.ctx { color: var(--text); }
+.shell > header .tabs > button:hover { background: var(--panel-2); }
+.shell > header .tabs > button.on { color: var(--accent); background: var(--accent-bg); font-weight: 600; }
+
+/* ---- ribbon: groups are blocks, two rows of cells with a line between ---- */
+.shell > header .bar { padding: 0; }
+.shell > header .measure { padding: 0; }
+.shell > header section { padding: 0; }
+.shell > header section.collapsed { padding: 0; width: 84px; }
+.shell > header .btns { gap: 0; align-items: stretch; }
+.shell > header section { align-items: stretch; }
+.shell > header .gname { font-size: 13px; text-align: center; padding: 0 8px; border-top: 1px solid var(--line); }
+.shell > header .tool { height: var(--ribbon-body); border-radius: 0; font-size: var(--fs); gap: 2px; padding: 0 10px; min-width: 62px; border: 0; }
+.shell > header .btns > .tool + .tool, .shell > header .tools > .tool + .tool, .shell > header .home > .tool + * { border-left: 1px solid var(--line); }
+.shell > header section.collapsed .tool { width: 100%; }
+.shell > header .tool.pressed, .shell > header .tool:active { background: var(--accent-bg); color: var(--accent); box-shadow: var(--lit); outline: 0; }
+.shell > header .tools { gap: 0; }
+.shell > header .col { gap: 1px; background: linear-gradient(var(--line), var(--line)) 0 var(--row) / 100% 1px no-repeat; justify-content: flex-start; font-size: var(--fs); }
+.shell > header .col > .row { height: var(--row); gap: 0; font-size: var(--fs); }
+.shell > header .home { gap: 0; }
+.shell > header .col .row > *:not(:last-child), .shell > header .col .row :is(button, select):not(:last-child) { border-right: 1px solid var(--line); }
+.shell > header .col button, .shell > header .col select, .shell > header .col input:not([type='checkbox']):not([type='range']):not([type='color']) { height: var(--row); border: 0; border-radius: 0; background: none; color: var(--text); font-size: var(--fs); padding: 0 10px; margin: 0; }
+.shell > header .col button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.shell > header .col .row > :is(.btn, select):only-child, .shell > header .col .row > .snap:only-child, .shell > header .col .row > .snap > button { flex: 1; }
+.shell > header .col .undo > button, .shell > header .col .undo button { width: 40px; padding: 0; }
+.shell > header .col .ib { width: 34px; padding: 0; }
+.shell > header .col button:hover:not(:disabled) { background: var(--panel-2); }
+.shell > header .col button:disabled { opacity: 0.4; }
+.shell > header .col button.on, .shell > header .col button.pressed, .shell > header .col button[aria-pressed='true'] { background: var(--accent-bg); color: var(--accent); box-shadow: var(--lit); }
+.shell > header .btns .grid { grid-template-rows: var(--row) var(--row); row-gap: 1px; column-gap: 14px; padding: 0 10px; font-size: var(--fs); background: linear-gradient(var(--line), var(--line)) 0 var(--row) / 100% 1px no-repeat; align-content: start; }
+.shell > header .btns .grid .row, .shell > header .btns .grid .cell { height: var(--row); font-size: var(--fs); }
+
+/* ---- the user window's button and the cave switch keep their own look; only the row is thinner ---- */
+.shell > header .account { height: 100%; }
+
+/* ---- dock: thin tab rows, cells with a line between ---- */
+.dv-tabs-container .dv-tab { padding: 0; margin: 0; border-right: 1px solid var(--line); font-size: var(--fs); font-weight: 600; }
+.dv-tab .dv-default-tab { padding: 0 10px; }
+.dv-tabs-and-actions-container { border-bottom: 1px solid var(--line); background: var(--panel); font-size: var(--fs); }
+.dv-groupview.dv-active-group .dv-tab.dv-active-tab { box-shadow: none; background: var(--accent-bg); color: var(--accent); }
+.dv-groupview .dv-tab.dv-active-tab { background: var(--panel-2); }
+.dv-actions { gap: 0; padding: 0; }
+.dv-actions button { width: var(--icon-tab); height: 100%; border-radius: 0; border-left: 1px solid var(--line); }
+
+/* ---- panels ---- */
+/* the profile's floating box becomes a flush strip in the corner */
+.profile .bar { top: 0; left: 0; padding: 0; gap: 0; border-width: 0 1px 1px 0; border-radius: 0; font-size: var(--fs); }
+.profile .bar button, .profile .bar select { height: var(--row); min-width: 34px; border: 0; border-right: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); font-size: var(--fs); }
+.profile .bar > *:last-child, .profile .bar > *:last-child button { border-right: 0; }
+/* the notebook: one grid, numbers large, no boxes inside boxes */
+.workspace .panel { font-size: var(--fs); }
+.workspace .panel > .bar { padding: 0; gap: 0; }
+.workspace .panel > .bar button { height: calc(var(--row) + 4px); min-width: 40px; border: 0; border-right: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); font-size: calc(var(--fs) + 1px); font-weight: 600; }
+.workspace .panel > .bar button:hover { background: var(--panel-2); }
+.workspace .panel .totals { padding: 3px 8px; font-size: var(--fs); }
+.workspace .panel table { border-collapse: collapse; }
+.workspace .panel .scroll th { font-size: 13px; padding: 3px 6px; }
+.workspace .panel .scroll td { padding: 0; border-bottom: 1px solid var(--line); }
+.workspace .panel .scroll td + td { border-left: 1px solid var(--line); }
+.workspace .panel .scroll td input { height: calc(var(--row) - 1px); border: 0; border-radius: 0; background: none; font-size: var(--fs-num); font-weight: 600; font-variant-numeric: tabular-nums; padding: 0 6px; }
+.workspace .panel .scroll td input.num { width: 58px; }
+.workspace .panel .scroll td.total { font-size: var(--fs); padding: 0 6px; font-variant-numeric: tabular-nums; }
+.workspace .panel .scroll td input:focus { box-shadow: var(--lit); outline: 0; }
+.workspace .panel .tag, .workspace .panel .note { font-size: 13px; }
+.workspace .panel .add { padding: 0; gap: 0; align-items: stretch; }
+.workspace .panel .add label { font-size: var(--fs); padding-left: 8px; border-right: 1px solid var(--line); }
+.workspace .panel .add input { height: calc(var(--row) + 4px); border: 0; border-radius: 0; background: none; font-size: var(--fs-num); font-weight: 600; }
+.workspace .panel .add button { height: calc(var(--row) + 4px); padding: 0 14px; border: 0; border-right: 1px solid var(--line); background: none; color: var(--text); font-size: var(--fs); font-weight: 600; }
+.workspace .panel .add button:first-of-type { background: var(--accent); color: #fff; }
+/* layers */
+.workspace .panel > .top { padding: 0; gap: 0; }
+.workspace .panel .filter { height: calc(var(--row) + 2px); border: 0; padding: 0 8px; font-size: var(--fs); }
+.workspace .panel .tbl th { font-size: 13px; padding: 3px 4px; }
+.workspace .panel .tbl td { height: var(--row); font-size: var(--fs); border-bottom: 1px solid var(--line); }
+.workspace .panel .tbl .lt { font-size: var(--fs); }
+.workspace .panel .tbl tr.sel td { background: var(--accent-bg); color: var(--accent); }
+.workspace .panel .foot { font-size: 13px; padding: 2px 8px; }
+.shell > footer { font-size: 13px; padding: 0 8px; height: var(--foot); align-items: center; }
+.shell > footer .news { font-size: 13px; }
+
+/* ---- menus: rows edge to edge, a band between groups ---- */
+.menu { padding: 0; border-radius: 0; }
+.menu button { min-height: calc(var(--row) + 2px); padding: 0 12px; border-radius: 0; font-size: calc(var(--fs) + 1px); }
+.menu .row + .row, .menu button + button { border-top: 1px solid var(--line); }
+.menu button:hover, .menu button.open { background: var(--accent-bg); color: var(--accent); }
+.menu hr { margin: 0; border: 0; height: 5px; background: var(--bg); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.menu kbd, .menu .heading { font-size: 13px; }
+
+/* ---- the Cave Shelf ---- */
+.veil > .box { border-radius: 8px; }
+.box .rail { padding: 0; gap: 0; }
+.box .rail input[type='search'] { height: calc(var(--row) + 10px); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--field); padding: 0 10px; font-size: calc(var(--fs) + 1px); }
+.box .list { gap: 0; }
+.box .rail .group { font-size: 13px; padding: 8px 10px 3px; border-bottom: 1px solid var(--line); }
+.box .rail .none { font-size: 13px; padding: 8px 10px; }
+.box .cave { border-radius: 0; padding: 4px 10px; border-bottom: 1px solid var(--line); gap: 0; }
+.box .cave .name { font-size: calc(var(--fs) + 2px); }
+.box .cave .sub { font-size: 13px; }
+.box .cave.sel { background: var(--accent-bg); color: var(--accent); box-shadow: var(--lit); }
+.box .rail > .row { gap: 0; border-top: 1px solid var(--line); }
+.box .rail > .row button { height: calc(var(--row) + 10px); border: 0; border-radius: 0; background: none; font-size: calc(var(--fs) + 1px); font-weight: 600; }
+.box .rail > .row button + button { border-left: 1px solid var(--line); }
+.box .detail { padding: 0; gap: 0; }
+.box .detail > * { margin: 0; padding: 3px 12px; }
+.box .detail .ttl { padding: 0 0 0 12px; height: calc(var(--row) + 14px); border-bottom: 1px solid var(--line); gap: 0; }
+.box .detail .ttl h2 { font-size: 20px; }
+.box .acts { gap: 0; height: 100%; }
+.box .acts > button, .box .acts .menuwrap > button { height: 100%; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none; padding: 0 14px; font-size: calc(var(--fs) + 1px); font-weight: 600; }
+.box .acts .menuwrap { height: 100%; }
+.box .acts .menuwrap > button { width: 44px; padding: 0; }
+.box .acts > button.go { background: var(--accent); color: #fff; }
+.box .stats { font-size: calc(var(--fs) + 2px); font-weight: 600; padding-top: 7px; }
+.box .stored, .box .lead { font-size: 13px; }
+.box .ends .chip { font-size: 13px; border-radius: 6px; padding: 2px 9px; }
+.box .ends .chip.on { color: var(--accent); }
+.box .ends { padding-bottom: 5px; }
+.box .table { padding: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+.box .table th { font-size: 13px; padding: 4px 12px; }
+.box .table td { font-size: var(--fs-num); height: calc(var(--row) + 2px); padding: 0 12px; font-variant-numeric: tabular-nums; }
+
+/* ---- the user window: Account, Options, Feedback ---- */
+.user .win { border-radius: 0; font-size: var(--fs); top: var(--tabs-h); right: 0; }
+.user .win > .head { padding: 6px 10px; }
+.user .win .tabs { padding: 0; gap: 0; height: auto; }
+.user .win .tabs button { height: calc(var(--row) + 8px); border-radius: 0; border-bottom: 1px solid var(--line); padding: 0 12px; font-size: calc(var(--fs) + 1px); font-weight: 600; }
+.user .win .tabs button.on { background: var(--accent-bg); color: var(--accent); }
+.user .win .pane { padding: 0; gap: 0; }
+.user .win .optsec h3 { margin: 0; padding: 6px 10px 5px; font-size: 13px; text-transform: none; letter-spacing: 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.user .win .dset { gap: 0; font-size: var(--fs); }
+.user .win .dset > .row, .user .win .grid-set > label, .user .win .snapset > label { min-height: calc(var(--row) + 6px); padding: 0 10px; border-bottom: 1px solid var(--line); margin: 0; font-size: var(--fs); }
+.user .win .dset .lab { min-width: 72px; }
+.user .win .seg { align-self: stretch; margin: 0 -10px 0 auto; }
+.user .win .seg button { height: 100%; min-height: calc(var(--row) + 6px); border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none; font-size: var(--fs); }
+.user .win .seg button.on { background: var(--accent-bg); color: var(--accent); box-shadow: var(--lit); outline: 0; }
+.user .win select { height: var(--row); font: inherit; border: 1px solid var(--line); border-radius: 6px; background: var(--field); }
+.user .win .grid-set { gap: 0; padding: 0; }
+.user .win .cap { font-size: 13px; padding: 2px 10px; }
+.user .win .snapset { gap: 0; }
+.user .win .snapset .head { margin: 0; padding: 6px 10px 5px; font-size: 13px; text-transform: none; letter-spacing: 0; background: var(--bg); border-bottom: 1px solid var(--line); }
+.user .win .tiles { gap: 0; margin: 0; }
+.user .win .tile { border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); min-height: 58px; }
+.user .win .tile .nm { font-size: 13px; line-height: 13px; letter-spacing: -0.02em; }
+.user .win .tile.on { background: var(--accent-bg); color: var(--accent); box-shadow: var(--lit); }
+
+/* ---- after the first look ---- */
+.shell > header .col:has(> .undo:only-child) { background: none; }
+.shell > header .col > .undo:only-child, .shell > header .col > .undo:only-child button { height: var(--ribbon-body); }
+.shell > header .col > .undo:only-child button { width: 44px; }
+.workspace button:disabled { opacity: 0.4; }
+.user .win .dset .lab { min-width: 56px; }
+.user .win .swatches { gap: 4px; flex-wrap: nowrap; }
+.user .win .tiles { grid-template-columns: repeat(5, 1fr); }
+.user .win .tile .nm { overflow-wrap: normal; font-size: 13px; letter-spacing: -0.03em; }
+.workspace .panel .scroll th { white-space: nowrap; }
+.workspace .panel .tbl th { padding: 3px 2px; letter-spacing: -0.02em; }
+.user .win .tile.on .nm { color: var(--text-strong); }
+.dv-tab.dv-inactive-tab { color: var(--muted); }
+
+/* ==== 2026-12-31, Nathan: sharp corners, and tabs that join what they open (CLAUDE.md, Interface rules) ==== */
+.shell.docked :is(button, input, select, textarea):not(.icon, .link, .sw, [type='range'], [type='checkbox']), .user .win, .user .win select, .menu, .veil > .box, .box .ends .chip { border-radius: 0; }
+/* ribbon tabs: the strip is a step back, the open tab is the ribbon's own colour with no line under it */
+.shell > header .tabs { background: var(--bg); box-shadow: inset 0 -1px 0 var(--line); }
+.shell > header .bar { border-top: 0; }
+.shell > header .tabs > button { box-shadow: inset 0 -1px 0 var(--line); }
+.shell > header .tabs > button.on { background: var(--panel); color: var(--text-strong); box-shadow: inset 0 3px 0 var(--accent); }
+/* panel tabs: the open one is the colour of the panel or canvas under it */
+.dv-tabs-and-actions-container { background: var(--bg); border-bottom: 0; box-shadow: inset 0 -1px 0 var(--line); }
+.dv-groupview .dv-tab { box-shadow: inset 0 -1px 0 var(--line); background: var(--bg); }
+.dv-groupview .dv-tab.dv-active-tab { background: var(--panel); color: var(--text-strong); box-shadow: inset 0 3px 0 var(--line); }
+.dv-groupview:has(.mapdock, .profile) .dv-tab.dv-active-tab { background: var(--panel-2); }
+.dv-groupview.dv-active-group .dv-tab.dv-active-tab { color: var(--text-strong); box-shadow: inset 0 3px 0 var(--accent); background: var(--panel); }
+.dv-groupview.dv-active-group:has(.mapdock, .profile) .dv-tab.dv-active-tab { background: var(--panel-2); }
+/* the user window's sections: tabs on their side */
+.user .win .body { border-top: 1px solid var(--line); }
+.user .win .tabs { background: var(--bg); border-right: 0; box-shadow: inset -1px 0 0 var(--line); }
+.user .win .tabs button { box-shadow: inset -1px 0 0 var(--line); }
+.user .win .tabs button.on { background: var(--panel); color: var(--text-strong); box-shadow: inset 3px 0 0 var(--accent); }
+
+/* ==== the Cave Shelf (Nathan, 2026-12-31) ==== */
+:root { --sh: 38px; }
+:root.touch { --sh: 46px; --row: 40px; --fs: 15px; --fs-num: 17px; }
+.box .rail { background: var(--bg); }
+.box .rail input[type='search'] { height: var(--sh); }
+.box .rail .cave { width: 100%; padding: 5px 10px; }
+.box .cave .name { font-size: calc(var(--fs) + 3px); }
+.box .cave .sub, .box .group { font-size: max(13px, calc(var(--fs) - 1px)); }
+.box .rail .group.fold { padding: 0 10px; height: var(--sh); min-height: 0; font-size: calc(var(--fs) + 1px); }
+.box .rail > .row button, .box .detail .ttl { height: var(--sh); min-height: 0; }
+.box .detail .ttl h2 { font-size: 22px; }
+.box .ttl button.star { width: var(--sh); height: 100%; min-height: 0; }
+.box .acts > button, .box .acts .menuwrap > button { min-height: 0; }
+.box .acts .menuwrap > button { width: var(--sh); }
+.box .detail > .facts { display: flex; flex: none; padding: 0; border-bottom: 1px solid var(--line); }
+.facts > div { flex: 1 1 auto; padding: 4px 12px 5px; }
+.facts > div + div { border-left: 1px solid var(--line); }
+.facts span { display: block; font-size: 13px; color: var(--muted); }
+.facts b { font-size: 21px; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.touch .facts span { font-size: 15px; }
+.touch .facts b { font-size: 24px; }
+.box .detail .stored { padding: 4px 12px; font-size: max(13px, calc(var(--fs) - 1px)); }
+.box .detail .endsbox { padding: 0; border-top: 1px solid var(--line); }
+.box .ends { gap: 0; padding: 0; align-items: stretch; }
+.box .ends .lead { display: flex; align-items: center; padding: 0 12px; font-size: var(--fs); }
+.box .ends .chip { height: calc(var(--row) + 4px); padding: 0 14px; border: 0; border-left: 1px solid var(--line); font-size: calc(var(--fs) + 1px); font-weight: 600; }
+.box .ends .chip:last-child { border-right: 1px solid var(--line); }
+.box .ends .chip.on { box-shadow: var(--lit); }
+.box .table th { background: var(--bg); font-size: max(13px, calc(var(--fs) - 1px)); }
+.box .table td { height: calc(var(--row) + 4px); }
+.box .onlyhere { padding: 0 0 0 12px; height: var(--sh); font-size: calc(var(--fs) + 1px); border-top: 1px solid var(--line); }
+.box .onlyhere .linkish { height: 100%; padding: 0 14px; border-left: 1px solid var(--line); text-decoration: none; color: var(--text); font-weight: 600; }
+.full .veil > .box { width: 100vw; height: 100vh; border: 0; }
+
+/* Nathan, 2026-12-31: no line between a group's buttons and its name, "too segmented that way" */
+.shell > header .gname { border-top: 0; }
+:root { --ribbon-h: calc(var(--ribbon-body) + var(--ribbon-name)); }
+.touch .box .rail { width: 236px; }
+.touch .box .table :is(th, td) { padding: 0 7px; }
+.touch .box .table :is(th, td):first-child { padding-left: 12px; }
+.touch .box .table td { font-size: 15px; white-space: nowrap; }
+.touch .box .endpick { height: calc(var(--row) + 4px); border-width: 0 1px; padding: 0 12px; font-size: 16px; font-weight: 600; background: none; }
+.touch .box .rail > .row button { padding: 0 4px; gap: 5px; font-size: 15px; white-space: nowrap; }
+
+/* ==== Nathan's picks on the page, 2026-12-31 ==== */
+/* on is solid blue, everywhere a button, cell, tile or chip can be on */
+.shell > header .tool.pressed, .shell > header .col button.on, .shell > header .col button.pressed, .shell > header .col button[aria-pressed='true'],
+.user .win .seg button.on, .user .win .tile.on, .box .ends .chip.on { background: var(--accent); color: #fff; box-shadow: none; }
+.user .win .tile.on .nm { color: #fff; }
+/* two that are on side by side keep a line between them */
+.shell > header .tool.pressed + .tool.pressed, .user .win .tile.on { border-color: var(--panel); }
+/* the Show switches are lit cells, no tick box */
+.shell > header .btns .grid { column-gap: 0; padding: 0; }
+.shell > header .btns .grid label.row { padding: 0 10px; justify-content: center; border-right: 1px solid var(--line); cursor: pointer; }
+.shell > header .btns .grid label.row > input[type='checkbox'] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.shell > header .btns .grid label.row:hover { background: var(--panel-2); }
+.shell > header .btns .grid label.row:has(> input:checked) { background: var(--accent); color: #fff; border-right-color: var(--panel); }
+/* button words off: the buttons close up round the icons, which keep their size */
+.icons .shell > header .tool:has(svg) > span:not(.ico) { display: none; }
+.icons .shell > header .tool { min-width: 38px; padding: 0 8px; }
+.icons .shell > header .col button:has(svg) { font-size: 0; gap: 0; padding: 0 9px; }

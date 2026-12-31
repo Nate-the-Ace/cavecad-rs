@@ -1,3 +1,4 @@
+import { Keeper } from './where.ts';
 // Keeping a person's caves safe in the browser: asking for storage that is not cleared under pressure, noticing when it is
 // nearly full, naming a full-storage error, making sure only one tab writes a cave, and noticing a tab left running an
 // older build. Everything environmental is passed in (`StorageEnv`) so the rules run under node for tests.
@@ -55,7 +56,7 @@ export function isQuotaError(e: unknown): boolean {
 }
 
 /** The sentence for a full browser. */
-export const NO_ROOM = 'This browser has no room left to keep your caves. Save a copy of the cave to a file now (Save a copy), then free some space on this computer.';
+export const noRoom = (): string => `${Keeper()} has no room left to keep your caves. Save a copy of the cave to a file now (Save a copy), then free some space.`;
 
 export type CaveLock = { held: true; release: () => void } | { held: false };
 

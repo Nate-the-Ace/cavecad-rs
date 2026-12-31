@@ -45,7 +45,8 @@ While this panel is closed or tabbed away, a slim strip at the bottom of the [Ma
 
 ### Shot settings in the Survey tab
 
-- With an instrument that does not flag legs itself, **3 close shots are a leg, 1 is a splay**: three or more consecutive close shots make a leg, any other shot is a splay. An X1 also flags legs itself and can mark a leg Backsight with its **M** button; the other instruments cannot, so a leg that comes back along the one before is taken as its backsight.
+- Every shot shows at once as a splay. When three turn out to be a leg, they fold into one.
+- With an instrument that does not flag legs itself, **3 close shots are a leg, 1 is a splay**: three or more consecutive close shots make a leg, any other shot is a splay. An X1 decides itself which shots are a leg, and can mark a leg Backsight with its **M** button; the other instruments cannot, so a leg that comes back along the one before is taken as its backsight.
 - **LRUD**: the next shots are wall dimensions of the station (aim left, right, up or down), not splays.
 - **Backsights**: take a backsight after each leg, from the new station looking back.
 - **Write at once** off: each shot waits for **Accept** in this panel before it is written.
@@ -81,7 +82,7 @@ Under **Instrument log** at the bottom, capture connects to any Bluetooth device
 | **Reconnecting…** | The link dropped. | Wait, or move closer to the instrument. |
 | "Waiting for a shot…" | Connected, but no shot yet. | Take a shot on the instrument. |
 | "After this station's shot." under **Passage at** | Passage sizes need a station with a shot. | Take the shot, then fill them in. |
-| "Splays now" | Close shots are waiting to become a leg or splays. | Press **Splays now** to count them as splays. |
+| "Splays now" | With LRUD on, close shots are waiting to become a leg or walls. | Press **Splays now** to count them as walls. |
 | "N shots from the instrument's memory: not in the notebook." | The instrument kept shots taken while it was not connected, maybe on another day. | Press **Add at** the station to write them there, or **Discard**. |
 | Take shot is greyed out | The panel is not ready for a shot. | Check the From and To names, and the instruction line. |
 

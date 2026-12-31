@@ -226,6 +226,25 @@ ok(la.opsSent > 0 && la.bytesSent > 0, 'stats count sent ops and bytes');
   ok(!ih.p.eng.ops.has('{"id":"z","set":"y"}'), "app: the hub takes nothing from another cave");
 }
 
+// the hub's pings say which trip it is on; a client hears it, a hub never takes a client's
+{
+  queue.length = 0;
+  const heard: string[] = [];
+  const on = (name: string, trip: string) => {
+    const p = phone(name, 'TRIPS', base);
+    p.ex = new PeerExchange({ engine: p.eng, cave: 'TRIPS', tag: name, adopt: false, trip: () => trip, onTrip: (t) => heard.push(`${name} ${t}`), send: (to, text) => queue.push({ from: name, to, text }) });
+    return p;
+  };
+  const th = on('th', 'trip-9');
+  const tc = on('tc', 'trip-2');
+  connect(th, tc);
+  run();
+  th.ex.ping(1);
+  tc.ex.ping(1);
+  run();
+  ok(heard.join() === 'tc trip-9', `the joining phone hears the hub's trip, not the other way (${heard.join()})`);
+}
+
 if (bad) {
   console.log(`${bad} failed`);
   process.exit(1);

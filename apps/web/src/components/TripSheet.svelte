@@ -92,7 +92,7 @@
 
 {#if page}
   <div class="veil" role="presentation" onclick={finish}></div>
-  <div class="sheet" class:phone={phone.on} role="dialog" aria-label="Trip">
+  <div class="sheet dwin" class:phone={phone.on} role="dialog" aria-label="Trip">
     <header><b>Trip</b><button class="done" onclick={finish}>Done</button></header>
     <label class="row"><span class="lab">Name</span><input value={page.name} maxlength="200" onchange={(e) => field('name', e.currentTarget.value)} /></label>
     <label class="row"><span class="lab">Date</span><input type="date" value={page.date} onchange={(e) => field('date', e.currentTarget.value)} /></label>
@@ -125,21 +125,21 @@
   .sheet {
     position: fixed; z-index: 61; top: 12vh; left: 50%; transform: translateX(-50%); width: min(460px, calc(100vw - 32px));
     display: flex; flex-direction: column; gap: 8px; padding: 12px; box-sizing: border-box;
-    background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--sq, 10px); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   }
   .sheet.phone {
     top: auto; bottom: 0; left: 0; right: 0; transform: none; width: auto; max-height: 85vh; overflow-y: auto;
-    padding: var(--p-pad) var(--p-pad) calc(var(--p-pad) + env(safe-area-inset-bottom)); gap: var(--p-gap); border-radius: 12px 12px 0 0;
+    padding: var(--p-pad) var(--p-pad) calc(var(--p-pad) + env(safe-area-inset-bottom)); gap: var(--p-gap); border-radius: var(--sq, 12px 12px 0 0);
   }
   header { display: flex; align-items: center; justify-content: space-between; }
   .row { display: flex; gap: 8px; align-items: center; }
   .row > :not(.lab) { flex: 1 1 auto; min-width: 0; }
-  .lab { flex: 0 0 56px; color: var(--muted); font-size: 12px; }
-  input, select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); box-sizing: border-box; }
+  .lab { flex: 0 0 56px; color: var(--muted); font-size: var(--small, 12px); }
+  input, select { font: inherit; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); color: var(--text); box-sizing: border-box; }
   .phone input, .phone select { min-height: var(--p-row); font-size: var(--p-font-input); }
-  .done { min-width: 72px; background: var(--accent); border: 1px solid var(--accent); color: var(--on-accent, #fff); font-weight: 600; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
-  .hint { margin: 0; font-size: 12px; color: var(--muted); }
-  .warn { margin: 0; font-size: 12px; color: var(--warn); }
+  .done { min-width: 72px; background: var(--accent); border: 1px solid var(--accent); color: var(--on-accent, #fff); font-weight: 600; border-radius: var(--sq, 6px); padding: 4px 10px; cursor: pointer; }
+  .hint { margin: 0; font-size: var(--small, 12px); color: var(--muted); }
+  .warn { margin: 0; font-size: var(--small, 12px); color: var(--warn); }
   .row > input.short { flex: 0 0 80px; }
-  .use { font: inherit; font-size: 12px; padding: 3px 8px; border: 1px solid var(--accent); border-radius: 6px; background: none; color: var(--accent); cursor: pointer; }
+  .use { font: inherit; font-size: var(--small, 12px); padding: 3px 8px; border: 1px solid var(--accent); border-radius: var(--sq, 6px); background: none; color: var(--accent); cursor: pointer; }
 </style>

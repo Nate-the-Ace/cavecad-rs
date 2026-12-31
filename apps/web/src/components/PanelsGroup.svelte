@@ -39,7 +39,7 @@
 
 <div class="tools" role="group" aria-label="Panels">
   {#each buttons as [id, Icon] (id)}
-    <button class="tool" data-tour={`tool-${PANELS[id].title}`} class:pressed={!!panelState.open[id]} aria-pressed={!!panelState.open[id]} tabindex={measure ? -1 : 0} onclick={() => togglePanel(id)}>
+    <button class="tool" title={PANELS[id].title} data-tour={`tool-${PANELS[id].title}`} class:pressed={!!panelState.open[id]} aria-pressed={!!panelState.open[id]} tabindex={measure ? -1 : 0} onclick={() => togglePanel(id)}>
       <Icon size={22} strokeWidth={1.6} />
       <span>{PANELS[id].title}</span>
     </button>
@@ -72,13 +72,7 @@
 </div>
 
 <style>
-  .tools { display: flex; align-items: center; gap: 4px; height: 100%; }
-  .tool { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 58px; box-sizing: border-box; height: calc(var(--ribbon-body) - 1px); justify-content: center; overflow: hidden; padding: 4px 8px; background: none; border: 0; border-radius: var(--radius); cursor: pointer; font-size: 12px; color: var(--text); }
   .sizes { position: absolute; left: 0; top: 0; display: flex; visibility: hidden; pointer-events: none; white-space: nowrap; }
-  .tool:hover { background: var(--panel-2); }
-  .tool.pressed { background: var(--accent-bg); }
-  .panelsmenu { position: fixed; z-index: 101; width: 200px; box-sizing: border-box; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / 0.3); max-height: 70vh; overflow: auto; }
-  .panelsmenu button { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 8px; background: none; border: 0; border-radius: var(--radius); color: var(--text); cursor: pointer; font: inherit; font-size: 13px; text-align: left; }
-  .panelsmenu button:hover { background: var(--panel-2); }
+  .panelsmenu { width: 200px; }
   .tick { display: inline-grid; place-items: center; width: 14px; color: var(--accent); }
 </style>

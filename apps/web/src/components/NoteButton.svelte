@@ -4,6 +4,7 @@
   // (`survey.standing`) on the session's trip, saved as one undo step in `scope`. While recording it is a red Stop, and
   // the red bar (RecordingBar.svelte, shown by the phone shell) shows the station, the level and the time; surveying
   // keeps working. When it stops the note is saved and its sheet opens (VoiceNoteSheet.svelte, shown by the phone shell).
+  import { Keeper } from '../lib/where';
   import { Mic, Square } from '@lucide/svelte';
   import type { Scope } from '../lib/engine';
   import { survey } from '../lib/survey.svelte';
@@ -54,7 +55,7 @@
     class:rec={recorder.on}
     aria-pressed={recorder.on}
     aria-label={recorder.on ? 'Stop recording' : `Record a voice note at ${at || 'the station'}`}
-    title={!able ? 'This browser cannot record voice notes' : phonePrefs.holdToTalk ? 'Hold while you talk' : recorder.on ? 'Stop recording' : station ? `Record a voice note at ${station.label}` : 'Record a voice note at the station you stand at'}
+    title={!able ? `${Keeper()} cannot record voice notes here` : phonePrefs.holdToTalk ? 'Hold while you talk' : recorder.on ? 'Stop recording' : station ? `Record a voice note at ${station.label}` : 'Record a voice note at the station you stand at'}
     disabled={!able || (!recorder.on && !at)}
     onclick={() => void act('click')}
     onpointerdown={(e) => {
@@ -80,5 +81,5 @@
   .note button.rec { background: #d92d20; border-color: #d92d20; color: #fff; font-weight: 600; }
   .note button:disabled { opacity: 0.35; }
   .msg .retry { margin-left: 6px; min-height: 0; padding: 2px 8px; }
-  .msg { position: absolute; bottom: 100%; right: 0; z-index: 5; width: max-content; max-width: 260px; padding: 4px 8px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
+  .msg { position: absolute; bottom: 100%; right: 0; z-index: 5; width: max-content; max-width: 260px; padding: 4px 8px; border-radius: var(--sq, 6px); background: var(--panel); border: 1px solid var(--line); font-size: var(--small, 12px); }
 </style>

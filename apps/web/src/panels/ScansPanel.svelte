@@ -6,6 +6,7 @@
   // stations its spots are matched to (`engine.scanPageTrips`, never stored); the Notebook and this panel share the
   // current trip, so turning to a trip brings up a page matched to it and picking a page of one trip turns the notebook
   // to it. A page's matches, outlines and looks are kept on one trip (`engine.scanHolder`): where, not which trips.
+  import { keeper } from '../lib/where';
   import { ask } from '../lib/ask';
   import { onDestroy, untrack } from 'svelte';
   import { ChevronDown, ChevronRight, ImagePlus, Folder, FolderCog, Check, Scissors, X } from '@lucide/svelte';
@@ -533,7 +534,7 @@
     {/if}
     {#if (isDesktop() || !onServer(menu.row.path)) && !(menu.row.kind === 'file' && menuPages.length > 1)}
       <hr />
-      <button role="menuitem" title="Shows the real location on your computer, not the copy this browser keeps" onclick={() => menu && reveal(menu.row.path)}>{revealLabel(os)}</button>
+      <button role="menuitem" title="Shows the real location on your computer, not the copy {keeper()} keeps" onclick={() => menu && reveal(menu.row.path)}>{revealLabel(os)}</button>
     {/if}
     <hr />
     <button role="menuitem" onclick={() => fold('', false)}>Expand all folders</button>
@@ -644,7 +645,7 @@
       {#if pages.total}<div class="kept" role="status">Uploading scans: {pages.sent} of {pages.total}</div>{/if}
       {#if pages.problem}<div class="kept err" role="alert"><span>{pages.problem}</span><button class="dismiss" aria-label="Dismiss this message" title="Dismiss" onclick={() => (pages.problem = '')}><X size={12} /></button></div>{/if}
       {#if localOnly.length && room.role !== 'watcher'}
-        <div class="kept" title={caveOnServer() ? 'These pages were read from a folder on this computer and are not kept with the cave yet, so your other devices and people you share the cave with do not see them.' : 'These pages were read from a folder on this computer and are not kept with the cave yet. Keep them to have them in this browser with the cave and inside its file.'}>
+        <div class="kept" title={caveOnServer() ? 'These pages were read from a folder on this computer and are not kept with the cave yet, so your other devices and people you share the cave with do not see them.' : 'These pages were read from a folder on this computer and are not kept with the cave yet. Keep them to have them with the cave and inside its file.'}>
           {localOnly.length} page{localOnly.length === 1 ? ' is' : 's are'} only on this computer.
         </div>
       {/if}

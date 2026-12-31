@@ -63,14 +63,14 @@
   .brand { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 16px; color: var(--text-strong); }
   h1 { margin: 0; font-size: 22px; color: var(--text-strong); letter-spacing: -0.02em; text-align: center; }
   .sub { margin: 0; color: var(--muted); text-align: center; }
-  .doc { flex: 1; min-height: 0; width: min(720px, 100%); display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .doc { flex: 1; min-height: 0; width: min(720px, 100%); display: flex; flex-direction: column; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: var(--sq, 12px); }
   .prog { height: 3px; background: var(--panel-2); }
   .prog i { display: block; height: 100%; background: var(--accent); }
   .txt { flex: 1; overflow: auto; padding: 6px 24px 20px; line-height: 1.55; }
   .txt h2 { font-size: 15px; margin: 22px 0 6px; color: var(--text-strong); }
   .txt p, .txt li { margin: 6px 0; }
   .txt ul { padding-left: 20px; margin: 6px 0; }
-  .meta { color: var(--muted); font-size: 12px; margin-top: 14px; }
+  .meta { color: var(--muted); font-size: var(--small, 12px); margin-top: 14px; }
   .foot { width: min(720px, 100%); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
   .spacer { flex: 1; min-width: 160px; }
   /* a phone: the hint on its own line, then Decline and I agree side by side, I agree the wider */
@@ -82,5 +82,5 @@
   .btn { padding: 10px 18px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--panel-2); font-weight: 600; cursor: pointer; font: inherit; font-weight: 600; color: var(--text); }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
   .btn:disabled { opacity: 0.45; cursor: not-allowed; }
-  .card { margin: auto; max-width: 420px; display: grid; gap: 10px; justify-items: center; text-align: center; padding: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .card { margin: auto; max-width: 420px; display: grid; gap: 10px; justify-items: center; text-align: center; padding: 24px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--sq, 12px); }
 </style>

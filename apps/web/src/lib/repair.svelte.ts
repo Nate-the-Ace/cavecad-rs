@@ -12,6 +12,7 @@
 // The first two are exact, so they are not asked about: whatever they find is put back at once (`repairWhatIsSure`, and
 // after every later look in a copy). The window then says what was done and lists what could not be saved; the step by
 // step view of the section is behind its Details.
+import { Keeper } from './where';
 import { engine, type DamagePlanData, type RepairSection, type RepairStep } from './engine';
 import { cave, changed } from './cave.svelte';
 import { journalImages, keptBytes, noteRepaired, shelf, storeOpenCave, type RecoveryReport } from './shelf.svelte';
@@ -176,7 +177,7 @@ async function fromBytes(bytes: Uint8Array, source: string, from = source): Prom
 export async function lookInKeptCopies(): Promise<number> {
   const from = origin();
   if (!from) {
-    say('This browser keeps no other copy of this cave.');
+    say(`${Keeper()} keeps no other copy of this cave.`);
     return 0;
   }
   return (

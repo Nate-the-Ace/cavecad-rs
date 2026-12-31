@@ -34,7 +34,7 @@ export type Msg =
   | { t: 'want-cave' }
   | { t: 'sync' }
   | { t: 'cave'; cave: string; ops: unknown[] }
-  | { t: 'ping'; rssi: number | null; n: number; count: number; digest: string };
+  | { t: 'ping'; rssi: number | null; n: number; count: number; digest: string; trip?: string };
 
 export type LinkStats = {
   id: string;
@@ -120,6 +120,10 @@ export type ExchangeOptions = {
    *  link is refused and `onOtherCave` says so; nobody's cave is replaced. */
   adopt?: boolean;
   onOtherCave?: (link: string, theirs: string) => void;
+  /** The trip this phone is on (a hub tells it with each ping, so the others join that trip). */
+  trip?: () => string;
+  /** The hub's trip, with each of its pings (a client only). */
+  onTrip?: (trip: string) => void;
   /** The engine's edit count: with `fromSnapshot`, the cave is read again only when it moved. */
   revision?: () => number;
 };
@@ -245,7 +249,8 @@ export class PeerExchange {
     if (this.o.fromSnapshot) this.flush();
     const count = this.store.size;
     const digest = this.digest();
-    for (const l of this.links.values()) this.sendMsg(l.id, { t: 'ping', rssi: l.rssi, n, count, digest });
+    const trip = this.o.trip?.() || undefined;
+    for (const l of this.links.values()) this.sendMsg(l.id, { t: 'ping', rssi: l.rssi, n, count, digest, ...(l.role === 'hub' && trip ? { trip } : {}) });
   }
 
   setRssi(id: string, rssi: number): void {
@@ -357,6 +362,7 @@ export class PeerExchange {
         }
         if (!same) l.sameSince = null;
         l.same = same;
+        if (l.role === 'client' && l.caughtUp && m.trip) this.o.onTrip?.(m.trip);
         return;
       }
     }

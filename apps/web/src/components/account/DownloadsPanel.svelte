@@ -21,7 +21,7 @@
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && onclose()} />
 <div class="back" role="presentation" onclick={onclose}></div>
-<div class="panel" role="dialog" aria-modal="true" aria-label="Get the desktop app">
+<div class="panel dwin" role="dialog" aria-modal="true" aria-label="Get the desktop app">
   <h2>Get the desktop app</h2>
   {#if manifest}<p class="hint">Version {manifest.version}</p>{/if}
   {#if error}<p class="hint bad">{error}</p>{/if}
@@ -48,15 +48,15 @@
 
 <style>
   .back { position: fixed; inset: 0; background: rgb(0 0 0 / 0.3); z-index: 90; }
-  .panel { position: fixed; z-index: 91; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; color: var(--text); }
+  .panel { position: fixed; z-index: 91; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(460px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 20px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--sq, 12px); color: var(--text); }
   h2 { margin: 0; font-size: 18px; color: var(--text-strong); }
   .item { display: flex; flex-direction: column; gap: 4px; }
   .btn { display: block; text-align: center; padding: 8px 12px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); text-decoration: none; cursor: pointer; font: inherit; }
   .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
-  .hint { margin: 0; color: var(--muted); font-size: 12px; }
+  .hint { margin: 0; color: var(--muted); font-size: var(--small, 12px); }
   .bad { color: var(--danger); }
   h3 { margin: 8px 0 0; font-size: 14px; color: var(--text-strong); }
-  .tag { font-size: 11px; font-weight: normal; padding: 1px 6px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
+  .tag { font-size: var(--small, 11px); font-weight: normal; padding: 1px 6px; border-radius: var(--sq, 8px); background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
   details .item { margin-top: 6px; }
   .row { display: flex; justify-content: flex-end; }
 </style>

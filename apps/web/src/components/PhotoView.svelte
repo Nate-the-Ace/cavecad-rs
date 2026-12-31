@@ -257,7 +257,7 @@
 
 <style>
   .full { position: fixed; inset: 0; z-index: 30; display: flex; flex-direction: column; background: #111; color: #fff; outline: none; touch-action: pan-y; }
-  header { display: flex; justify-content: space-between; align-items: center; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; font-size: 13px; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: calc(6px + env(safe-area-inset-top)) 10px 6px; font-size: var(--fs, 13px); }
   header button, footer button { min-height: 44px; display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; color: #fff; font: inherit; cursor: pointer; }
   .pic { flex: 1; min-height: 0; display: grid; place-items: center; overflow: hidden; }
   .vwrap { position: relative; grid-area: 1 / 1; }
@@ -266,17 +266,17 @@
   .player { width: 100%; height: 100%; }
   .player :global(video) { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
   .pic img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; }
-  .miss { width: 80%; height: 50%; display: grid; place-items: center; border-radius: 8px; background: repeating-linear-gradient(135deg, #2a2a2a 0 6px, #333 6px 12px); color: #aaa; font-size: 12px; }
-  .text { padding: 12px; font-size: 12px; line-height: 1.6; }
+  .miss { width: 80%; height: 50%; display: grid; place-items: center; border-radius: var(--sq, 8px); background: repeating-linear-gradient(135deg, #2a2a2a 0 6px, #333 6px 12px); color: #aaa; font-size: var(--small, 12px); }
+  .text { padding: 12px; font-size: var(--small, 12px); line-height: 1.6; }
   .text b { font-size: 14px; }
   .dim { color: #aaa; }
-  .more { align-self: flex-end; margin: 0 12px; padding: 4px; border-radius: 10px; background: #222; }
+  .more { align-self: flex-end; margin: 0 12px; padding: 4px; border-radius: var(--sq, 10px); background: #222; }
   .more button { min-height: 44px; display: flex; align-items: center; gap: 8px; padding: 0 14px; border: 0; background: none; font: inherit; cursor: pointer; }
-  .msg { margin: 0 12px; font-size: 12px; color: #ffb4a8; }
-  .ask { margin: 0 12px; padding: 10px; border-radius: 10px; background: #222; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .msg { margin: 0 12px; font-size: var(--small, 12px); color: #ffb4a8; }
+  .ask { margin: 0 12px; padding: 10px; border-radius: var(--sq, 10px); background: #222; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .ask p { margin: 0; width: 100%; }
   .ask button { min-height: 40px; padding: 0 12px; }
-  footer { display: flex; justify-content: space-around; padding: 10px 0 calc(18px + env(safe-area-inset-bottom)); font-size: 13px; }
+  footer { display: flex; justify-content: space-around; padding: 10px 0 calc(18px + env(safe-area-inset-bottom)); font-size: var(--fs, 13px); }
   footer button { flex: 1; justify-content: center; }
   footer .dots { flex: none; min-width: 44px; }
   .rm { color: #ff6b5a; }
@@ -284,5 +284,5 @@
   .clipbar :global(.track) { flex: 1; width: auto; }
   .clipbar :global(.mp) { flex: 1; }
   .clipbar :global(.time) { color: #aaa; }
-  .trimdone { min-height: 40px; padding: 0 14px; border: 0; border-radius: 20px; background: #f5c542; color: #111; font: inherit; font-weight: 600; }
+  .trimdone { min-height: 40px; padding: 0 14px; border: 0; border-radius: var(--sq, 20px); background: #f5c542; color: #111; font: inherit; font-weight: 600; }
 </style>

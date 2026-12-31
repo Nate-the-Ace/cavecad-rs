@@ -171,7 +171,7 @@
 
 {#if surface.dialog}
   <div class="veil" role="presentation" onclick={close}>
-    <div class="box" role="dialog" aria-modal="true" aria-label="Surface Data" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.key === 'Escape' && !picker && close()}>
+    <div class="box dwin" role="dialog" aria-modal="true" aria-label="Surface Data" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={(e) => e.key === 'Escape' && !picker && close()}>
       <h2>Surface Data</h2>
       {#if problem}<p class="err" role="alert">{problem}</p>{/if}
       {#if status}
@@ -225,19 +225,19 @@
 <style>
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: grid; place-items: center; z-index: 50; }
   .find { font: inherit; padding: 6px 12px; min-height: 36px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--panel-2); color: var(--text); cursor: pointer; }
-  .box { width: min(480px, 92vw); max-height: 92vh; overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; outline: none; box-sizing: border-box; }
+  .box { width: min(480px, 92vw); max-height: 92vh; overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--sq, 10px); padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; outline: none; box-sizing: border-box; }
   h2 { margin: 0; font-size: 17px; }
-  .where { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+  .where { display: flex; flex-direction: column; gap: 4px; font-size: var(--fs, 13px); }
   .warn { color: var(--danger); }
   .muted { color: var(--muted); }
-  fieldset { border: 1px solid var(--line); border-radius: 8px; display: flex; gap: 16px; padding: 6px 10px 8px; font-size: 13px; }
+  fieldset { border: 1px solid var(--line); border-radius: var(--sq, 8px); display: flex; gap: 16px; padding: 6px 10px 8px; font-size: var(--fs, 13px); }
   fieldset label { display: flex; align-items: center; gap: 6px; }
-  legend { font-size: 12px; color: var(--muted); padding: 0 4px; }
-  .note { margin: 0; font-size: 13px; }
-  .err { margin: 0; color: var(--danger); font-size: 12px; }
-  .report { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+  legend { font-size: var(--small, 12px); color: var(--muted); padding: 0 4px; }
+  .note { margin: 0; font-size: var(--fs, 13px); }
+  .err { margin: 0; color: var(--danger); font-size: var(--small, 12px); }
+  .report { margin: 0; padding-left: 18px; font-size: var(--fs, 13px); display: flex; flex-direction: column; gap: 2px; }
   .row { display: flex; justify-content: flex-end; gap: 8px; }
-  button { font: inherit; font-size: 13px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; }
+  button { font: inherit; font-size: var(--fs, 13px); padding: 6px 14px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); color: var(--text); cursor: pointer; }
   button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
   button.link { align-self: flex-start; padding: 2px 0; border: 0; background: none; color: var(--accent); }
   button:disabled { opacity: 0.5; cursor: default; }

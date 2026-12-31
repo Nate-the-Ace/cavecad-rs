@@ -80,6 +80,6 @@
 
 <style>
   .ov { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; pointer-events: none; } /* over the depth tint */
-  .tog { position: absolute; right: 8px; bottom: 44px; z-index: 2; min-height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.6); background: rgba(0, 0, 0, 0.45); color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+  .tog { position: absolute; right: 8px; bottom: 44px; z-index: 2; min-height: 32px; padding: 0 10px; border-radius: var(--sq, 16px); border: 1px solid rgba(255, 255, 255, 0.6); background: rgba(0, 0, 0, 0.45); color: #fff; font: inherit; font-size: var(--small, 12px); cursor: pointer; }
   .tog.on { background: #2563eb; border-color: #2563eb; }
 </style>

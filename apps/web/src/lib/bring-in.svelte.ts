@@ -3,6 +3,7 @@
 // own cave); yours is the shelf cave whose name the copy carries. The rules and the words are in bring-in.ts; the
 // engine does the merge (engine.bringIn). Undo bring-in is the copy kept just before it (shelf.svelte.ts), never a
 // panel's undo. Phones never open the window (they learn the folded index and bring later files in by themselves).
+import { inHere, keeper } from './where';
 import { changed, unsaved } from './cave.svelte';
 import { engine, type BringInPreview, type BringInTie } from './engine';
 import { closeOpenCave, openKept } from './caves';
@@ -215,7 +216,7 @@ export async function runBringIn(): Promise<string | null> {
     }
     changed();
     if (!(await storeOpenCave()))
-      return fail(`${w.theirs.name} came into ${w.yours.name}, but it could not be kept: ${shelf.problem || 'the browser would not keep it'}. ${w.theirs.name} stays on the shelf and the copy of ${w.yours.name} from before is kept; press Bring in again to retry.`);
+      return fail(`${w.theirs.name} came into ${w.yours.name}, but it could not be kept: ${shelf.problem || `${keeper()} would not keep it`}. ${w.theirs.name} stays on the shelf and the copy of ${w.yours.name} from before is kept; press Bring in again to retry.`);
     beforeHeld.delete(w.yours.id);
     const kept = await keepCopyFiles(w.yours.id, w.copyId, w.theirs.id, w.theirs.from || 'another device');
     if (kept.written.length) {
@@ -307,7 +308,7 @@ export async function undoBringIn(yoursId: string): Promise<string> {
     const newest = home ? await keptBytes(yoursId) : null;
     if (home && newest) await writeHome(home, newest).catch(() => {});
     await reopen();
-    return `Nothing was undone: ${rec.name} could not be put back in this browser's storage.`;
+    return `Nothing was undone: ${rec.name} could not be put back ${inHere()}.`;
   }
   const copyBack = copyThere && (await untrashCave(u.copyId));
   forgetFolded(deviceStore(), u.theirCaveId);

@@ -183,6 +183,12 @@ A selected line shows grips the way AutoCAD shows a polyline's: a square on each
 - **No always-visible helper or instruction text.** No tips under lists, "Click … for …" lines, paragraphs under switches or empty-state essays. Where a control is not obvious, fix the control: a clearer name or a lucide icon, an empty state that is itself the action button, a `title` tooltip on the desktop (never the only way to learn something essential), the panel's ? Handbook link. Status that needs action ("2 to check", errors, warnings) and data labels stay.
 - **Flat line icons (lucide, `@lucide/svelte`) only.** No emoji or text glyphs as icons (▶ ⚠ ★ ✓ ▸ ▾ ‹ › ⋯ × and the like). Reactions people send each other (presence emoji, `lib/presence.svelte.ts`) are messages, not icons, and stay. A menu switch is `checked` on its `MenuEntry`, drawn with a tick icon.
 
+- **Sharp corners, and tabs that join what they open** (Nathan, 2026-12-31). Controls have square corners: buttons, fields,
+  menus, chips, switches, sheets, windows (no `border-radius`; the phone's `--p-radius` goes to 0 as its screens are redone).
+  Only round things stay round: a person's avatar, the X1's connection button beside it, status dots. A choice between views
+  of one canvas (Plan, Profile, Section) is a row of rectangular tabs, never buttons: full height of the bar, the open tab in
+  the canvas's own colour with no line between them (`.views` in `components/PadCave.svelte`).
+
 - **Questions go through `ask`** (`apps/web/src/lib/ask.ts`), always awaited: never call `confirm`. In the desktop app Tauri's dialog plugin makes `window.confirm` give a promise, so `if (confirm(...))` is always yes and the thing is done before the person answers. `npm run test:ask` holds this.
 
 ## Active panel tabs (Nathan, 2026-12-23)
@@ -203,6 +209,12 @@ command that can only be done in it (Pick entrance on the Map). A pick may turn
 panels that are already open (the Cross Section turns to the picked station), never open them. Every caller of `showPanel`
 is listed with its reason in `tests/panels-stay-put.check.ts` (`npm run test:panelsstayput`), which fails on a new one.
 The tutorial is the one exception: it uses its own arrangement and puts the person's back.
+
+## Desktop look and the Cave Shelf (Nathan, 2026-12-31)
+
+The desktop's look (spec `docs/superpowers/specs/2026-12-31-desktop-look-design.md`) hangs on classes `App.svelte` puts on `<html>`: `desk` (the docked layout), `roomy` and `nowords` (Settings > Display: Size, Button text). Sizes are tokens on `:root.desk` in `app.css` (`--row`, `--fs`, `--small`, `--sq` ...); shared shapes are in `desk.css` (`strip`, `menu-rows`, `dwin`), the ribbon in `ribbon.css`, the shelf in `shelf.css`. The phone and the in-cave screen must not change with it: write `border-radius: var(--sq, 6px)` and `font-size: var(--small, 11px)`, where the fallback is theirs. `docs/prototypes/tools/desktop-look/guard.mjs` photographs both for comparing.
+
+The Cave Shelf's window is laid out as CaveStudio's shelf: caves as tabs down the left, All caves or one cave's page beside them, and a bar at the foot that acts on what is picked. Its pictures are drawn from `lines` in the cave's summary (`crates/cave-shelf`; derived, whole decimetres from the cave's own corner), from the side when a cave is deeper than it is wide. Groups of caves are the person's own (`lib/cave-groups.ts`, `cavecad.cavegroups`, server pref key `cavegroups`): never written in a cave. `CaveShelf embedded` is the phone's list and keeps its own look.
 
 ## Mock up the interface before building it (standing rule from Nathan, 2026-12-11)
 

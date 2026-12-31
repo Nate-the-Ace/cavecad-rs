@@ -3,6 +3,7 @@
 // files themselves live in OPFS (surface-files.ts) and travel inside the .cavecad file.
 // Coordinates and URLs are never logged: they locate the cave.
 
+import { Keeper } from './where';
 import { engine, type GeoStatus, type Scope, type SurfaceLayers, type SurfacePlan, type SurfaceRecord } from './engine';
 import { download, load, requestKey, store, type Part } from './surface-files';
 import type { SurfaceParts } from './cavefile';
@@ -206,7 +207,7 @@ export async function fetchSurface(want: { photo: boolean; elevation: boolean },
   const stale = () => cave.opened !== opened || engine.docSerial() !== serial;
   const gone = { ok: false, lines: [CAVE_CHANGED] };
   const lines: string[] = [];
-  const sessionOnly = ' (This browser would not keep it on the device, so it lasts until the page closes; saving the cave keeps it in the file.)';
+  const sessionOnly = ` (${Keeper()} would not keep it on the device, so it lasts until the page closes; saving the cave keeps it in the file.)`;
   let ground = NaN;
   let photo: Uint8Array | null = null;
   let tiff: Uint8Array | null = null;

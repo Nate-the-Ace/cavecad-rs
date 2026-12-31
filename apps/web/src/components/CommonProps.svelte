@@ -297,7 +297,7 @@
 </div>
 
 <style>
-  .common { display: flex; flex-direction: column; gap: 4px; width: 100%; font-size: 12px; }
+  .common { display: flex; flex-direction: column; gap: 4px; width: 100%; font-size: var(--small, 12px); }
   .none { margin: 6px 0; color: var(--muted); }
   .edges { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 10px; width: 100%; }
   .cell { display: flex; align-items: center; gap: 4px; white-space: nowrap; min-width: 0; }
@@ -305,12 +305,12 @@
   .cell :global(.field) { flex: 1 1 0; min-width: 0; }
   .cell :global(.field input) { flex: 1 1 0; width: auto; min-width: 2.6em; }
   .cell :global(.field label) { flex: none; }
-  .cell .chk { flex: none; font-size: 11px; gap: 3px; }
+  .cell .chk { flex: none; font-size: var(--small, 11px); gap: 3px; }
   .items { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
   .common :global(.field) { gap: 4px; }
   .common :global(.field label) { min-width: 30px; }
   .items :global(input[inputmode]) { width: 4.6em; }
-  .common :global(input::placeholder) { color: var(--muted); font-size: 10px; letter-spacing: -0.2px; }
+  .common :global(input::placeholder) { color: var(--muted); font-size: var(--small, 10px); letter-spacing: -0.2px; }
   .common :global(.msg) { display: none; }
   .press { display: inline-flex; align-items: center; gap: 6px; min-height: var(--p-hit, 30px); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); font: inherit; cursor: pointer; touch-action: manipulation; }
   .press[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
@@ -321,15 +321,15 @@
   .note { display: flex; flex-direction: column; gap: 2px; width: 100%; color: var(--muted); }
   .note textarea { width: 100%; box-sizing: border-box; min-height: 52px; max-height: 40vh; resize: none; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); font: inherit; font-size: var(--p-font-input, 16px); line-height: 1.3; }
   .num { display: inline-flex; align-items: center; gap: 4px; }
-  .num input { width: 4.6em; height: 26px; padding: 0 6px; text-align: right; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); font: inherit; }
+  .num input { width: 4.6em; height: 26px; padding: 0 6px; text-align: right; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); color: var(--text); font: inherit; }
   .sel, .rng, .clr { display: flex; align-items: center; gap: 8px; color: var(--muted); }
   .sel { width: 100%; }
   .sel select { flex: 1 1 0; min-width: 0; height: 28px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); font: inherit; font-size: var(--p-font-input, 16px); }
   .rng { flex-direction: column; align-items: stretch; gap: 2px; flex: 1 1 140px; min-width: 120px; }
   .rng b { color: var(--text); font-weight: 600; }
   .rng input { margin: 0; accent-color: var(--accent); }
-  .clr input[type='color'] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
-  .small { font: inherit; font-size: 12px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); }
+  .clr input[type='color'] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); }
+  .small { font: inherit; font-size: var(--small, 12px); padding: 3px 9px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); color: var(--text); }
   .small:disabled { opacity: 0.5; }
   .small.ico { display: inline-grid; place-items: center; min-width: 32px; min-height: 32px; padding: 0; }
   .rng b.byk { color: var(--muted); font-weight: normal; font-style: italic; }
@@ -337,24 +337,24 @@
   .clr input.hex { width: 8ch; font: inherit; }
   .undos { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .undo { display: inline-flex; gap: 2px; }
-  .msg { color: var(--danger); font-size: 11px; }
-  .err { color: var(--danger); font-size: 12px; }
+  .msg { color: var(--danger); font-size: var(--small, 11px); }
+  .err { color: var(--danger); font-size: var(--small, 12px); }
   .none { color: var(--muted); font-style: normal; }
   .num b { color: var(--text); font-weight: 600; }
   .ticks { display: flex; flex-direction: column; gap: 4px; width: 100%; }
-  .chk.part { outline: 1px dashed var(--accent); outline-offset: 2px; border-radius: 4px; }
-  .warnline { flex-basis: 100%; color: var(--warn); font-size: 12px; display: flex; align-items: center; gap: 4px; }
+  .chk.part { outline: 1px dashed var(--accent); outline-offset: 2px; border-radius: var(--sq, 4px); }
+  .warnline { flex-basis: 100%; color: var(--warn); font-size: var(--small, 12px); display: flex; align-items: center; gap: 4px; }
   .dis { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }
   fieldset.dis:disabled :is(input, select, button, label, textarea) { opacity: 0.5; }
-  .why { flex-basis: 100%; color: var(--muted); font-size: 11px; }
+  .why { flex-basis: 100%; color: var(--muted); font-size: var(--small, 11px); }
   input.linked::placeholder { color: var(--accent); }
   /* the essentials' numbers: one row, each box sharing the width */
   .irow { display: grid; gap: 6px; width: 100%; align-items: center; }
   .irow :global(.field) { min-width: 0; gap: 3px; }
   .irow :global(.field .box) { height: 30px; box-sizing: border-box; font-size: var(--p-font-input, 16px); }
   .irow .num.in { display: flex; min-width: 0; gap: 2px; color: var(--muted); }
-  .num.in .box { display: flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; height: 30px; box-sizing: border-box; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); font-size: var(--p-font-input, 16px); }
+  .num.in .box { display: flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; height: 30px; box-sizing: border-box; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); font-size: var(--p-font-input, 16px); }
   .num.in .box i { flex: none; font-style: normal; color: var(--muted); }
   .num.in .box input { flex: 1 1 0; width: auto; min-width: 0; height: auto; padding: 0; border: 0; background: none; font-size: inherit; }
-  .hint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+  .hint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: var(--small, 12px); }
 </style>

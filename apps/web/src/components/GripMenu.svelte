@@ -10,7 +10,7 @@
 </script>
 
 {#if gripMenu.open}
-  <div class="grip-menu" role="menu" tabindex="-1" aria-label="This grip" style:left="{x}px" style:top="{y}px" bind:clientWidth={w} bind:clientHeight={h} onpointerenter={() => overGripMenu(true)} onpointerleave={() => overGripMenu(false)}>
+  <div class="grip-menu menu-rows" role="menu" tabindex="-1" aria-label="This grip" style:left="{x}px" style:top="{y}px" bind:clientWidth={w} bind:clientHeight={h} onpointerenter={() => overGripMenu(true)} onpointerleave={() => overGripMenu(false)}>
     {#each gripMenu.items as item (item.id)}
       <!-- (the press is kept from taking the keyboard off the view: Undo, Delete and Escape go on working there after a pick) -->
       <button role="menuitem" title={item.hint} data-grip-action={item.id} onpointerdown={(e) => e.preventDefault()} onmousedown={(e) => e.preventDefault()} onclick={() => pickGripItem(item.id)}>{item.label}</button>
@@ -19,7 +19,7 @@
 {/if}
 
 <style>
-  .grip-menu { position: fixed; z-index: 44; display: flex; flex-direction: column; min-width: 130px; padding: 3px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
-  button { font: inherit; font-size: 13px; text-align: left; padding: 4px 10px; border: 0; border-radius: 4px; background: none; color: var(--text); cursor: pointer; white-space: nowrap; }
+  .grip-menu { position: fixed; z-index: 44; display: flex; flex-direction: column; min-width: 130px; padding: 3px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--sq, 6px); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
+  button { font: inherit; font-size: var(--fs, 13px); text-align: left; padding: 4px 10px; border: 0; border-radius: var(--sq, 4px); background: none; color: var(--text); cursor: pointer; white-space: nowrap; }
   button:hover { background: var(--accent); color: #fff; }
 </style>

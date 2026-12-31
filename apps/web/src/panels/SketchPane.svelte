@@ -747,11 +747,11 @@ import { planFrame } from '../lib/snap-types';
 </section>
 
 <style>
-  .pane { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--panel); color: var(--text); font-size: 12px; }
+  .pane { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; background: var(--panel); color: var(--text); font-size: var(--small, 12px); }
   header { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--line); min-height: 34px; }
   header .st { min-width: 3.5em; text-align: center; font-weight: 600; }
   .sp { flex: 1; }
-  select { font: inherit; font-size: 12px; padding: 4px 6px; min-height: 30px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); }
+  select { font: inherit; font-size: var(--small, 12px); padding: 4px 6px; min-height: 30px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); }
   button.ic { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 30px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); cursor: pointer; padding: 0; touch-action: manipulation; }
   button.ic.on { border-color: var(--accent); color: var(--accent); }
   .canvas { flex: 1; min-height: 0; position: relative; }

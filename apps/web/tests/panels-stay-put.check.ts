@@ -25,6 +25,7 @@ const ASKED: Record<string, [number, string]> = {
   'lib/context-items.ts': [2, 'Show on the map and Cross section here, in the right-click menu'],
   'lib/pattern-focus.svelte.ts': [1, 'Edit pattern…'],
   'lib/media-play.svelte.ts': [1, 'View, or Play on a clip shown nowhere'],
+  'lib/pad-cave.svelte.ts': [1, 'the In cave switch, which is worked on the Map'],
   'lib/handbook-open.ts': [1, 'a Handbook link'],
   'lib/tour-ui.ts': [5, "the tutorial, on its own arrangement (the person's comes back after)"],
   'lib/handbook-shot.ts': [1, 'the Handbook picture tool'],

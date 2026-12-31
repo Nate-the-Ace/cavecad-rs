@@ -44,24 +44,24 @@
 {#if lastSync.open}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: Escape closes it (keys) -->
   <div class="back" onclick={() => (lastSync.open = false)}></div>
-  <div class="sheet" class:phone={phone.on} role="dialog" aria-modal="true" aria-label="What came in">
+  <div class="sheet dwin" class:phone={phone.on} role="dialog" aria-modal="true" aria-label="What came in">
     <h3>What came in</h3>
     <ul>
       {#each lastSync.details as line}<li>{line}</li>{/each}
     </ul>
-    <button class="done" onclick={() => (lastSync.open = false)}>Done</button>
+    <div class="foot"><button class="done" onclick={() => (lastSync.open = false)}>Done</button></div>
   </div>
 {/if}
 
 <style>
-  .syncbar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 10px; max-width: min(720px, calc(100vw - 32px)); padding: 6px 8px 6px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 18px rgb(0 0 0 / 0.2); font-size: 13px; color: var(--text); }
+  .syncbar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 70; display: flex; align-items: center; gap: 10px; max-width: min(720px, calc(100vw - 32px)); padding: 6px 8px 6px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 18px rgb(0 0 0 / 0.2); font-size: var(--fs, 13px); color: var(--text); }
   .msg { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .link { flex: none; background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font-size: 13px; text-decoration: underline; }
+  .link { flex: none; background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font-size: var(--fs, 13px); text-decoration: underline; }
   .x { flex: none; display: inline-flex; background: none; border: 0; padding: 2px; cursor: pointer; color: var(--muted); }
   .back { position: fixed; inset: 0; z-index: 80; background: rgb(0 0 0 / 0.3); }
   .sheet { position: fixed; z-index: 81; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, calc(100vw - 32px)); max-height: 70vh; overflow: auto; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 10px 30px rgb(0 0 0 / 0.3); color: var(--text); }
   .sheet.phone { top: auto; bottom: 0; transform: translateX(-50%); width: 100vw; max-height: 80vh; border-radius: var(--radius) var(--radius) 0 0; }
   h3 { margin: 0 0 8px; font-size: 15px; }
-  ul { margin: 0 0 12px; padding-left: 18px; font-size: 13px; line-height: 1.5; }
+  ul { margin: 0 0 12px; padding-left: 18px; font-size: var(--fs, 13px); line-height: 1.5; }
   .done { float: right; }
 </style>

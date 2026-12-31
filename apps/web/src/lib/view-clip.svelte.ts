@@ -22,9 +22,12 @@ const views = new Map<string, ClipView>();
 
 /** Registers a view; returns the call that takes it away. */
 export function registerClipView(name: 'map' | 'profile' | 'section', view: ClipView): () => void {
+  const was = views.get(name); // the dock's own panel, while the in-cave screen has another
   views.set(name, view);
   return () => {
-    views.delete(name);
+    if (views.get(name) !== view) return;
+    if (was) views.set(name, was);
+    else views.delete(name);
   };
 }
 

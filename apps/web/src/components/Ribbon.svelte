@@ -60,7 +60,10 @@
   import { byGroup } from '../lib/properties';
   import { loadSubjects, sharedProps } from '../lib/property-defs';
   import DrawingScale from './DrawingScale.svelte';
+  import LinkButton from './LinkButton.svelte';
   import UserMenu from './UserMenu.svelte';
+  import CaveSwitch from './CaveSwitch.svelte';
+  import { inCaveHere } from '../lib/pad-cave.svelte';
   import PresenceBar from './PresenceBar.svelte';
   import { unreadRooms } from '../lib/room-notes.svelte';
   import RoomStatus from './RoomStatus.svelte';
@@ -339,7 +342,7 @@
       return out;
     }
     // Fold as few groups as will fit, and among those the ones furthest right (the leftmost groups are the ones used most).
-    const need = shownGroups.reduce((n, _, i) => n + w(i), 0) - (barW - 20);
+    const need = shownGroups.reduce((n, _, i) => n + w(i), 0) - (barW);
     if (need <= 0) return out;
     const can = shownGroups.map((_, i) => i).filter(foldable).slice(-14);
     let best = -1;
@@ -368,7 +371,7 @@
     return out;
   });
   /** Pixels left when every group is shown in full: a group that can show more of itself (Panels) is given them. */
-  const spare = $derived(collapsed.size ? 0 : Math.max(0, barW - 20 - shownGroups.reduce((n, g) => n + (widths[groupKey(g)] ?? 0), 0)));
+  const spare = $derived(collapsed.size ? 0 : Math.max(0, barW - shownGroups.reduce((n, g) => n + (widths[groupKey(g)] ?? 0), 0)));
   // When even folding every group that can fold still leaves the bar too wide (a narrow window with many groups), the
   // rightmost groups that can fold go behind one More button, placed last: as few as needed, so the leftmost keep
   // their own buttons. A group that never folds (`keep`) never goes in. Its popup lists each group under its name.
@@ -376,7 +379,7 @@
   const overflow = $derived.by(() => {
     const out = new Set<number>();
     const shown = (i: number) => (collapsed.has(i) ? FOLDED : (widths[groupKey(shownGroups[i])] ?? 0));
-    const room = barW - 20;
+    const room = barW;
     let total = shownGroups.reduce((n, _, i) => n + shown(i), 0);
     if (!barW || total <= room) return out;
     total += FOLDED; // the More button itself
@@ -446,7 +449,7 @@
   <div class="grid">
     {#if g.custom}<g.custom {...(g.props ?? {})} />{/if}
     {#each g.items as item}
-      <button class="tool" data-tour={`tool-${item.label}`} class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title} role="menuitem" onclick={() => { item.run(); openAt = null; }}>
+      <button class="tool" data-tour={`tool-${item.label}`} class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title ?? item.label} role="menuitem" onclick={() => { item.run(); openAt = null; }}>
         <item.icon size={16} strokeWidth={1.6} />
         <span>{item.label}</span>
       </button>
@@ -459,7 +462,7 @@
     <div class="btns">
       {#if g.custom}<g.custom {...(g.props ?? {})} {...(g.grows ? { spare } : {})} />{/if}
       {#each g.items as item}
-        <button class="tool" data-tour={`tool-${item.label}`} class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title} onclick={item.run}>
+        <button class="tool" data-tour={`tool-${item.label}`} class:pressed={item.pressed?.()} disabled={item.disabled?.()} title={item.title ?? item.label} onclick={item.run}>
           <span class="ico"><item.icon size={22} strokeWidth={1.6} />{#if item.badge?.()}<b class="badge" aria-label="{item.badge?.()} new">{item.badge?.()}</b>{/if}</span>
           <span>{item.label}</span>
         </button>
@@ -471,16 +474,17 @@
 
 <svelte:window onkeydown={keys} onpointerdown={outside} onresize={() => (openAt = null)} />
 
-<header>
+<header class="rib">
   <nav class="tabs">
     {#each Object.keys(tabs) as t}
       <button class:on={t === active} data-tour={`tab-${t}`} onclick={() => (active = before = t)}>{t}</button>
     {/each}
-    {#each listed as t, i (t.id)}
-      <button class="ctx" class:first={i === 0} data-tour={t.id === CONTEXT ? 'tab-context' : `tab-panel-${t.id.slice(PANEL_PREFIX.length)}`} class:on={active === t.id} onclick={() => (active = t.id)}>{t.label}</button>
+    {#each listed as t (t.id)}
+      <button class="ctx" data-tour={t.id === CONTEXT ? 'tab-context' : `tab-panel-${t.id.slice(PANEL_PREFIX.length)}`} class:on={active === t.id} onclick={() => (active = t.id)}>{t.label}</button>
     {/each}
     <div class="account">
       {#if can('server')}<PresenceBar /><RoomStatus />{/if}
+      {#if inCaveHere}<CaveSwitch /><LinkButton />{/if}
       <UserMenu />
     </div>
   </nav>
@@ -547,31 +551,11 @@
 </header>
 
 <style>
-  header { background: var(--panel); }
-  .tabs { display: flex; gap: 2px; padding: 6px 10px 0; align-items: flex-end; }
+  /* everything else about how the ribbon looks is in src/ribbon.css */
   .account { margin-left: auto; align-self: center; display: flex; align-items: center; min-width: 0; }
-  .tabs button { background: none; border: 0; padding: 6px 14px; color: var(--muted); border-radius: var(--radius) var(--radius) 0 0; cursor: pointer; }
-  .tabs button.ctx { color: var(--accent); box-shadow: inset 0 2px 0 var(--accent); }
-  .tabs button.ctx.first { margin-left: 10px; }
-  .tabs button.on { color: var(--text); background: var(--accent-bg); font-weight: 500; }
-  .bar { position: relative; display: flex; box-sizing: border-box; height: var(--ribbon-h); overflow: hidden; padding: 6px 10px; border-top: 1px solid var(--line); }
-  section { display: flex; flex-direction: column; align-items: center; height: 100%; padding: 0 12px; border-right: 1px solid var(--line); }
-  .btns { display: flex; align-items: center; gap: 4px; height: var(--ribbon-body); overflow: hidden; }
   .ico { position: relative; display: grid; place-items: center; }
   .badge { position: absolute; top: -5px; right: -9px; min-width: 15px; height: 15px; padding: 0 3px; box-sizing: border-box; border-radius: 8px; background: var(--danger); color: #fff; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }
-  .tool { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 58px; box-sizing: border-box; height: calc(var(--ribbon-body) - 1px); justify-content: center; overflow: hidden; padding: 4px 8px; background: none; border: 0; border-radius: var(--radius); cursor: pointer; font-size: 12px; }
-  .tool:hover { background: var(--panel-2); }
-  .tool:disabled { opacity: 0.45; cursor: default; background: none; }
-  .tool:active, .tool.pressed { background: var(--accent-bg); }
-  .gname { height: var(--ribbon-name); line-height: var(--ribbon-name); font-size: 11px; color: var(--muted); white-space: nowrap; }
-  section.collapsed { width: 96px; box-sizing: border-box; padding: 0 8px; }
-  .measure { position: absolute; left: 0; top: 0; display: flex; visibility: hidden; pointer-events: none; white-space: nowrap; height: 100%; padding: 6px 10px; box-sizing: border-box; }
-  .more { position: fixed; z-index: 100; /* over dockview's sashes (99) */ width: 330px; box-sizing: border-box; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgb(0 0 0 / 0.3); max-height: 70vh; overflow: auto; }
-  .more h4 { margin: 8px 4px 4px; font-size: 11px; font-weight: 500; color: var(--muted); }
-  .more h4:first-child { margin-top: 2px; }
-  .more .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; }
-  .more .grid > .tool, .more :global(.tools) > :global(.tool) { flex-direction: row; justify-content: flex-start; gap: 8px; min-width: 0; height: 30px; padding: 4px 10px; font-size: 13px; text-align: left; }
-  .more :global(.tools) { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; height: auto; grid-column: 1 / -1; }
-  .more .grid > :global(div) { grid-column: 1 / -1; }
-  .empty { color: var(--muted); margin: 0; align-self: center; }
+  section.collapsed { width: 96px; }
+  section.collapsed .tool { flex: 1 1 auto; min-width: 0; width: 100%; padding: 0 4px; }
+  .empty { color: var(--muted); margin: 0 12px; align-self: center; }
 </style>

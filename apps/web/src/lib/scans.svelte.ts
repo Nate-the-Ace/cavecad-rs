@@ -6,6 +6,7 @@
 // written into its `scans/`. Pages read from a folder on this machine some other way (a cave's own `scans/` folder,
 // the copy kept from before pages were kept per cave) show too, with a way to keep them with the cave. A trip links
 // a page by its path. Opening, starting or closing a cave lets go of every page of the last one (`clearScans`).
+import { keeper } from './where';
 import { untrack } from 'svelte';
 import { baseName, isDesktop, listScansNative, pickFolderNative, readScanNative, revealNative, trashScanNative, typeOf, writeScanNative } from './desktop';
 import { folderOff, isDerived, isHiddenPage, pageKey, type HeldPage, scanKind, shownPages, type ScanKind } from './scan-tree';
@@ -526,7 +527,7 @@ async function offerCopy(opened: number, key: string): Promise<void> {
     for (const p of copy.found.keys()) fromLocal.add(p);
     const m = await storeLocal(key, copy.found);
     if (!m) await forgetCopy();
-    scans.message = m || `The scans this browser kept from ${copy.name} are now kept with this cave.`;
+    scans.message = m || `The scans ${keeper()} kept from ${copy.name} are now kept with this cave.`;
   } else {
     scans.restored = true;
     scans.keptBytes = copy.bytes;

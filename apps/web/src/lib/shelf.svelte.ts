@@ -9,7 +9,9 @@ import { cave, changed, markSaved, unsaved } from './cave.svelte';
 import { FAULT_WHY, fault, readOnly } from './readonly';
 import { carryOfOpenCave, checkSentence, fileCheck, openCaveLocked } from './openfile';
 import { engine, loadBuildInfo, loadEngine, type CaveSummary } from './engine';
-import { COPIES, NO_ROOM, recheckDue, acquireCave, browserEnv, ensurePersistent, isQuotaError, isStale, replacedCopy, roomFor, type CaveLock, type Copy, type CopyStamps, type StorageState } from './storage-guard';
+import { COPIES, noRoom, recheckDue, acquireCave, browserEnv, ensurePersistent, isQuotaError, isStale, replacedCopy, roomFor, type CaveLock, type Copy, type CopyStamps, type StorageState } from './storage-guard';
+import { documentsFolderNative, folderExistsNative } from './desktop';
+import { Keeper, movedWithApp } from './where';
 import { zip, type ZipEntry } from './zip';
 import { currentHome, folder, type Home } from './cavefolder.svelte';
 import type { Dir } from './folder-handle';
@@ -21,6 +23,7 @@ import { adopt, ownerForNew, visibleTo } from './shelf-owner';
 import { pack, unpack } from './cavefile';
 import { healedFile } from './cavedb';
 import { refreshIdentity } from './identity';
+import { drawable } from './shelf-view';
 import { journalDrop, journalTail, type JournalKey } from './journal';
 import { headOfOps, type CopyOf } from './bring-in';
 
@@ -915,7 +918,7 @@ async function storeNow(source: string, serial: number): Promise<boolean> {
     const bytes = await pack({ name: rec.name, image, carry });
     if (!warnedLow && roomFor(shelf.storage, bytes.length * 3) === 'low') {
       warnedLow = true;
-      engine.log('warn', 'file', 'This browser is nearly out of room for saved caves. Save a copy of your caves to files soon (Back up all caves).');
+      engine.log('warn', 'file', `${Keeper()} is nearly out of room for saved caves. Save a copy of your caves to files soon (Back up all caves).`);
     }
     // The save this one replaces moves down as an earlier copy only when it was read whole just now and its changes
     // check out. A damaged one never pushes a good copy out.
@@ -929,9 +932,9 @@ async function storeNow(source: string, serial: number): Promise<boolean> {
     if (fault.message) shelf.problem = FAULT_WHY;
     else if (isQuotaError(e)) {
       shelf.full = true; // the cave stays in memory; autosave waits until there is room (retryStorage)
-      shelf.problem = NO_ROOM;
+      shelf.problem = noRoom();
     } else {
-      shelf.problem = 'This browser would not keep the cave (storage is blocked). Save a file to be safe.';
+      shelf.problem = `${Keeper()} would not keep the cave (storage is blocked). Save a file to be safe.`;
       engine.log('error', 'file', `The cave was not kept: ${e instanceof Error ? e.message : String(e)}`);
     }
     return false;
@@ -1079,7 +1082,17 @@ async function putHandle(id: string, handle: Dir) {
 export async function homeOf(rec: ShelfRecord): Promise<Home | null> {
   const h = rec.home;
   if (!h) return null;
-  if (h.path) return { kind: 'path', path: h.path, file: h.file, label: h.label };
+  if (h.path) {
+    // the app was installed again: its folders came along, but under a new path
+    if (h.path.includes('/Containers/Data/Application/')) {
+      const label = h.path.split('/Documents/')[1] || h.label; // what the Files app shows, not the container's path
+      const docs = await documentsFolderNative().catch(() => null);
+      const now = docs && movedWithApp(h.path, docs);
+      if (now && (await folderExistsNative(now).catch(() => false))) return { kind: 'path', path: now, file: h.file, label };
+      return { kind: 'path', path: h.path, file: h.file, label };
+    }
+    return { kind: 'path', path: h.path, file: h.file, label: h.label };
+  }
   try {
     const d = await db();
     const handle = await new Promise<Dir | null>((resolve) => {
@@ -1181,6 +1194,24 @@ export async function summaryOf(rec: ShelfRecord): Promise<CaveSummary | null> {
 }
 
 /**
+ * Works out the summaries kept before the shelf had pictures again, one cave at a time, so each shows its own. A cave
+ * that was saved, or taken off the shelf, while its file was read is left as it now is.
+ */
+export async function redrawSummaries(still: () => boolean): Promise<void> {
+  for (const old of listed(shelf.records)) {
+    if (!still()) return;
+    if (old.damage || (old.summary && (old.summary.empty || drawable(old.summary)))) continue;
+    const text = await dxfOf(old.id).catch(() => null);
+    const summary = text ? (isNative(text) ? engine.shelfSummarizeNative(text) : engine.shelfSummarize(text)) : null;
+    const rec = shelf.records.find((r) => r.id === old.id);
+    if (!summary || !rec || rec.updated !== old.updated) continue;
+    const next = { ...rec, summary };
+    await put(next, null).catch(() => {}); // shown, if not remembered
+    shelf.records = shelf.records.map((r) => (r.id === rec.id ? next : r));
+  }
+}
+
+/**
  * The `cave_id` written in a kept cave's file. A record kept before cave ids were noted is read once from its file and
  * remembered. '' when the file cannot be read (it is tried again next time).
  */
@@ -1238,17 +1269,29 @@ export async function shelfRoomIds(): Promise<Set<string>> {
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** An edit is stored after this long a pause... */
+const QUIET_MS = 1200;
+/** ...and never later than this, however busy it stays (an X1's scan sends shots faster than any pause). */
+const LATEST_MS = 5000;
+/** When the oldest edit still waiting must be stored (0: none waits). */
+let dueBy = 0;
 
-/** After an edit, stores the open cave once things have been quiet for a moment (call when `cave.version` changes). */
+/** After an edit, stores the open cave once things have been quiet for a moment, or have been busy for a while (call when `cave.version` changes). */
 export function autosaveSoon() {
   if (!cave.hasCave || !(shelf.currentId || shelf.sample) || !unsaved() || shelf.full) return;
   clearTimeout(timer);
-  timer = setTimeout(() => void storeOpenCave(), 1200);
+  const now = Date.now();
+  dueBy ||= now + LATEST_MS;
+  timer = setTimeout(() => {
+    dueBy = 0;
+    void storeOpenCave();
+  }, Math.max(0, Math.min(QUIET_MS, dueBy - now)));
 }
 
 /** Stores the open cave now (before the page closes or another cave opens). */
 export async function flush() {
   clearTimeout(timer);
+  dueBy = 0;
   if (cave.hasCave && (shelf.currentId || shelf.sample) && unsaved()) await storeOpenCave();
   else await saving; // a save already on its way finishes first
 }

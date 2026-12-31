@@ -1,5 +1,6 @@
 <script lang="ts">
   // The Scans panel's contextual tab (spec 2026-12-23-panel-tabs): Add, Tools, Place, List, Matches and Go to.
+  import { inHere } from '../../lib/where';
   import { BookOpen, Check, CloudUpload, Crosshair, FolderOpen, ImagePlus, Scissors } from '@lucide/svelte';
   import { cave } from '../../lib/cave.svelte';
   import { addScans, align, reopenRemembered, scans, trimming, uploadLocal } from '../../lib/scans.svelte';
@@ -17,7 +18,7 @@
 {#if part === 'add'}
   <div class="col">
     <div class="row">
-      <button class="btn" data-tour="scans-add" disabled={watcher} onclick={() => void addScans()} title={`Add scan pages (pictures or PDFs, or a whole folder of them) to this cave. ${caveOnServer() ? 'They are kept with the cave on the CaveCAD server, so your other devices and anyone you share it with see them too. ' : 'They are kept with the cave in this browser, and go inside its file when you save it. '}You can also drop them on the Scans panel.`}><ImagePlus size={14} /> Add scans…</button>
+      <button class="btn" data-tour="scans-add" disabled={watcher} onclick={() => void addScans()} title={`Add scan pages (pictures or PDFs, or a whole folder of them) to this cave. ${caveOnServer() ? 'They are kept with the cave on the CaveCAD server, so your other devices and anyone you share it with see them too. ' : `They are kept with the cave ${inHere()}, and go inside its file when you save it. `}You can also drop them on the Scans panel.`}><ImagePlus size={14} /> Add scans…</button>
     </div>
     <div class="row">
       <button class="btn" disabled={watcher || !scans.remembered} onclick={() => void reopenRemembered()} title={scans.remembered ? `Read “${scans.remembered}” again` : 'Read the folder you used last time again'}><FolderOpen size={14} /> Reopen folder</button>
@@ -64,7 +65,7 @@
       <label class="row" title="Show only the pages that still need attention"><input type="checkbox" bind:checked={scansView.hideDone} disabled={!scans.shown.length} /> Hide complete <span class="n">{scansView.done}/{scans.shown.length}</span></label>
     </div>
     <div class="row">
-      <button class="btn" disabled={watcher || !scansView.localOnly || !!pages.total} onclick={() => void uploadLocal()} title={caveOnServer() ? 'Keep the pages read from a folder on this computer with the cave, so your other devices and people you share it with see them' : 'Keep the pages read from a folder on this computer in this browser with the cave and inside its file'}><CloudUpload size={14} /> Keep with cave</button>
+      <button class="btn" disabled={watcher || !scansView.localOnly || !!pages.total} onclick={() => void uploadLocal()} title={caveOnServer() ? 'Keep the pages read from a folder on this computer with the cave, so your other devices and people you share it with see them' : 'Keep the pages read from a folder on this computer with the cave and inside its file'}><CloudUpload size={14} /> Keep with cave</button>
     </div>
   </div>
 {:else if part === 'matches'}
@@ -85,14 +86,5 @@
 {/if}
 
 <style>
-  .col { display: flex; flex-direction: column; gap: 4px; justify-content: center; height: 100%; font-size: 12px; overflow: hidden; }
-  .row { display: flex; align-items: center; gap: 6px; height: 22px; color: var(--text); white-space: nowrap; }
-  label.row { gap: 4px; }
-  .n { color: var(--muted); font-size: 11px; }
-  select { height: 22px; max-width: 160px; box-sizing: border-box; padding: 0 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font: inherit; }
-  select:disabled { opacity: 0.4; }
-  .btn { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; background: none; border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); font: inherit; cursor: pointer; }
-  .btn:hover:not(:disabled) { background: var(--panel-2); }
-  .btn:disabled { opacity: 0.4; cursor: default; }
-  .btn.on { background: var(--accent-bg); border-color: var(--accent); }
+  select { max-width: 160px; }
 </style>

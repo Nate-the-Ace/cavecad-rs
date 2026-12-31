@@ -1,5 +1,6 @@
 // The 3D canvas: camera, orbit controls and drawing of a cave scene. Z is up, y is north.
 // It knows nothing about documents: it receives a `Scene` from the Rust engine and draws it.
+import { compassTurn } from '../compass';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
@@ -439,6 +440,12 @@ export class CaveView {
         this.fingerAt.set(e.pointerId, { x: e.pageX, y: e.pageY });
         this.twistAngle = null; // a finger more or less: the twist starts again from here
         if (this.fingers.size >= 2) {
+          if (this.dragging) {
+            // the first finger had picked a section up: it goes back where it was
+            this.liveOffsets.delete(this.dragging.id);
+            this.dragging = null;
+            this.requestRender();
+          }
           if (this.liveLine || this.lineEdit || this.eraser.active) {
             // A second finger: that was the start of a pinch or pan, not a line. The gesture goes to the orbit controls.
             this.liveLine = null;
@@ -613,7 +620,8 @@ export class CaveView {
           this.requestRender();
           return;
         }
-        const id = this.dragSections ? this.sectionAt(e.clientX, e.clientY) : null;
+        // a second finger is a pinch, wherever it lands: it never picks a section up
+        const id = this.dragSections && this.fingers.size < 2 ? this.sectionAt(e.clientX, e.clientY) : null;
         if (!id) {
           this.pressLine(e);
           return;
@@ -894,7 +902,11 @@ export class CaveView {
 
   // ---- sizing ------------------------------------------------------------------------------
 
-  resize(w: number, h: number) {
+  /** Takes a new size. `keepScale`: the cave keeps its size on screen and more or less of it shows, drawn at once so no
+   *  blank frame is seen; otherwise the same height of cave is fitted to the new height. */
+  resize(w: number, h: number, keepScale = false) {
+    const grew = keepScale && this.height > 1 ? Math.max(1, h) / this.height : 1;
+    const half = this.visibleHalfHeight() * grew;
     this.width = Math.max(1, w);
     this.height = Math.max(1, h);
     this.renderer.setSize(this.width, this.height, false);
@@ -910,8 +922,10 @@ export class CaveView {
     for (const c of this.guideGroup.children) ((c as LineSegments2).material as LineMaterial).resolution.set(this.width, this.height);
     this.persp.aspect = this.width / this.height;
     this.persp.updateProjectionMatrix();
-    this.setOrthoHeight(this.visibleHalfHeight());
-    this.requestRender();
+    if (grew !== 1 && this.camera === this.persp) this.persp.position.sub(this.controls.target).multiplyScalar(grew).add(this.controls.target);
+    this.setOrthoHeight(half);
+    if (keepScale) this.renderNow();
+    else this.requestRender();
   }
 
   // ---- projection --------------------------------------------------------------------------
@@ -1178,6 +1192,45 @@ export class CaveView {
     this.camera.position.copy(target).add(offset);
     this.controls.update();
     this.requestRender();
+  }
+
+  /** Where north is on the screen, in radians clockwise from up. */
+  get north(): number {
+    // the way up the screen on the ground: ahead of a tilted camera, its own up when it looks straight down
+    const ahead = this.cameraOffset.negate().normalize();
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    const g = Math.hypot(ahead.x, ahead.y) > 0.05 ? ahead : up;
+    return -Math.atan2(g.x, g.y);
+  }
+
+  /** Where the compass's turn under way ends, so quick taps each count. */
+  private compassGoal = { north: 0, until: 0 };
+
+  /** A tap on the compass: turns the view about the middle of the screen until north is up, or a quarter turn on when it
+   *  is square already (`compassTurn`). A plan turns flat, at the same size and place; any other view swings to Top.
+   *  Nothing while the view is locked. */
+  faceNorth() {
+    if (this.locked) return;
+    const off = this.cameraOffset;
+    if (!off.length() || off.z / off.length() < 0.999) return this.snapTo(HOME_DIR);
+    const from = this.north;
+    const began = performance.now();
+    const at = began < this.compassGoal.until ? this.compassGoal.north : from;
+    const goal = at + compassTurn(at);
+    this.compassGoal = { north: goal, until: began + 280 };
+    // from where it is now: the rest of a turn under way and this one
+    const turn = goal - at + Math.atan2(Math.sin(at - from), Math.cos(at - from));
+    let done = 0;
+    const step = (now: number) => {
+      const t = Math.max(0, Math.min(1, (now - began) / 280));
+      const want = turn * (1 - Math.pow(1 - t, 3));
+      const r = this.canvas.getBoundingClientRect();
+      this.twistBy(want - done, r.left + r.width / 2, r.top + r.height / 2);
+      done = want;
+      if (t < 1) this.anim = requestAnimationFrame(step);
+    };
+    cancelAnimationFrame(this.anim);
+    this.anim = requestAnimationFrame(step);
   }
 
   /** Turns the camera around the cave: `dAzimuth` about the vertical axis, `dPolar` toward or away

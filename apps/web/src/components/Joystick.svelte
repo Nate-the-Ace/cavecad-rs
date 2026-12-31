@@ -43,7 +43,7 @@
   .thumb { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%;
     background: var(--accent, #2b7de9); box-shadow: 0 2px 6px #0004; transition: transform 0.12s ease-out; }
   .stick.active .thumb { transition: none; }
-  .lab { position: absolute; font-size: 11px; opacity: 0.6; pointer-events: none; }
+  .lab { position: absolute; font-size: var(--small, 11px); opacity: 0.6; pointer-events: none; }
   .lab.t { top: 6px; left: 50%; transform: translateX(-50%); }
   .lab.l { left: 8px; top: 50%; transform: translateY(-50%); }
 </style>

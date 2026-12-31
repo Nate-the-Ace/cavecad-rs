@@ -120,6 +120,9 @@ pub struct FeatureHit {
     pub label: String,
 }
 
+/// Why a shot is held when no trip is open.
+const NO_TRIP_HELD: &str = "No trip is open: the shots wait here.";
+
 /// A held thing as the screen shows it, for the Accept card.
 #[derive(Clone, Debug, Serialize)]
 pub struct HeldView {
@@ -270,8 +273,14 @@ pub struct Session {
     state: SessionState,
     auto: bool,
     groups_legs: bool,
+    /// The instrument says itself which shots are a leg: only its word makes one.
+    leg_flag: bool,
     held: Vec<Incoming>,
     assembler: LegAssembler,
+    /// The shots each leg not written yet was made of, by its group: they were written or held as splays.
+    parts: BTreeMap<u32, Vec<Reading>>,
+    /// Goes into the next edit with what that writes (a leg takes its splays off the page in one step).
+    with_next: Vec<Action>,
     last: Option<Reading>,
     log: Vec<Entry>,
     counter: u32,
@@ -322,6 +331,9 @@ impl Session {
             state: start("", &HashSet::new(), None),
             auto: true,
             groups_legs: false,
+            leg_flag: false,
+            parts: BTreeMap::new(),
+            with_next: Vec::new(),
             held: Vec::new(),
             assembler: LegAssembler::new(),
             last: None,
@@ -391,6 +403,8 @@ impl Session {
             }
             return;
         }
+        // shots that came before any trip was open wait for Accept on this one
+        let waiting = self.trip.is_none();
         self.trip = Some(trip);
         let page = cave_notebook::page(doc, trip);
         let last = page.as_ref().and_then(|p| {
@@ -422,10 +436,13 @@ impl Session {
         self.state.to = suggest_next_prefixed(&first, &prefix, &names);
         self.state.prefix = prefix;
         self.log.clear();
-        self.held.clear();
         self.message.clear();
         self.warnings.clear();
-        self.assembler.reset();
+        if !waiting {
+            self.held.clear();
+            self.parts.clear();
+            self.assembler.reset();
+        }
     }
 
     /// The surveyor typed new station names: where they stand and where the next leg goes.
@@ -451,7 +468,12 @@ impl Session {
         } else {
             self.state.mode
         };
-        self.assembler.reset();
+        self.assembler.reset_waiting();
+    }
+
+    /// Whether the instrument flags its legs (the X1). Then only its flag makes a leg; otherwise three close shots do.
+    pub fn set_leg_flag(&mut self, on: bool) {
+        self.leg_flag = on;
     }
 
     /// The next shot (from the screen or the instrument's own button) is a feature shot: it points at something worth
@@ -529,8 +551,11 @@ impl Session {
     }
 
     /// The link went down (idle, error, unsupported): nothing held survives it.
+    /// (except what waits for a trip to be opened: it is nowhere else).
     pub fn link_down(&mut self) {
-        self.held.clear();
+        if self.trip.is_some() {
+            self.held.clear();
+        }
     }
 
     /// Disconnecting: what the grouping was waiting on is settled first.
@@ -538,7 +563,9 @@ impl Session {
         if self.groups_legs {
             self.settle_now(host);
         }
-        self.held.clear();
+        if self.trip.is_some() {
+            self.held.clear();
+        }
     }
 
     fn fail(&mut self, m: &str) -> bool {
@@ -552,7 +579,12 @@ impl Session {
         stations_in_use(host.doc())
     }
 
-    fn commit_actions(&mut self, host: &mut dyn Host, actions: Vec<Action>) -> Result<(), String> {
+    fn commit_actions(
+        &mut self,
+        host: &mut dyn Host,
+        mut actions: Vec<Action>,
+    ) -> Result<(), String> {
+        actions.append(&mut self.with_next);
         if actions.is_empty() {
             return Ok(());
         }
@@ -720,6 +752,12 @@ impl Session {
         if let Incoming::Event(LegEvent::LegUpdate { group, reading, .. }) = incoming {
             return self.refine(host, trip, *group, reading);
         }
+        let group = match incoming {
+            Incoming::Event(LegEvent::Leg { group, .. }) => Some(*group),
+            _ => None,
+        };
+        let stood = self.state.clone();
+        let splays = group.map_or_else(Vec::new, |g| self.gather(host, g));
         let taken = Self::names(host);
         let (base, decision) = match incoming {
             Incoming::Single(r) => (self.state.clone(), decide(&self.state, r)),
@@ -731,16 +769,22 @@ impl Session {
             warnings,
         } = decision;
         let Some(plan) = plan else {
+            self.with_next.clear();
+            self.state = stood;
             return self.fail(&reject.unwrap_or_else(|| "That reading cannot be used.".into()));
         };
         let written = match self.write(host, trip, &plan, &base) {
             Ok(w) => w,
-            Err(e) => return self.fail(&e),
+            Err(e) => {
+                self.with_next.clear();
+                self.state = stood;
+                return self.fail(&e);
+            }
         };
-        let group = match incoming {
-            Incoming::Event(LegEvent::Leg { group, .. }) => Some(*group),
-            _ => None,
-        };
+        self.log.retain(|e| !splays.contains(&e.n));
+        if let Some(g) = group {
+            self.parts.remove(&g);
+        }
         self.counter += 1;
         let entry = Entry {
             n: self.counter,
@@ -765,6 +809,35 @@ impl Session {
         self.message.clear();
         self.flush_walls(host, trip);
         true
+    }
+
+    /// The splays a leg was written as, shot by shot, until it was confirmed: their removal goes into the leg's own edit.
+    /// Returns their numbers in the log. If the first of them moved the surveyor on (a backsight was awaited), they
+    /// stand where they stood before it, so the leg is judged from there.
+    fn gather(&mut self, host: &dyn Host, group: u32) -> Vec<u32> {
+        let parts = self.parts.get(&group).cloned().unwrap_or_default();
+        let mut found: Vec<usize> = Vec::new();
+        for r in parts.iter().rev() {
+            let at = (0..self.log.len()).rev().find(|i| {
+                let e = &self.log[*i];
+                !found.contains(i) && e.kind == PlanKind::Splay && e.reading == *r
+            });
+            found.extend(at);
+        }
+        for i in &found {
+            if let Target::Shot(id) = &self.log[*i].target
+                && let Ok(actions) = remove_shot(host.doc(), *id)
+            {
+                self.with_next.extend(actions); // one deleted by hand since is gone already
+            }
+        }
+        if let Some(first) = found.iter().min()
+            && self.log[*first].before.awaiting.is_some()
+            && self.state.awaiting.is_none()
+        {
+            self.state = self.log[*first].before.clone();
+        }
+        found.iter().map(|i| self.log[*i].n).collect()
     }
 
     /// A leg gained a close shot: its average moved, so the readings already written are replaced.
@@ -812,7 +885,8 @@ impl Session {
 
     /// What to do with something that has arrived: write it, or hold it for Accept.
     fn handle(&mut self, host: &mut dyn Host, incoming: Incoming) {
-        if self.auto {
+        // with no trip open there is nowhere to write it: it is held, never dropped (the instrument thinks it arrived)
+        if self.auto && self.trip.is_some() {
             self.commit(host, &incoming);
             return;
         }
@@ -847,7 +921,11 @@ impl Session {
             return;
         }
         self.held.push(incoming);
-        self.message.clear();
+        if self.trip.is_none() {
+            self.fail(NO_TRIP_HELD);
+        } else {
+            self.message.clear();
+        }
     }
 
     /// A shot arrived from the instrument.
@@ -872,7 +950,27 @@ impl Session {
             self.handle(host, Incoming::Single(reading));
             return;
         }
-        for e in self.assembler.push(reading) {
+        // each shot is shown as it comes, a splay until the leg is confirmed; where splays are walls (LRUD) they wait
+        // until it is known that they are no leg, or a leg would overwrite the walls
+        let events = if self.state.mode == Mode::Lrud {
+            self.assembler.push(reading)
+        } else {
+            self.assembler.push_live(reading, self.leg_flag)
+        };
+        for e in events {
+            if let LegEvent::Leg { group, .. } = &e {
+                let parts = self.assembler.merged().to_vec();
+                // those still held for Accept become the held leg
+                for r in &parts {
+                    let at = self.held.iter().rposition(
+                        |h| matches!(h, Incoming::Event(LegEvent::Splay { reading }) if reading == r),
+                    );
+                    if let Some(i) = at {
+                        self.held.remove(i);
+                    }
+                }
+                self.parts.insert(*group, parts);
+            }
             self.handle(host, Incoming::Event(e));
         }
     }
@@ -887,6 +985,10 @@ impl Session {
     /// Writes the oldest held thing (the Accept button).
     pub fn accept(&mut self, host: &mut dyn Host) {
         if self.held.is_empty() {
+            return;
+        }
+        if self.trip.is_none() {
+            self.fail(NO_TRIP_HELD);
             return;
         }
         let next = self.held.remove(0);

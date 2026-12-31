@@ -11,7 +11,7 @@
 {/if}
 
 <style>
-  .bubble { position: absolute; left: 50%; top: 62%; z-index: 70; transform: translateX(-50%); font: inherit; font-size: 20px; line-height: 1; padding: 3px 5px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 4px 12px rgb(0 0 0 / 0.3); pointer-events: none; animation: pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1); color: inherit; }
+  .bubble { position: absolute; left: 50%; top: 62%; z-index: 70; transform: translateX(-50%); font: inherit; font-size: 20px; line-height: 1; padding: 3px 5px; border-radius: var(--sq, 12px); background: var(--panel); border: 1px solid var(--line); box-shadow: 0 4px 12px rgb(0 0 0 / 0.3); pointer-events: none; animation: pop 0.35s cubic-bezier(0.2, 1.6, 0.4, 1); color: inherit; }
   button.bubble { pointer-events: auto; cursor: pointer; }
   @keyframes pop { from { transform: translateX(-50%) scale(0.2); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
   /* a raised hand asks for attention until it is lowered */

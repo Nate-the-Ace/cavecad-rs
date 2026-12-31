@@ -2,6 +2,7 @@
   // The Aliases window: every function of the app on the left, the shortcuts of the chosen one on the right. A person
   // gives a function letters to type (L, WALL) or keys to press, and may set some of its options to start with (Line
   // with Type = Wall). Changes are kept as they are made and follow the account (lib/aliases.svelte.ts).
+  import { inHere } from '../lib/where';
   import { Search, X, Plus, Undo2 } from '@lucide/svelte';
   import { untrack } from 'svelte';
   import { aliases, putShortcut, removeShortcut, resetAliases, restoreShortcut } from '../lib/aliases.svelte';
@@ -190,7 +191,7 @@
       </div>
 
       <footer>
-        <span class="sync">{member ? 'Kept with your account' : 'Kept in this browser'}</span>
+        <span class="sync">{member ? 'Kept with your account' : `Kept ${inHere()}`}</span>
         <span class="grow"></span>
         {#if confirmReset}
           <span class="ask">Forget your {changes} {changes === 1 ? 'change' : 'changes'} and go back to CaveCAD's own set?</span>
@@ -207,51 +208,54 @@
 
 <style>
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: grid; place-items: center; z-index: 50; }
-  .box { width: min(1000px, 96vw); height: min(700px, 92vh); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; outline: none; overflow: hidden; }
-  header { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--line); }
-  h2 { margin: 0; font-size: 16px; }
+  .box { width: min(1000px, 96vw); height: min(700px, 92vh); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--sq, 10px); display: flex; flex-direction: column; outline: none; overflow: hidden; }
+  header { display: flex; align-items: stretch; flex: none; height: 38px; padding: 0 0 0 14px; border-bottom: 1px solid var(--line); background: var(--bg); }
+  h2 { margin: 0; align-self: center; font-size: 16px; }
   .grow { flex: 1; }
-  .x { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+  .x { display: grid; place-items: center; width: 38px; padding: 0; border: 0; border-left: 1px solid var(--line); background: none; color: var(--muted); cursor: pointer; }
   .x:hover { background: var(--panel-2); color: var(--text); }
   .body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(260px, 340px) 1fr; }
-  aside { display: flex; flex-direction: column; gap: 8px; padding: 10px 0 0; border-right: 1px solid var(--line); min-height: 0; background: var(--bg); }
-  .find { display: flex; align-items: center; gap: 6px; margin: 0 10px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); color: var(--muted); }
-  .find input { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 6px 0; border: 0; outline: none; background: none; color: var(--text); }
-  .find:focus-within { border-color: var(--accent); }
-  .seg { display: flex; margin: 0 10px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-  .seg button { flex: 1; font-size: 12px; padding: 4px 4px; border: 0; background: var(--panel); color: var(--muted); cursor: pointer; white-space: nowrap; }
+  aside { display: flex; flex-direction: column; border-right: 1px solid var(--line); min-height: 0; background: var(--panel); }
+  .find { display: flex; align-items: center; gap: 8px; flex: none; height: 38px; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--field); color: var(--muted); }
+  .find input { flex: 1; min-width: 0; font: inherit; font-size: var(--fs, 13px); padding: 6px 0; border: 0; outline: none; background: none; color: var(--text); }
+  .find:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+  .seg { display: flex; flex: none; height: calc(var(--row) + 4px); border-bottom: 1px solid var(--line); }
+  .seg button { flex: 1 1 auto; font-size: var(--fs); padding: 0 6px; border: 0; background: none; color: var(--muted); cursor: pointer; white-space: nowrap; }
   .seg button + button { border-left: 1px solid var(--line); }
-  .seg button.pressed { background: var(--accent-bg); color: var(--text-strong); }
-  .list { flex: 1; overflow-y: auto; padding: 0 6px 10px; }
-  .group { position: sticky; top: 0; z-index: 1; padding: 8px 6px 3px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: var(--bg); }
-  .fn { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 3px 8px; border: 0; border-radius: 6px; background: none; color: var(--text); font-size: 13px; text-align: left; cursor: pointer; }
+  .seg button.pressed { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .list { flex: 1; overflow-y: auto; }
+  .group { position: sticky; top: 0; z-index: 1; padding: 5px 12px; border-bottom: 1px solid var(--line); font-size: 13px; font-weight: 500; color: var(--muted); background: var(--bg); }
+  .fn { display: flex; align-items: center; gap: 8px; width: 100%; min-height: calc(var(--row) + 2px); padding: 0 12px; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font-size: var(--fs); text-align: left; cursor: pointer; }
   .fn:hover { background: var(--panel-2); }
-  .fn.on { background: var(--accent-bg); outline: 1px solid var(--accent); outline-offset: -1px; }
+  .fn.on { background: var(--accent-bg); color: var(--text-strong); box-shadow: var(--lit); }
   .label { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chips { flex: 1; min-width: 0; display: flex; justify-content: flex-end; gap: 3px; overflow: hidden; }
-  .chip { flex: none; font-family: var(--mono); font-size: 11px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--text); line-height: 17px; }
+  .chip { flex: none; font-family: var(--mono); font-size: var(--small, 11px); padding: 0 5px; border: 1px solid var(--line); border-radius: var(--sq, 4px); background: var(--panel); color: var(--text); line-height: 17px; }
   .chip.key { color: var(--muted); }
   .chip.mine { border-color: var(--accent); }
-  .more { flex: none; font-size: 11px; color: var(--muted); line-height: 19px; }
+  .more { flex: none; font-size: var(--small, 11px); color: var(--muted); line-height: 19px; }
   section { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-  .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 14px 16px 10px; }
-  .crumb { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .head { display: flex; align-items: stretch; justify-content: space-between; gap: 12px; padding: 0 0 0 14px; border-bottom: 1px solid var(--line); }
+  .crumb { padding-top: 8px; font-size: 13px; color: var(--muted); }
   h3 { margin: 1px 0 3px; font-size: 18px; color: var(--text-strong); }
-  .hint { margin: 0; font-size: 13px; color: var(--muted); max-width: 46em; }
-  .byname { margin-top: 4px; font-size: 12px; }
+  .hint { margin: 0; font-size: var(--fs, 13px); color: var(--muted); max-width: 46em; }
+  .byname { margin-top: 4px; font-size: var(--small, 12px); }
   .byname b { font-family: var(--mono); color: var(--text); }
   .warn { color: var(--warn); }
-  .cards { flex: 1; overflow-y: auto; padding: 2px 16px 16px; display: flex; flex-direction: column; gap: 10px; }
-  .empty { margin: 8px 6px; font-size: 13px; color: var(--muted); }
-  .gone { margin: 0; font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .cards { flex: 1; overflow-y: auto; display: flex; flex-direction: column; }
+  .empty { margin: 8px 12px; font-size: var(--fs, 13px); color: var(--muted); }
+  .gone { margin: 0; font-size: var(--small, 12px); color: var(--muted); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .gone b { font-family: var(--mono); color: var(--text); }
-  footer { display: flex; align-items: center; gap: 8px; padding: 10px 12px 10px 16px; border-top: 1px solid var(--line); }
-  .sync, .ask { font-size: 12px; color: var(--muted); }
+  footer { display: flex; align-items: stretch; flex: none; height: 38px; padding-left: 14px; border-top: 1px solid var(--line); }
+  .sync, .ask { font-size: var(--small, 12px); color: var(--muted); }
   .ask { color: var(--text); }
   button { font: inherit; }
-  footer button, .go, .take { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; white-space: nowrap; }
-  .take { font-size: 12px; padding: 2px 8px; }
+  footer button, .go, .take { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 0 16px; border: 0; border-left: 1px solid var(--line); background: none; color: var(--text); font-size: var(--fs); font-weight: 600; cursor: pointer; }
+  .head > div { padding-bottom: 8px; }
+  .sync, .ask { align-self: center; }
+  .gone, .cards .empty { padding: 8px 14px; border-bottom: 1px solid var(--line); }
+  .take { min-height: var(--row); padding: 0 10px; border: 1px solid var(--line); }
   footer button:disabled { opacity: 0.5; cursor: default; }
-  .go, footer button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
-  footer button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .go, footer button.go { background: var(--accent); color: var(--on-accent); }
+  footer button.danger { background: var(--danger); color: #fff; }
 </style>

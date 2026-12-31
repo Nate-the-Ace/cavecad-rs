@@ -126,18 +126,18 @@
   .badge { align-self: flex-start; font-size: 11px; padding: 1px 6px; border-radius: 8px; background: var(--panel-2); color: var(--muted); }
   .warn { color: var(--warn, #a15c00); }
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 40; }
-  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 88%; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); background: var(--panel); border-radius: 14px 14px 0 0; box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.2); max-width: 560px; margin: 0 auto; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 88%; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); background: var(--panel); border-radius: var(--sq, 14px 14px 0 0); box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.2); max-width: 560px; margin: 0 auto; }
   header { display: flex; justify-content: space-between; align-items: center; }
   header button { min-height: 40px; padding: 0 10px; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
   header .done { font-weight: 700; }
-  img, video { width: 100%; max-height: 40vh; object-fit: contain; border-radius: 8px; background: #111; }
-  .dur { align-self: flex-end; margin-top: -6px; font-size: 12px; color: var(--muted); }
-  .offer { align-self: flex-start; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; padding: 2px 0; cursor: pointer; text-align: left; }
-  .miss { height: 140px; display: grid; place-items: center; border-radius: 8px; background: repeating-linear-gradient(135deg, var(--panel-2) 0 6px, var(--panel) 6px 12px); color: var(--muted); font-size: 12px; }
-  .f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  img, video { width: 100%; max-height: 40vh; object-fit: contain; border-radius: var(--sq, 8px); background: #111; }
+  .dur { align-self: flex-end; margin-top: -6px; font-size: var(--small, 12px); color: var(--muted); }
+  .offer { align-self: flex-start; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--small, 12px); padding: 2px 0; cursor: pointer; text-align: left; }
+  .miss { height: 140px; display: grid; place-items: center; border-radius: var(--sq, 8px); background: repeating-linear-gradient(135deg, var(--panel-2) 0 6px, var(--panel) 6px 12px); color: var(--muted); font-size: var(--small, 12px); }
+  .f { display: flex; flex-direction: column; gap: 4px; font-size: var(--small, 12px); color: var(--muted); }
   .f input, .f select { min-height: 40px; font: inherit; font-size: 15px; color: var(--text); }
-  .meta { margin: 0; font-size: 12px; color: var(--muted); }
-  .msg { margin: 0; font-size: 12px; }
+  .meta { margin: 0; font-size: var(--small, 12px); color: var(--muted); }
+  .msg { margin: 0; font-size: var(--small, 12px); }
   .clipacts { display: flex; gap: 8px; }
   .clipacts button { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; cursor: pointer; }
 </style>

@@ -84,7 +84,7 @@
 </script>
 
 <div class="panel">
-  <div class="bar">
+  <div class="bar strip">
     {#if cave.hasCave}<b>{cave.name}</b>{/if}
     {#if caveRooms.you}<span class="muted">· {roleText[caveRooms.you]}</span>{/if}
     <span class="sync" class:err={room.status === 'error'}>{syncText}</span>
@@ -212,25 +212,25 @@
 </div>
 
 <style>
-  .panel { display: flex; flex-direction: column; height: 100%; background: var(--panel); color: var(--text); font-size: 13px; }
+  .panel { display: flex; flex-direction: column; height: 100%; background: var(--panel); color: var(--text); font-size: var(--fs, 13px); }
   .bar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line); min-height: 32px; }
-  .sync { margin-left: auto; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sync { margin-left: auto; color: var(--muted); font-size: var(--small, 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sync.err { color: var(--danger); white-space: normal; }
-  button { display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: 12px; padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); cursor: pointer; }
+  button { display: inline-flex; align-items: center; gap: 5px; font: inherit; font-size: var(--small, 12px); padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); cursor: pointer; }
   button.icon { padding: 4px 6px; background: transparent; border-color: transparent; }
   button.icon:hover:not(:disabled) { background: var(--hover); }
   button.danger { color: var(--danger); }
   button:disabled { opacity: 0.5; cursor: default; }
-  input, select { font: inherit; font-size: 12px; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); color: var(--text); }
+  input, select { font: inherit; font-size: var(--small, 12px); padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); color: var(--text); }
   .note { padding: 12px; color: var(--muted); margin: 0; }
   .body { flex: 1; display: grid; grid-template-columns: minmax(130px, 34%) minmax(0, 1fr); min-height: 0; }
   .rooms { border-right: 1px solid var(--line); padding: 8px; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
-  .head { color: var(--muted); font-size: 12px; margin: 0 0 4px 2px; }
+  .head { color: var(--muted); font-size: var(--small, 12px); margin: 0 0 4px 2px; }
   .room { width: 100%; border: none; background: transparent; justify-content: flex-start; padding: 6px 8px; }
   .room:hover { background: var(--hover); }
   .room.sel { background: var(--accent-bg); color: var(--accent); }
   .rname { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .count { color: var(--muted); font-size: 11px; }
+  .count { color: var(--muted); font-size: var(--small, 11px); }
   .room.sel .count { color: var(--accent); }
   .addbtn { margin-top: 6px; justify-content: center; }
   .addroom { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
@@ -244,14 +244,14 @@
   .people { list-style: none; margin: 0 0 10px; padding: 0; }
   .people li { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); }
   .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .seat { color: var(--muted); font-size: 12px; }
+  .seat { color: var(--muted); font-size: var(--small, 12px); }
   .addguest { display: flex; gap: 6px; align-items: flex-start; }
   .pick { flex: 1; position: relative; min-width: 0; }
   .pick input { width: 100%; box-sizing: border-box; }
   .drop { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 4px 14px rgb(0 0 0 / 12%); display: flex; flex-direction: column; margin-top: 2px; }
   .drop button { border: none; border-radius: 0; background: transparent; justify-content: flex-start; padding: 6px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .drop button:hover { background: var(--hover); }
-  .muted { color: var(--muted); font-size: 12px; }
-  .sentnote { font-size: 12px; margin: 6px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .err { color: var(--danger); font-size: 12px; margin: 8px 0 0; }
+  .muted { color: var(--muted); font-size: var(--small, 12px); }
+  .sentnote { font-size: var(--small, 12px); margin: 6px 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .err { color: var(--danger); font-size: var(--small, 12px); margin: 8px 0 0; }
 </style>

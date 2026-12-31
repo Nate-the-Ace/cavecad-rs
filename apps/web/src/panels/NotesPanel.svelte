@@ -94,7 +94,7 @@
     if (desk) void add(e.dataTransfer?.files);
   }}
 >
-  <div class="bar">
+  <div class="bar strip">
     {#if lead}{@render lead()}{/if}
     <span class="pt">Notes {#if one}<span>{atLabel} · {here.length}</span>{/if}</span>
     {#if one}<button onclick={() => (at = '')}>All</button>{/if}
@@ -126,21 +126,21 @@
   .panel { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; outline: none; }
   .bar { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-bottom: 1px solid var(--line); flex: none; }
   .bar button { display: inline-flex; align-items: center; gap: 4px; }
-  .pt { font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .pt { font-size: var(--small, 12px); font-weight: 600; white-space: nowrap; }
   .pt span { font-weight: 400; color: var(--muted); }
   .grow { flex: 1; }
-  .msg { margin: 4px 8px; font-size: 12px; color: var(--muted); }
+  .msg { margin: 4px 8px; font-size: var(--small, 12px); color: var(--muted); }
   .body { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
-  .gh { padding: 8px 12px 2px; font-size: 11px; font-weight: 600; color: var(--muted); }
+  .gh { padding: 8px 12px 2px; font-size: var(--small, 11px); font-weight: 600; color: var(--muted); }
   .item { display: flex; gap: 10px; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--line); }
   .play { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent); color: #fff; cursor: pointer; }
   .play:disabled { background: var(--muted); opacity: 0.6; cursor: default; }
   .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; padding: 2px 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
   .txt.on b { color: var(--accent); }
-  .txt b { font-size: 13px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .txt small { font-size: 11px; color: var(--muted); }
-  .addf { margin: 10px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: 12px; }
-  .empty { margin: 10px 12px; font-size: 12px; color: var(--muted); }
+  .txt b { font-size: var(--fs, 13px); font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .txt small { font-size: var(--small, 11px); color: var(--muted); }
+  .addf { margin: 10px; min-height: 28px; display: inline-flex; align-items: center; justify-content: center; gap: 4px; font-size: var(--small, 12px); }
+  .empty { margin: 10px 12px; font-size: var(--small, 12px); color: var(--muted); }
   .compact .bar { min-height: var(--p-hit, 40px); }
   .compact .item { min-height: var(--p-row, 44px); }
 </style>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { inHere } from './lib/where';
   import { selectAllInLastView } from './lib/select-all';
   import SnapMenu from './components/SnapMenu.svelte';
   import { copyEvent, deleteSelection, pasteEvent } from './lib/view-clip.svelte';
@@ -10,6 +11,10 @@
   import { startAccountSync, syncAccountSettings } from './lib/account-sync.svelte';
   import { onMount, untrack } from 'svelte';
   import Ribbon from './components/Ribbon.svelte';
+  import PadCave from './components/PadCave.svelte';
+  import PhoneGetReady from './components/PhoneGetReady.svelte';
+  import { caveMode } from './lib/cave-mode.svelte';
+  import { padCave } from './lib/pad-cave.svelte';
   import NewCave from './components/NewCave.svelte';
   import SurfaceData from './components/SurfaceData.svelte';
   import AliasEditor from './components/AliasEditor.svelte';
@@ -29,7 +34,7 @@
   import { retryStorage } from './lib/shelf.svelte';
   import { can } from './lib/can.svelte';
   import { copyNudgeDue, outsideCopyNeeded } from './lib/storage-guard';
-  import { cave, setUnits, unsaved } from './lib/cave.svelte';
+  import { cave, option, setUnits, unsaved } from './lib/cave.svelte';
   import { guardUnload, saveCave } from './lib/files';
   import { appLabel, appVersion, saveBeforeClose, isDesktop } from './lib/desktop';
   import { installDiagnostics } from './lib/diagnostics';
@@ -45,6 +50,7 @@
   import MovedPage from './components/MovedPage.svelte';
   import { isOldJoinUrl, isOldLiveLink } from './lib/moved-link';
   import { listenForLinks } from './lib/desktop';
+  import { showInstruments } from './lib/features';
   import ClipSyncSelfTest from './components/ClipSyncSelfTest.svelte';
   import { syncDrawing } from './lib/drawing';
   import { autosaveSoon, flush, loadShelf, setShelfViewer, shelf } from './lib/shelf.svelte';
@@ -247,6 +253,10 @@
         selfTest = true;
         return;
       }
+      if (showInstruments && url.startsWith('cavecad://selftest/in-cave')) {
+        void import('./lib/selftest-cave').then((m) => m.runInCave(new URL(url).searchParams));
+        return;
+      }
       void handleAuthLink(url).then((signIn) => { if (!signIn && isOldJoinUrl(url)) moved = true; });
     }); // in the desktop app, a link that opened it
     void checkRemembered(); // the folder of scans read last time is offered again
@@ -398,11 +408,23 @@
         startTour();
       });
   });
+
+  // The desktop's look and its two settings (Settings > Display): classes the sizes in app.css hang on.
+  $effect.pre(() => {
+    const on = document.documentElement.classList;
+    on.toggle('desk', !phone.on);
+    on.toggle('roomy', !phone.on && option('roomy', false));
+    on.toggle('nowords', !phone.on && !option('buttonWords', true));
+  });
 </script>
 
 <div class="shell" class:docked={!phone.on} class:phone={phone.on} inert={!open}>
   <UpdateBar />
   {#if !phone.on}<Ribbon />{/if}
+  <div class="notdesk">
+    {#if padCave.on && !phone.on}<PadCave />{/if}
+    {#if caveMode.ready && !phone.on}<div class="padready"><div><PhoneGetReady /></div></div>{/if}
+  </div>
   <SnapMenu />
   <NewCave />
   <SurfaceData />
@@ -427,9 +449,9 @@
   {#if !stopped && copyNudge}
     <div class="banner trouble mend" role="status">
       <!-- (the desktop app is not a browser: it says "this computer" and "the app's data") -->
-      <p title={isDesktop() ? "Everything CaveCAD keeps of this cave is in the app's own storage on this computer. A copy saved as a file is what brings the cave back if that storage is cleared or this computer is lost." : "Everything CaveCAD keeps of this cave is in this browser's storage. A copy saved as a file is what brings the cave back if that storage is cleared or this computer is lost."}>
+      <p title={isDesktop() ? "Everything CaveCAD keeps of this cave is in the app's own storage " + inHere() + ". A copy saved as a file is what brings the cave back if that storage is cleared or the device is lost." : "Everything CaveCAD keeps of this cave is in this browser's storage. A copy saved as a file is what brings the cave back if that storage is cleared or this computer is lost."}>
         {#if isDesktop()}
-          {copyNudge === 'never' ? 'This cave is kept only on this computer. If the app’s data is cleared or this computer is lost, the cave is gone.' : 'This cave has changed since you last saved a copy outside the app.'}
+          {copyNudge === 'never' ? `This cave is kept only ${inHere()}. If the app’s data is cleared or the device is lost, the cave is gone.` : 'This cave has changed since you last saved a copy outside the app.'}
         {:else}
           {copyNudge === 'never' ? 'This cave is kept only in this browser. If the browser’s data is cleared, the cave is gone.' : 'This cave has changed since you last saved a copy outside this browser.'}
         {/if}
@@ -450,7 +472,7 @@
     <div class="body phone"><PhoneShell /></div>
   {:else}
     <div class="body">
-      <div class="workspace" bind:this={host}></div>
+      <div class="workspace" class:incave={padCave.on} class:settled={padCave.on && !padCave.moving} bind:this={host}></div>
     </div>
   {/if}
   <footer class:gone={phone.on}>
@@ -477,24 +499,46 @@
 <Tour />
 
 <style>
+  /* Get ready on an iPad: the phone's own sheet in a box over the dock or the in-cave screen */
+  .padready { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); background: rgba(0, 0, 0, 0.4); --p-pad: 8px; --p-gap: 6px; --p-row: 44px; --p-hit: 44px; --p-radius: 0px; --p-font: 17px; --p-font-small: 16px; font-size: 18px; }
+  .padready > div { position: relative; width: min(560px, 96vw); height: min(720px, 94%); overflow: hidden; border: 1px solid var(--line); }
+  .padready :global(.ready) { padding: 0; }
   .shell { display: flex; flex-direction: column; height: 100%; }
   /* an iPad (the page reaches under the status bar and home bar): keep the dock clear of them; the phone layout pads itself */
   .shell.docked { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box; }
   .body { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--line); }
+  /* a notice across the top: its words, then what can be done about it as cells the height of the strip */
+  .shell.docked > .banner { padding: 0 0 0 12px; border-bottom: 1px solid var(--line); font-size: var(--fs); }
+  .shell.docked > .banner:not(.trouble) { padding: 6px 12px; }
+  .shell.docked > .banner.trouble { align-items: stretch; gap: 0; }
+  .shell.docked > .banner p { display: flex; flex-wrap: wrap; align-items: center; min-height: calc(var(--row) + 6px); }
+  .shell.docked > .banner button { align-self: stretch; min-height: calc(var(--row) + 6px); margin: 0 0 0 12px; padding: 0 14px; border: 0; border-left: 1px solid var(--line); background: none; color: var(--text); font-weight: 600; cursor: pointer; }
+  .shell.docked > .banner button + button { margin-left: 0; }
+  .shell.docked > .banner button:hover { background: var(--panel-2); }
   .workspace { flex: 1; min-width: 0; min-height: 0; }
+  /* in the cave only the Map shows: the dock's dividers lie over everything and would catch taps meant for the tools */
+  .workspace.incave :global(.dv-sash) { display: none; }
+  .workspace.settled { visibility: hidden; }
+  .workspace.settled :global(.mapdock.lifted) { visibility: visible; }
   .err, .banner { color: var(--danger); margin: 0; }
-  .banner { background: var(--accent-bg); padding: 8px 12px; }
+  .banner { background: var(--accent-bg); padding: 8px 12px; flex: none; }
+  /* the phone's shell has no padding of its own: a banner on top starts below the clock, and the bar under it no longer has to */
+  .shell.phone > .banner { padding-top: calc(8px + env(safe-area-inset-top)); }
+  .shell.phone > .banner ~ .banner { padding-top: 8px; }
+  .shell.phone > .banner ~ .body { --top-inset: 0px; }
+  .banner p { overflow-wrap: anywhere; }
   /* over everything, and outside the shell so it works while a dialog has the rest inert */
   .banner.stopped { position: fixed; inset: 0 0 auto 0; z-index: 10000; border-bottom: 1px solid var(--danger); background: var(--panel); }
   .banner.stopped button { margin-left: 12px; }
   .banner.trouble { display: flex; gap: 12px; align-items: flex-start; }
   .banner.trouble p { margin: 0; flex: 1; }
   .banner.mend { color: var(--text); }
-  .banner pre { margin: 4px 0 0; font-family: var(--mono); font-size: 12px; white-space: pre-wrap; }
+  .banner pre { margin: 4px 0 0; font-family: var(--mono); font-size: var(--small, 12px); white-space: pre-wrap; }
   .unsaved { color: var(--warn); font-weight: 600; }
   .body.phone { border-top: 0; }
   footer.gone { display: none; }
-  footer .news { margin-left: auto; font: inherit; font-size: 12px; color: var(--muted); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
-  footer { display: flex; gap: 16px; padding: 4px 12px; font-size: 12px; color: var(--muted);
-    border-top: 1px solid var(--line); background: var(--panel); }
+  footer { display: flex; align-items: stretch; flex: none; height: var(--foot); font-size: var(--fs, 13px); color: var(--muted); border-top: 1px solid var(--line); background: var(--panel); }
+  footer > * { display: flex; align-items: center; padding: 0 10px; border-right: 1px solid var(--line); white-space: nowrap; }
+  footer .news { margin-left: auto; font: inherit; color: var(--muted); background: none; border: 0; border-left: 1px solid var(--line); cursor: pointer; }
+  footer .news:hover { background: var(--panel-2); color: var(--text); }
 </style>

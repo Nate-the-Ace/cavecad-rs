@@ -81,11 +81,11 @@
 </div>
 
 <style>
-  .timeline { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 8px 10px; max-width: calc(100% - 32px); box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); z-index: 5; }
+  .timeline { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 8px 10px; max-width: calc(100% - 32px); box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--small, 12px); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); z-index: 5; }
   .icon { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; background: none; border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); cursor: pointer; }
   .icon:hover { background: var(--panel-2); }
   input[type='range'] { width: 160px; min-width: 60px; flex: 1 1 auto; }
   .caption { display: flex; flex-direction: column; min-width: 0; max-width: 260px; }
   .caption span { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  select { font-size: 12px; }
+  select { font-size: var(--small, 12px); }
 </style>

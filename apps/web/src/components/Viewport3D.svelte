@@ -1,8 +1,11 @@
 <script lang="ts">
+  import { dlog } from '../lib/native-bluetooth';
   import { ask } from '../lib/ask';
   import { caveMode } from '../lib/cave-mode.svelte';
   import { HOLDS, setViewHold, viewHold } from '../lib/view-hold';
+  import { padCave } from '../lib/pad-cave.svelte';
   import { LOOK_FROM, mapCommands } from '../lib/map-commands';
+  import { tapLetsGo } from '../lib/pick-run';
   import { offerCommands } from '../lib/panel-commands.svelte';
   import { moveToOtherLevel } from '../lib/line-level';
   import { looks } from '../lib/ink';
@@ -148,7 +151,7 @@
 
   // The view lock (View tab, or the padlock beside the cube): the map cannot be turned by accident while sketching.
   // How the view may move (Free, Pinned, Locked; lib/view-hold.ts), however it changed: the cube menu, the View tab, a key
-  const hold = $derived(viewHold());
+  const hold = $derived(padCave.on ? 'pin' : viewHold()); // in the cave the iPad's Map stays seen from the top
   const locked = $derived(hold === 'lock');
   $effect(() => {
     const h = hold; // read first so the effect always tracks it
@@ -643,14 +646,15 @@
     showMenu = false; // a press on the map closes the Show menu
     cubeMenu = false;
     wrap.focus({ preventScroll: true }); // so Delete and Escape reach the map
-    down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
+    // a second finger makes it a pinch or a twist, never a tap
+    down = e.button === 0 && e.isPrimary ? { x: e.clientX, y: e.clientY } : null;
   }
   function onUp(e: PointerEvent) {
     const d = down;
     down = null;
     const lines = view?.takePressStack() ?? [];
     // a click during Copy or Paste is a point for that command: it picks nothing under it (picking would end the Copy)
-    if (!d || !view || cave.tool || copyOp.on || pasteOp.on || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
+    if (!d || !view || cave.tool || copyOp.on || pasteOp.on || Math.hypot(e.clientX - d.x, e.clientY - d.y) > (e.pointerType === 'mouse' ? 4 : 10)) return; // a finger is never quite still
     // a spot on a scan page is waiting for its station's name: the station clicked is it, and nothing is picked
     if (place.ask) {
       const st = view.stationsAt(e.clientX, e.clientY)[0];
@@ -708,11 +712,16 @@
       })),
     ];
     const top = items[0];
-    if (!top) {
-      if (phone.on) setPick('', ''); // empty space lets go on the phone; on the desktop Escape does
+    // A touch screen has no Escape: a tap away from things lets go of the selection (Nathan, 2026-12-31), on the phone and
+    // the iPad, in the cave and out. With a mouse, Escape does. A command gathering its objects keeps what it has.
+    const lets = phone.on || ((e.pointerType !== 'mouse' || padCave.on) && !cave.gathering);
+    if (lets && !e.shiftKey && tapLetsGo(items.map((it) => it.key), pressBase.picks, pressBase.lines.length)) {
+      setPick('', '');
+      if (!cave.gathering) selectIds([]);
       closeCycle();
       return;
     }
+    if (!top) return closeCycle();
     if (!phone.on) {
       // The desktop: a click adds the topmost thing to the selection (Shift takes out), and when several things are
       // stacked under it the selection cycling list opens, as in AutoCAD, to add another of them instead. Each row
@@ -788,8 +797,9 @@
 
   /** The passage surface follows the Passage (void or survey tube), Adjusted and colour settings. */
   function loadPassage() {
-    // the phone computes no 3D passage, survey tube or void (Nathan, 2026-12-23): too heavy for what is needed underground
-    if (phone.on) {
+    // the phone computes no 3D passage, survey tube or void (Nathan, 2026-12-23): too heavy for what is needed underground;
+    // nor does the iPad while it is in the cave (Nathan, 2026-12-31: the shell and the void are never seen there)
+    if (phone.on || padCave.on) {
       stopVoid();
       view?.setGhost(null);
       view?.setPassage(null);
@@ -827,6 +837,7 @@
   // The Passage, 3D colour, Fill gaps and Measured tube settings (Map menu, View tab, another device) redraw at once.
   $effect(() => {
     void phone.on;
+    void padCave.on;
     void option<string>('passage3d', 'void');
     void option<string>('color3d', 'surface');
     void fillGaps;
@@ -933,6 +944,7 @@
       if (hint !== drawHint) drawHint = hint;
       const k = zoomKeep(v.pixelsPerMetreAt([target.x, target.y, target.z]) ?? 0); // clip depth points in full when close
       if (k !== clipKeep) clipKeep = k;
+      if (padCave.on && Math.abs(v.north - padCave.north) > 0.002) padCave.north = v.north; // its compass
     };
     v.onSelectLine = (id, how) => {
       if (place.ask) return; // the click names a spot on a scan page
@@ -1049,10 +1061,11 @@
       if (Date.now() - palmLogged < 10_000) return;
       palmLogged = Date.now();
       engine.log('warn', 'touch', `A touch was ignored: ${why}.`);
+      dlog(`touch ignored: ${why}`);
     };
     v.onProjection = (p) => (projection = p);
     v.setUnits(cave.units);
-    v.setViewHold(viewHold());
+    v.setViewHold(hold);
     v.onSectionPlaced = (id, offset) => {
       const r = engine.placeSection(id, 'map', offset);
       if (r !== 'ok') engine.log('warn', 'section', r);
@@ -1071,13 +1084,15 @@
     setActiveView(v);
     mapCommands.fit = () => v.fit();
     mapCommands.look = (dir) => v.snapTo(dir);
+    mapCommands.faceNorth = () => v.faceNorth();
     mapCommands.frame = (box, opts) => v.frame(box, opts);
     mapCommands.drawingSection = () => v.drawingSection();
     mapCommands.refresh = refresh;
     // the Map tab's View group (components/tabs/MapTab.svelte) switches the projection through the view
     const offCommands = offerCommands('map', { projection: () => projection, setProjection: (p) => v.setProjection(p) }); // Fit is mapCommands.fit
 
-    const ro = new ResizeObserver(() => v.resize(wrap.clientWidth, wrap.clientHeight));
+    // sliding in or out of the cave (lib/pad-cave.svelte.ts) the cave keeps its size on screen
+    const ro = new ResizeObserver(() => v.resize(wrap.clientWidth, wrap.clientHeight, padCave.on || padCave.moving));
     ro.observe(wrap);
     const offTheme = onTheme(() => {
       v.applyTheme();
@@ -1230,12 +1245,12 @@
 </div>
 
 <style>
-  .sw { display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin: 0 6px 2px 2px; vertical-align: middle; }
+  .sw { display: inline-block; width: 14px; height: 4px; border-radius: var(--sq, 2px); margin: 0 6px 2px 2px; vertical-align: middle; }
   .vp { outline: none; position: relative; height: 100%; overflow: hidden; background: var(--panel-2); }
   canvas { position: absolute; inset: 0; display: block; touch-action: none; }
   .overlay { pointer-events: none; }
   /* z-index 20: over the phone's favourite chips (10), under the symbol sheet (30), so the open dropdown is never hidden by them */
-  .bar { z-index: 20; position: absolute; top: 4px; left: 4px; max-width: calc(100% - 120px); flex-wrap: wrap; display: flex; gap: 6px 10px; align-items: center; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; }
+  .bar { z-index: 20; position: absolute; top: 4px; left: 4px; max-width: calc(100% - 120px); flex-wrap: wrap; display: flex; gap: 6px 10px; align-items: center; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--small, 12px); }
   .cube { z-index: 20; position: absolute; top: 4px; right: 4px; display: flex; flex-direction: column; align-items: flex-end; }
   .cubehost.gone { display: none; }
   .cubemenu { position: relative; }
@@ -1243,9 +1258,9 @@
   .pop.cubepop { left: auto; right: 0; top: calc(100% + 4px); min-width: 150px; }
   .pop.cubepop button { justify-content: start; grid-auto-flow: column; gap: 6px; text-align: left; }
   .holds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; }
-  .pop.cubepop .holds button { justify-content: center; grid-auto-flow: row; gap: 2px; padding: 4px 2px; font-size: 12px; text-align: center; }
+  .pop.cubepop .holds button { justify-content: center; grid-auto-flow: row; gap: 2px; padding: 4px 2px; font-size: var(--small, 12px); text-align: center; }
   .cube.locked > .cubehost { opacity: 0.45; } /* the cube shows which way the view faces but no longer turns it */
-  button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
+  button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
   button.caves { display: inline-flex; gap: 5px; align-items: center; font-weight: 600; max-width: 100%; }
   button:disabled { opacity: 0.4; cursor: default; }
   button.on { background: var(--accent-bg); }
@@ -1260,6 +1275,6 @@
   .mainpop > :global(*) { flex-shrink: 0; } /* rows keep their height; the menu scrolls instead */
   .toprow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding-bottom: 6px; border-bottom: 1px solid var(--line); margin-bottom: 4px; }
   .showlist { display: flex; flex-direction: column; gap: 4px; max-height: 55vh; overflow: auto; }
-  .pop h4 { margin: 4px 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .pop h4 { margin: 4px 0 0; font-size: var(--small, 11px); text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
   .pop label { color: var(--text); }
 </style>
