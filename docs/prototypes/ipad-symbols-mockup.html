@@ -17,10 +17,10 @@
   .player input { flex: 1; min-width: 160px; height: 32px; accent-color: var(--accent); }
   .set { display: flex; gap: 4px; } .set button { height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--muted); }
   .set button.on { background: var(--accent-bg); border-color: var(--accent); color: var(--text); }
-  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; }
   .cell { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #0e151c; }
   .cell header { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
-  .cell header b { font-size: 16px; } .cell header span { color: var(--muted); } .cell header em { margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; }
+  .cell header b { font-size: 16px; } .cell header span { color: var(--muted); } .cell header button { margin-left: auto; }
   .cell header button { width: 40px; height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); display: grid; place-items: center; }
   iframe { display: block; width: 100%; border: 0; }
   .grid.one { grid-template-columns: 1fr; } .grid.one .cell:not(.big) { display: none; }
@@ -35,34 +35,33 @@
   <h1>In the cave: placing symbols</h1>
   <div class="player">
     <button class="play" id="go"></button>
-    <input type="range" id="scrub" min="100" max="110" step="0.02" aria-label="Position in the demo">
-    <div class="set" id="way"><button data-v="0" class="on">Landscape</button><button data-v="1">Portrait</button></div>
+    <input type="range" id="scrub" min="100" max="115" step="0.02" aria-label="Position in the demo">
+    <div class="set" id="size"><button data-v="1133x744">mini</button><button data-v="1180x820" class="on">11 inch</button><button data-v="1376x1032">13 inch</button></div>
     <div class="set" id="hand"><button data-v="L" class="on">Left-handed</button><button data-v="R">Right-handed</button></div>
   </div>
   <div class="grid" id="grid"></div>
 
   <h2>Questions</h2>
-  <div class="item" data-fb="1"><h3><span class="n">1</span>Which way should symbols go down?</h3><div class="pick"><button data-choice="Pick then place">A, pick then place</button><button data-choice="Place then pick">B, place then pick</button><button data-choice="Both">Both: A from the tools, B by holding the pen</button></div></div>
-  <div class="item" data-fb="2"><h3><span class="n">2</span>What should come first in the list?</h3><div class="pick"><button data-choice="Recent">What you used last (shown)</button><button data-choice="Favorites">Your favorites, in your order</button></div></div>
-
+  <div class="item" data-fb="s2-1"><h3><span class="n">1</span>Used last: always showing, or a section that closes like the rest?</h3><div class="pick"><button data-choice="Always">Always showing, one row (shown)</button><button data-choice="Section">A section that closes</button></div></div>
+  <div class="item" data-fb="s2-2"><h3><span class="n">2</span>Is this the right hold menu: Add to Faves, Place one, Size?</h3><div class="pick"><button data-choice="Yes">Yes</button><button data-choice="Change">Change it (say how)</button></div></div>
 </div>
 <script>
 const $ = (id) => document.getElementById(id), ic = (n) => `<svg class="i" aria-hidden="true"><use href="#${n}"/></svg>`;
-const CELLS = [['A', 'Pick, then place', 'as on the desktop', 'pick'], ['B', 'Place, then pick', 'hold the pen on the spot', 'place']];
-$('grid').innerHTML = CELLS.map(([k, who, what, sym]) => `<section class="cell"><header><b>${k}</b>${who}<span>${what}</span><em></em><button title="Show larger" aria-label="Show ${k} larger">${ic('maximize')}</button></header><iframe title="${k}: ${who}, ${what}" src="ipad-cave-switch-mockup.html#embed&way=0&sym=${sym}"></iframe></section>`).join('');
+const CELLS = [['0', 'Landscape'], ['1', 'Portrait']];
+$('grid').innerHTML = CELLS.map(([way, k]) => `<section class="cell"><header><b>${k}</b><button title="Show larger" aria-label="Show ${k} larger">${ic('maximize')}</button></header><iframe title="${k}" src="ipad-cave-switch-mockup.html#embed&way=${way}"></iframe></section>`).join('');
 const cells = [...document.querySelectorAll('.cell')], demos = () => cells.map((c) => c.querySelector('iframe').contentWindow.demo).filter(Boolean);
 let T = 100, playing = false, last = 0, up = false;
-function draw() { for (const d of demos()) d.seek(T); $('scrub').value = T; cells.forEach((c) => { const d = c.querySelector('iframe').contentWindow.demo; if (d) c.querySelector('em').textContent = d.touches() === 1 ? '1 touch' : `${d.touches()} touches`; }); }
+function draw() { for (const d of demos()) d.seek(T); $('scrub').value = T; }
 function fit() {
   const one = $('grid').classList.contains('one');
-  for (const c of cells) { const f = c.querySelector('iframe'), w = f.clientWidth || 600; f.style.height = Math.round(Math.min((w - 36) * (up ? 1180 / 820 : 820 / 1180), one ? innerHeight - 130 : up ? 860 : 1e4) + 44) + 'px'; }
+  for (const c of cells) { const f = c.querySelector('iframe'); f.style.height = (one ? innerHeight - 130 : Math.min(innerHeight - 150, 900)) + 'px'; }
 }
 function areas() {}
 function play(on) { playing = on; $('go').innerHTML = on ? ic('pause') + 'Pause' : ic('play') + 'Play'; last = performance.now(); if (on) requestAnimationFrame(tick); }
-function tick(now) { if (!playing) return; T += Math.min(0.1, (now - last) / 1000); last = now; if (T > 110) T = 100; draw(); requestAnimationFrame(tick); }
+function tick(now) { if (!playing) return; T += Math.min(0.1, (now - last) / 1000); last = now; if (T > 115) T = 100; draw(); requestAnimationFrame(tick); }
 $('go').onclick = () => play(!playing);
 $('scrub').oninput = (e) => { play(false); T = +e.target.value; draw(); };
-for (const id of ['way', 'hand']) $(id).onclick = (e) => { const b = e.target.closest('button'); if (!b) return; [...$(id).children].forEach((q) => q.classList.toggle('on', q === b)); if (id === 'way') up = b.dataset.v === '1'; for (const d of demos()) d.set(id, b.dataset.v); fit(); areas(); draw(); };
+for (const id of ['size', 'hand']) $(id).onclick = (e) => { const b = e.target.closest('button'); if (!b) return; [...$(id).children].forEach((q) => q.classList.toggle('on', q === b)); for (const d of demos()) d.set(id, b.dataset.v); fit(); areas(); draw(); };
 $('grid').onclick = (e) => { const b = e.target.closest('header button'); if (!b) return; const c = b.closest('.cell'), on = !c.classList.contains('big'); cells.forEach((q) => q.classList.toggle('big', on && q === c)); $('grid').classList.toggle('one', on); b.innerHTML = ic(on ? 'x' : 'maximize'); b.title = on ? 'Show both' : 'Show larger'; fit(); draw(); };
 addEventListener('resize', () => { fit(); draw(); });
 fit(); play(false);
