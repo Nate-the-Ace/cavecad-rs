@@ -7,6 +7,7 @@ import { drawing, fillLength, parseStyle, patternName, styleFor } from './line-s
 import { lineMarksPx, strokeMarksPx } from './pattern-draw';
 import type { Look, LookFn } from './ink';
 import { smooth } from './spline.ts';
+import { isShapedKind } from './shaped.ts';
 import { drawStamp, drawStampHalo, isStampKind, leaderLook, placement, stampExtents } from './symbols.ts';
 import { maskBox, paintMasks, type Box } from './mask.ts';
 import { drawMarks, isFillKind, marksFor } from './fills.ts';
@@ -16,7 +17,7 @@ import { drawCurveWords, WORD_FAMILY } from './curve-text.ts';
 
 /** Where shaped-line ornament comes from (the engine sets this once it has loaded). */
 export interface OrnamentSource {
-  ornament(kind: string, curve: [number, number][], closed: boolean, flip: boolean, id: string, survey: [number, number][]): { spine: boolean; lines: [number, number][][] };
+  ornament(kind: string, curve: [number, number][], closed: boolean, flip: boolean, scale: number, id: string, survey: [number, number][]): { spine: boolean; lines: [number, number][][] };
   flippedLines(): string[];
 }
 // `var`, with no initial value: the engine installs this while the modules are still loading (they import each other in a
@@ -59,13 +60,14 @@ const NONE = { spine: true, lines: [] as [number, number][][] };
 const pointKey = (pts: [number, number][]) => (pts.length ? `${pts.length},${pts[0]},${pts[pts.length >> 1]},${pts[pts.length - 1]}` : '0');
 
 /** The ornament of a shaped line: from the cache while the curve, the survey and the flip are unchanged. */
-export function ornamentFor(kind: string, id: string, curve: [number, number][], closed: boolean, survey: [number, number][]): { spine: boolean; lines: [number, number][][] } {
+export function ornamentFor(kind: string, id: string, curve: [number, number][], closed: boolean, survey: [number, number][], style = ''): { spine: boolean; lines: [number, number][][] } {
   if (!source) return NONE;
   const flip = !!id && flippedIds.has(id);
-  const key = `${kind}|${id}|${flip}|${closed}|${pointKey(curve)}|${kind === 'glyphs' ? pointKey(survey) : ''}`;
+  const scale = style && isShapedKind(kind) ? parseStyle(style).scale : 1; // the line's Linetype scale sizes its marks
+  const key = `${kind}|${id}|${flip}|${scale}|${closed}|${pointKey(curve)}|${kind === 'glyphs' ? pointKey(survey) : ''}`;
   let o = ornamentCache.get(key);
   if (!o) {
-    o = source.ornament(kind, curve, closed, flip, id, survey);
+    o = source.ornament(kind, curve, closed, flip, scale, id, survey);
     if (ornamentCache.size > 600) ornamentCache.clear();
     ornamentCache.set(key, o);
   }
@@ -244,7 +246,7 @@ export function drawStrokes(
     if (inked && !isFillKind(k.kind)) curve = inkCurve(curve.pts, curve.widths, k.id ?? `${k.kind}${k.points[0]}`, perMm, !!k.closed, paper ? inkStrength(sheetInk) : undefined);
     // Shaped lines: ornament is regenerated from the curve (in metres) every time it is drawn.
     const metres = smooth(k.points, null, 10, !!k.closed, k.straight).pts;
-    const orn = ornamentFor(k.kind, k.id ?? '', metres, !!k.closed, survey);
+    const orn = ornamentFor(k.kind, k.id ?? '', metres, !!k.closed, survey, style);
     const trace = (extra: number, color: string, alpha: number, dash: number[]) => {
       g.strokeStyle = color;
       g.globalAlpha = alpha;

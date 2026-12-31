@@ -155,6 +155,10 @@
   .body :global(.chk), .body :global(.press) { gap: 8px; padding: 0 8px; color: var(--text); background: none; }
   .body :global(.chk input) { width: 22px; height: 22px; }
   .body :global(.num b), .body :global(.num i) { flex: 1; padding: 0 8px; }
+  /* a slider: its name and value over a full-width track */
+  .body :global(.rng) { flex: none; flex-wrap: wrap; padding: 6px 8px; }
+  .body :global(.rng > span) { flex: 1 0 100%; width: 100%; padding: 0; display: flex; justify-content: space-between; }
+  .body :global(.rng input) { flex: 1 1 calc(100% - 44px); min-width: 0; height: 34px; margin: 0; }
   .body :global(.undos) { padding: 0; }
   .body :global(.undos button) { min-width: 44px; min-height: 40px; border: 0; border-radius: 0; background: none; color: var(--text); }
   .body :global(.undos button:disabled) { opacity: 0.35; }

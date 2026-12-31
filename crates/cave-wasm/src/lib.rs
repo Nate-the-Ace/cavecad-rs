@@ -532,7 +532,7 @@ pub fn set_line_straight(id: &str, flags: &str) -> String {
 }
 
 /// The ornament of a shaped line: `curve` is `[[x, y], ...]` (the smooth curve, in metres), `flip`
-/// puts it on the other side, `id` seeds anything random (wall glyphs) and `survey` is the survey's
+/// puts it on the other side, `scale` is the line's own (1 is usual), `id` seeds anything random (wall glyphs) and `survey` is the survey's
 /// stations in the curve's own coordinates (wall glyphs go on the side away from them). Returns
 /// `{spine, lines}` as JSON: whether the curve itself is drawn, and the ornament polylines (none for
 /// a type with no shape).
@@ -542,6 +542,7 @@ pub fn ornament(
     curve: &str,
     closed: bool,
     flip: bool,
+    scale: f64,
     id: &str,
     survey: &str,
 ) -> String {
@@ -550,6 +551,7 @@ pub fn ornament(
     let spine = cave_shape::shape(kind).is_none_or(|s| !s.hide_spine);
     let dress = cave_shape::Dress {
         flip,
+        scale,
         seed: cave_fill::seed_of(id),
         survey: &survey,
     };

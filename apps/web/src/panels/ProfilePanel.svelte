@@ -108,7 +108,7 @@ import { planFrame } from '../lib/snap-types';
     redraw: () => schedule(),
     snap: (x, y, id) => psnap.pick(x, y, id)?.p ?? null,
     paperPx: () => (scale * drawing.scale) / 1000,
-    ornament: (l) => ornamentFor(l.kind ?? '', l.id ?? '', smooth(l.points, null, 10, !!l.closed, (l as { straight?: string }).straight).pts, !!l.closed, (band?.stations ?? []).map((s) => [s.s, s.z] as [number, number])).lines,
+    ornament: (l) => ornamentFor(l.kind ?? '', l.id ?? '', smooth(l.points, null, 10, !!l.closed, (l as { straight?: string }).straight).pts, !!l.closed, (band?.stations ?? []).map((s) => [s.s, s.z] as [number, number]), l.style).lines,
   });
   // the Handbook's clip recorder (lib/handbook-clip.ts) finds the selected line's fit points on the page with this
   if (CAPTURE)

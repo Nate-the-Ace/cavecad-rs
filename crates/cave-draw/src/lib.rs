@@ -958,6 +958,16 @@ pub fn normalize_style(text: &str) -> Option<String> {
     )
 }
 
+/// The linetype scale of a line's style text (1 when it has none): its dashes and gaps, and the marks of a shaped line.
+pub fn style_scale(style: &str) -> f64 {
+    style
+        .split(';')
+        .nth(1)
+        .and_then(|a| a.trim().parse::<f64>().ok())
+        .filter(|a| a.is_finite() && *a > 0.0)
+        .unwrap_or(1.0)
+}
+
 /// The angle (degrees) a line's style turns an area's pattern by; 0 when it names none.
 pub fn style_angle(style: &str) -> f64 {
     style

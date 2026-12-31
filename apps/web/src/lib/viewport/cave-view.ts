@@ -2196,7 +2196,7 @@ export class CaveView {
       if (out.includes(k) || isStampKind(k.kind) || isFillKind(k.kind) || k.points.length < 2) continue;
       const plan = smooth(k.points.map((q) => [q[0], q[1]] as [number, number]), null, 10, k.closed, k.straight).pts;
       const z = k.points[0][2];
-      for (const line of ornamentFor(k.kind, k.id, plan, k.closed, stationsXY).lines) {
+      for (const line of ornamentFor(k.kind, k.id, plan, k.closed, stationsXY, k.style).lines) {
         const screen = line.map((q) => this.project([q[0], q[1], z])).filter((q): q is [number, number] => !!q);
         if (screen.length === line.length && distanceToPolyline(screen, x, y) <= 7) {
           out.push(k);
@@ -2599,7 +2599,7 @@ export class CaveView {
       let spine = true;
       if (whole && k.points.length >= 2) {
         const plan = smooth(k.points.map((p) => [p[0], p[1]] as [number, number]), null, 10, k.closed, k.straight).pts;
-        const orn = ornamentFor(k.kind, k.id, plan, k.closed, stationsXY);
+        const orn = ornamentFor(k.kind, k.id, plan, k.closed, stationsXY, style);
         spine = orn.spine;
         if (orn.lines.length) {
           const z = k.points[0][2];
