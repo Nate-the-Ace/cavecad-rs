@@ -1,10 +1,18 @@
 # The in-cave look, written down for the desktop
 
-Draft for review with `../desktop-visual-language-mockup.html` (2026-12-31). Nothing here is approved yet, and nothing in the app has changed.
+Goes with `../desktop-visual-language-mockup.html` (2026-12-31). Nothing in the app has changed yet.
 
 ## Decided
 
-- **Compact is the default; Roomy is a user setting** (Nathan, 2026-12-31).
+Nathan, 2026-12-31, in chat (the first) and on the mockup page (the rest):
+
+- **Compact is the default; Roomy is a user setting.**
+- **On is solid blue** everywhere on the desktop, not the in-cave tint and outline.
+- **The ribbon's Show switches are lit cells**, without tick boxes.
+- **Group names stay**, with no line above them.
+- **A setting hides the button words**: "when hidden, the buttons shrink to fit the icons, do not grow the icons."
+  A control with no icon keeps its word.
+- **The Cave Shelf fills the screen on an iPad held upright.**
 
 ## What the in-cave screen does
 
@@ -40,8 +48,9 @@ It uses the same colour variables as the desktop, so the desktop needs no colour
    its name (Nathan, 2026-12-31: "too segmented that way").
 2. Bars are as thin as their words allow; the room goes to the drawing.
 3. No word under 13 px. Numbers are the largest and boldest thing in a panel, with tabular digits.
-4. Everything that is on looks the same: tint and a 2 px inset outline.
-5. Solid blue only for the one main action of a bar or window.
+4. Every button, cell, tile or chip that is on is solid blue. A picked row in a list keeps the tint and a 2 px inset outline, so a long
+   list never turns into a block of blue.
+5. The one main action of a bar or window (Open, Add shot) is solid blue too.
 6. Amber needs attention or looks back; red is Danger, deleting and errors.
 7. Square corners on every control and window; only avatar, X1 button, swatches and status dots are round (Nathan, 2026-12-31).
    Tabs join what they open: the open tab has the canvas's or panel's own colour, no line under it, and an accent edge on top.
@@ -76,7 +85,7 @@ Measured at 1440 by 900: tabs and ribbon 140 px today, 110 compact, 127 roomy; t
 
 - `--radius` and `app.css` are shared with the phone and the in-cave screen. The new tokens must be set on the docked shell only, and
   `PadCave`, `PhoneSurveyCard` and the `Phone*` files compared before and after. Menus and the user window are shared components too.
-- Blue words on the blue tint have a contrast of 2.9 (dark) and 2.7 (light) in the default theme. The in-cave screen has the same.
+- White on the default accent has a contrast of 3.4: words on it are 600 weight. `--on-accent` is never defined; define it in `theme.ts`.
 - The ribbon's height changes, but stays one fixed height for every tab.
 - Not in the pictures, so still to be drawn when building: Cross Section, Sheet, Scans, Stations, Symbols, Patterns, the running
   tool's tab, a picked object's tab, Alias editor, Repair, New cave.

@@ -1,5 +1,5 @@
 // Photographs the running app as it is and with restyle.css laid over it, for desktop-visual-language-mockup.html.
-// Usage: node docs/prototypes/tools/desktop-look/capture.mjs [http://localhost:5173/] [only this look: today|compact|roomy|shelf]
+// Usage: node docs/prototypes/tools/desktop-look/capture.mjs [http://localhost:5173/] [only this look: today|compact|roomy|icons|shelf]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { openPage, openCave, sleep } from './page.mjs';
@@ -26,7 +26,7 @@ async function run(look, theme) {
   try {
     await openCave(p, base, 'Pitfall Cave', theme);
     if (look !== 'today') {
-      await p.js(`(() => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(css)}; document.head.append(s); document.documentElement.classList.toggle('roomy', ${look === 'roomy'}); dispatchEvent(new Event('resize')); })()`);
+      await p.js(`(() => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(css)}; document.head.append(s); document.documentElement.classList.toggle('roomy', ${look === 'roomy'}); document.documentElement.classList.toggle('icons', ${look === 'icons'}); dispatchEvent(new Event('resize')); })()`);
       // the dock measures its tab rows once: a nudge of the window makes it lay out again
       await p.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 890, deviceScaleFactor: 1, mobile: false });
       await sleep(400);
@@ -89,14 +89,14 @@ async function shelf(look, theme, pad) {
     p.close();
   }
 }
-const looks = ['today', 'compact', 'roomy'].filter((l) => !only || l === only);
+const looks = ['today', 'compact', 'roomy', 'icons'].filter((l) => !only || l === only);
 const say = (what) => (e) => { console.error(what, e.message); process.exitCode = 1; };
 const themes = ['dark', 'light'];
 const jobs = [
   ...looks.flatMap((l) => themes.map((t) => () => run(l, t).catch(say(`${l} ${t}`)))),
   ...(only && only !== 'shelf' ? [] : themes.flatMap((t) => [
     ...['today', 'compact', 'roomy'].map((l) => () => shelf(l, t, false).catch(say(`shelf ${l} ${t}`))),
-    ...['today', 'new', 'full'].map((l) => () => shelf(l, t, true).catch(say(`pad ${l} ${t}`))),
+    ...['today', 'full'].map((l) => () => shelf(l, t, true).catch(say(`pad ${l} ${t}`))),
   ])),
 ];
 // three at a time: more and the dev server is too slow for some of them

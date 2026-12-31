@@ -39,7 +39,7 @@ export async function openPage(width = 1440, height = 900) {
   };
   /** Clicks (for real) the first visible thing whose text or aria-label is `text`. */
   const click = async (text, sel = 'button, [role=tab], [role=menuitem], .dv-tab') => {
-    const at = await js(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => (e.innerText?.trim() === ${JSON.stringify(text)} || e.getAttribute('aria-label') === ${JSON.stringify(text)}) && e.getBoundingClientRect().width); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    const at = await js(`(() => { const e = [...document.querySelectorAll(${JSON.stringify(sel)})].find((e) => (e.innerText?.trim() === ${JSON.stringify(text)} || e.textContent.trim() === ${JSON.stringify(text)} || e.getAttribute('aria-label') === ${JSON.stringify(text)}) && e.getBoundingClientRect().width); if (!e) return null; const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
     if (!at) throw new Error(`nothing says "${text}"`);
     await mouse('click', ...at);
     await sleep(500);

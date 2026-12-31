@@ -233,3 +233,21 @@
 .touch .box .table td { font-size: 15px; white-space: nowrap; }
 .touch .box .endpick { height: calc(var(--row) + 4px); border-width: 0 1px; padding: 0 12px; font-size: 16px; font-weight: 600; background: none; }
 .touch .box .rail > .row button { padding: 0 4px; gap: 5px; font-size: 15px; white-space: nowrap; }
+
+/* ==== Nathan's picks on the page, 2026-12-31 ==== */
+/* on is solid blue, everywhere a button, cell, tile or chip can be on */
+.shell > header .tool.pressed, .shell > header .col button.on, .shell > header .col button.pressed, .shell > header .col button[aria-pressed='true'],
+.user .win .seg button.on, .user .win .tile.on, .box .ends .chip.on { background: var(--accent); color: #fff; box-shadow: none; }
+.user .win .tile.on .nm { color: #fff; }
+/* two that are on side by side keep a line between them */
+.shell > header .tool.pressed + .tool.pressed, .user .win .tile.on { border-color: var(--panel); }
+/* the Show switches are lit cells, no tick box */
+.shell > header .btns .grid { column-gap: 0; padding: 0; }
+.shell > header .btns .grid label.row { padding: 0 10px; justify-content: center; border-right: 1px solid var(--line); cursor: pointer; }
+.shell > header .btns .grid label.row > input[type='checkbox'] { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.shell > header .btns .grid label.row:hover { background: var(--panel-2); }
+.shell > header .btns .grid label.row:has(> input:checked) { background: var(--accent); color: #fff; border-right-color: var(--panel); }
+/* button words off: the buttons close up round the icons, which keep their size */
+.icons .shell > header .tool:has(svg) > span:not(.ico) { display: none; }
+.icons .shell > header .tool { min-width: 38px; padding: 0 8px; }
+.icons .shell > header .col button:has(svg) { font-size: 0; gap: 0; padding: 0 9px; }

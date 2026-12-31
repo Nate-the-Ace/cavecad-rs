@@ -68,7 +68,7 @@ ol li { margin: 4px 0; }
 .live .on, .live .two > .on { background: var(--accent-bg); box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
 .strong .on, .strong .two > .on { color: var(--text-strong); font-weight: 600; }
 .strong .on svg { color: var(--accent); }
-.solid .on { background: var(--accent); box-shadow: none; color: #fff; }
+.solid .on, .solid .two > .on { background: var(--accent); box-shadow: none; color: #fff; }
 .nowords .t span { display: none; }
 .nowords .t { min-width: 44px; padding: 0; }
 .nogn .gn { display: none; }
@@ -78,7 +78,7 @@ ol li { margin: 4px 0; }
 <div class="ctl" id="ctl">
   <div data-k="screen"><button data-v="shelf">Cave Shelf</button><button data-v="pad">Shelf on iPad</button><button data-v="map">Map</button><button data-v="home">Home</button><button data-v="layers">Layers</button><button data-v="menu">Menu</button><button data-v="settings">Settings</button></div>
   <div data-k="theme"><button data-v="dark">Dark</button><button data-v="light">Light</button></div>
-  <div data-k="size"><button data-v="compact">Compact</button><button data-v="roomy">Roomy</button></div>
+  <div data-k="size"><button data-v="compact">Compact</button><button data-v="roomy">Roomy</button><button data-v="icons">No words</button></div>
   <div data-k="mode"><button data-v="wipe">Slide</button><button data-v="side">Side by side</button><button data-v="today">Today</button><button data-v="new">New</button></div>
 </div>
 <div class="view" id="view"></div>
@@ -102,8 +102,9 @@ ol li { margin: 4px 0; }
     <li>Controls meet edge to edge with a one-pixel line between them. No gaps, no boxes inside boxes. A group's name has no line above it: it belongs to its buttons.</li>
     <li>Room goes to the drawing: bars are as thin as their words allow.</li>
     <li>No word under 13 px. Numbers are the largest and boldest thing in a panel, all digits the same width.</li>
-    <li>Everything that is on looks the same: blue tint and a blue inset outline. Today there are three looks for it.</li>
-    <li>Solid blue is for the one main action of a bar or window (Open, Add shot).</li>
+    <li>Everything that is on looks the same: solid blue. The Show switches are lit cells, without tick boxes.</li>
+    <li>The one main action of a window or bar (Open, Add shot) is solid blue too.</li>
+    <li>A picked row in a list has the blue tint and outline, so a long list never turns into a block of blue.</li>
     <li>Amber needs attention or looks back. Red is for Danger, deleting and errors.</li>
     <li>Every control and window has square corners. Only the avatar, the X1 button, colour swatches and status dots are round.</li>
     <li>Tabs are not buttons: the open tab is the colour of what it opens, with no line between them and a blue edge on top.</li>
@@ -111,7 +112,7 @@ ol li { margin: 4px 0; }
   </ol>
 
   <h2>Try the pieces</h2>
-  <div class="live t-dark" data-theme-box>
+  <div class="live solid t-dark" data-theme-box>
     <div class="g"><div class="cells"><button class="t" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" />
   <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" /></svg><span>Undo</span></button><button class="t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5" />
   <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" /></svg><span>Redo</span></button></div><div class="gn">Edit</div></div>
@@ -130,85 +131,27 @@ ol li { margin: 4px 0; }
   <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg> Delete</button></div><div class="gn">Colours</div></div>
   </div>
 
-  <h2>Questions</h2>
-  <p>Click a picture to pick it.</p>
+  <h2>Decided</h2>
+  <ol>
+    <li>Compact is the default. Roomy is a setting.</li>
+    <li>On is solid blue.</li>
+    <li>The Show switches are lit cells.</li>
+    <li>Group names stay, with no line above them.</li>
+    <li>A setting hides the button words. The buttons shrink to fit the icons and the icons keep their size.</li>
+    <li>The Cave Shelf fills the screen on an iPad held upright.</li>
+  </ol>
 
-  <div class="item" data-fb="density"><h3><span class="n">1</span>. Compact or roomy?</h3>
-    <p>Suggested: compact. It gives the drawing 35 px more height than today, and words still grow.</p>
-    <div class="picks">
-      <div data-choice="compact"><img data-shot="map" data-size="compact" width="430" alt="Compact"><div class="nm">Compact</div></div>
-      <div data-choice="roomy"><img data-shot="map" data-size="roomy" width="430" alt="Roomy"><div class="nm">Roomy</div></div>
-      <div data-choice="both"><div class="nm">Compact, with Roomy as a setting</div></div>
-    </div></div>
-
-  <div class="item" data-fb="picked"><h3><span class="n">2</span>. What does "on" look like?</h3>
-    <p>Suggested: B. Blue words on the blue tint are hard to read (contrast 2.9 dark, 2.7 light; 4.5 is the usual floor), so B keeps the outline and icon blue and the word plain. The pictures above show A, except the snap tiles in Settings, which show B.</p>
-    <div class="picks">
-      <div data-choice="ipad"><div class="live t-dark" data-theme-box><button class="t on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-  <path d="m3.3 7 8.7 5 8.7-5" />
-  <path d="M12 22V12" /></svg><span>Void</span></button><button class="t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3" />
-  <path d="M3 5v14a9 3 0 0 0 18 0V5" /></svg><span>Survey tube</span></button></div><div class="nm">A. As on the iPad</div></div>
-      <div data-choice="strong"><div class="live strong t-dark" data-theme-box><button class="t on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-  <path d="m3.3 7 8.7 5 8.7-5" />
-  <path d="M12 22V12" /></svg><span>Void</span></button><button class="t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3" />
-  <path d="M3 5v14a9 3 0 0 0 18 0V5" /></svg><span>Survey tube</span></button></div><div class="nm">B. Plain word, blue outline</div></div>
-      <div data-choice="solid"><div class="live solid t-dark" data-theme-box><button class="t on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-  <path d="m3.3 7 8.7 5 8.7-5" />
-  <path d="M12 22V12" /></svg><span>Void</span></button><button class="t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3" />
-  <path d="M3 5v14a9 3 0 0 0 18 0V5" /></svg><span>Survey tube</span></button></div><div class="nm">C. Solid blue</div></div>
-    </div></div>
-
-  <div class="item" data-fb="ticks"><h3><span class="n">3</span>. Show switches in the ribbon: ticks or lit cells?</h3>
-    <p>Suggested: ticks. Most of them are on most of the time, so lit cells would fill the ribbon with blue.</p>
-    <div class="picks">
-      <div data-choice="ticks"><div class="live t-dark" data-theme-box><div class="two"><label class="c"><input type="checkbox" checked> Adjusted</label><label class="c"><input type="checkbox" checked> Walls</label><label class="c"><input type="checkbox" checked> Passage</label><label class="c"><input type="checkbox" checked> Fill gaps</label><label class="c"><input type="checkbox"> Measured tube</label><label class="c"><input type="checkbox" checked> Wall guides</label></div></div><div class="nm">Ticks</div></div>
-      <div data-choice="cells"><div class="live strong t-dark" data-theme-box><div class="two"><button class="c on" data-tog>Adjusted</button><button class="c on" data-tog>Walls</button><button class="c on" data-tog>Passage</button><button class="c on" data-tog>Fill gaps</button><button class="c" data-tog>Measured tube</button><button class="c on" data-tog>Wall guides</button></div></div><div class="nm">Lit cells</div></div>
-    </div></div>
-
-  <div class="item" data-fb="names"><h3><span class="n">4</span>. Keep the group names under the ribbon?</h3>
-    <p>Suggested: keep. Dropping them gives the drawing 20 px more, but groups such as Clips and Sketches are harder to tell apart.</p>
-    <div class="picks">
-      <div data-choice="keep"><div class="live t-dark" data-theme-box><div class="g"><div class="cells"><button class="t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-  <path d="m3.3 7 8.7 5 8.7-5" />
-  <path d="M12 22V12" /></svg><span>Void</span></button><button class="t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3" />
-  <path d="M3 5v14a9 3 0 0 0 18 0V5" /></svg><span>Survey tube</span></button></div><div class="gn">Passage</div></div></div><div class="nm">Keep</div></div>
-      <div data-choice="drop"><div class="live nogn t-dark" data-theme-box><div class="g"><div class="cells"><button class="t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-  <path d="m3.3 7 8.7 5 8.7-5" />
-  <path d="M12 22V12" /></svg><span>Void</span></button><button class="t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3" />
-  <path d="M3 5v14a9 3 0 0 0 18 0V5" /></svg><span>Survey tube</span></button></div><div class="gn">Passage</div></div></div><div class="nm">Drop</div></div>
-    </div></div>
-
-  <div class="item" data-fb="words"><h3><span class="n">5</span>. Button words: always, or a setting as in the cave?</h3>
-    <p>Suggested: always for now. A setting is new behaviour, so it would be its own small job after the restyle.</p>
-    <div class="picks">
-      <div data-choice="always"><div class="live t-dark" data-theme-box><button class="t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-  <path d="m3.3 7 8.7 5 8.7-5" />
-  <path d="M12 22V12" /></svg><span>Void</span></button><button class="t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3" />
-  <path d="M3 5v14a9 3 0 0 0 18 0V5" /></svg><span>Survey tube</span></button><button class="t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />
-  <circle cx="12" cy="10" r="3" /></svg><span>Locate</span></button></div><div class="nm">Always words</div></div>
-      <div data-choice="setting"><div class="live nowords t-dark" data-theme-box><button class="t" title="Void"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
-  <path d="m3.3 7 8.7 5 8.7-5" />
-  <path d="M12 22V12" /></svg><span>Void</span></button><button class="t" title="Survey tube"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3" />
-  <path d="M3 5v14a9 3 0 0 0 18 0V5" /></svg><span>Survey tube</span></button><button class="t" title="Locate"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />
-  <circle cx="12" cy="10" r="3" /></svg><span>Locate</span></button></div><div class="nm">A setting that hides them</div></div>
-    </div></div>
-
-  <div class="item" data-fb="pad"><h3><span class="n">6</span>. Cave Shelf on an iPad held upright: a window or the whole screen?</h3>
-    <p>Suggested: the whole screen. It has nothing behind it you need, and a long list of caves and trips gets the height.</p>
-    <div class="picks">
-      <div data-choice="window"><img data-shot="pad" data-size="new" width="330" alt="Window"><div class="nm">Window</div></div>
-      <div data-choice="full"><img data-shot="pad" data-size="full" width="330" alt="Whole screen"><div class="nm">Whole screen</div></div>
-    </div></div>
+  <div class="item" data-fb="go"><h3>Anything to change before it is built?</h3></div>
 </div>
 
 <script>
-const state = { screen: 'shelf', theme: 'dark', size: 'compact', mode: 'wipe' };
-const src = (screen, look) => `desktop-look/${screen}-${state.theme}-${look}.webp?v=3`;
+const state = { screen: 'map', theme: 'dark', size: 'compact', mode: 'wipe' };
+const src = (screen, look) => `desktop-look/${screen}-${state.theme}-${look}.webp?v=4`;
 const view = document.getElementById('view');
 let x = 50;
 function draw() {
   document.querySelectorAll('#ctl [data-k]').forEach((g) => g.querySelectorAll('button').forEach((b) => { const on = state[g.dataset.k] === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }));
-  const today = src(state.screen, 'today'), next = src(state.screen, state.screen === 'pad' ? 'new' : state.size);
+  const today = src(state.screen, 'today'), next = src(state.screen, state.screen === 'pad' ? 'full' : state.screen === 'shelf' && state.size === 'icons' ? 'compact' : state.size);
   view.dataset.pad = state.screen === 'pad' ? '1' : '';
   view.className = 'view ' + state.mode;
   view.innerHTML = state.mode === 'wipe'
