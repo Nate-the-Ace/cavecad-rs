@@ -276,6 +276,29 @@ for (const yes of [true, false]) {
   }
 }
 
+// the hub gives a phone to someone; the phone's pings say who holds it; a client cannot give the hub away
+{
+  queue.length = 0;
+  const got: string[] = [];
+  let mine = 'nathan';
+  const h = phone('rh', 'ROLES', base);
+  h.ex = new PeerExchange({ engine: h.eng, cave: 'ROLES', tag: 'rh', adopt: false, onHold: (t, w) => got.push(`hub ${t} ${w}`), send: (to, text) => queue.push({ from: 'rh', to, text }) });
+  const c = phone('rc', 'ROLES', base);
+  c.ex = new PeerExchange({ engine: c.eng, cave: 'ROLES', tag: 'rc', adopt: false, holder: () => mine, onHold: (t, w) => (got.push(`${t} ${w}`), (mine = w)), send: (to, text) => queue.push({ from: 'rc', to, text }) });
+  connect(h, c);
+  run();
+  c.ex.ping(1);
+  run();
+  const l = [...h.ex.links.values()][0];
+  ok(l.holder === 'nathan', 'the hub hears who holds the phone');
+  h.ex.hold(l.id, 't1', 'ari');
+  c.ex.hold([...c.ex.links.keys()][0], 't1', 'nobody');
+  run();
+  c.ex.ping(2);
+  run();
+  ok(got.join() === 't1 ari' && l.holder === 'ari', `the phone is given to ari, once, and says so (${got.join()})`);
+}
+
 if (bad) {
   console.log(`${bad} failed`);
   process.exit(1);

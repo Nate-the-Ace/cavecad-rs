@@ -9,14 +9,14 @@ import { engine, loadEngine } from './engine';
 import { cave, changed } from './cave.svelte';
 import { isDesktop, peerLink } from './desktop';
 import { isMobile } from './deliver-file';
-import { caveMode, joinTrip, openReady, setKept } from './cave-mode.svelte';
+import { caveMode, crew, joinTrip, openReady, setKept } from './cave-mode.svelte';
 import { whoIsHere } from './identity';
 import { PeerExchange, type Invite, type Meeting } from './peer-spike/exchange';
 import { ask } from './ask';
 import { caveIdOf, shelf } from './shelf.svelte';
 import { noteIncoming } from './shot-review.svelte';
 
-export type PeerRow = { id: string; name: string; role: 'hub' | 'client'; caughtUp: boolean; same: boolean; rssi: number | null; syncedAt: number | null };
+export type PeerRow = { id: string; name: string; role: 'hub' | 'client'; caughtUp: boolean; same: boolean; rssi: number | null; syncedAt: number | null; holder: string };
 
 export const peer = $state({
   mode: 'off' as 'off' | 'look' | 'hub' | 'client',
@@ -58,7 +58,7 @@ function short(): string {
 
 function rows(): void {
   if (!ex) return void (peer.links = []);
-  peer.links = ex.joined().map((l) => ({ id: l.id, name: l.peerTag || 'Phone', role: l.role, caughtUp: l.caughtUp, same: l.same, rssi: l.rssi ?? l.peerRssi, syncedAt: l.syncedAt }));
+  peer.links = ex.joined().map((l) => ({ id: l.id, name: l.peerTag || 'Phone', role: l.role, caughtUp: l.caughtUp, same: l.same, rssi: l.rssi ?? l.peerRssi, syncedAt: l.syncedAt, holder: l.holder }));
   peer.allSame = ex.allSame();
 }
 
@@ -75,13 +75,40 @@ const toBase64 = (b: Uint8Array): string => {
   return btoa(s);
 };
 
-const tripHere = (): string => (caveMode.ready ? caveMode.trip : cave.trip || caveMode.trip);
+export const tripHere = (): string => (caveMode.ready ? caveMode.trip : cave.trip || caveMode.trip);
 
 /** A phone without this cave asks for it: only the person here may hand it over. */
 async function giveFile(_link: string, tag: string): Promise<string | null> {
   if (!(await ask(`Give ${cave.name || 'this cave'} to ${tag || 'a phone'}? They are asking to join your trip.`))) return null;
   const { caveBytes } = await import('./files');
   return toBase64(await caveBytes(false, false));
+}
+
+// ---- Roles: who holds each phone and what they draw (Nathan, 2026-12-31) ----
+// What a caver draws is in the cave; who holds a phone is the phone's own, so the hub sends it that.
+
+/** Who the hub gave this phone to, until this phone knows that caver and is on that trip. */
+let given: { trip: string; holder: string } | null = null;
+let roleTimer: ReturnType<typeof setTimeout> | undefined;
+
+function takeHold(): void {
+  if (!given || caveMode.trip !== given.trip || !crew(given.trip).some((m) => m.caver === given?.holder)) return;
+  setKept({ holder: given.holder });
+  given = null;
+  ex?.ping(++pings); // the hub sees it at once
+}
+
+/** The X1 device gives a linked phone to a caver. */
+export function giveTo(link: string, caver: string): void {
+  ex?.hold(link, tripHere(), caver);
+  rows();
+  rolesChanged(); // the caver may be new to that phone
+}
+
+/** The team or what someone draws changed at the X1 device: the phones get it without a tap on Sync. */
+export function rolesChanged(): void {
+  clearTimeout(roleTimer);
+  if (peer.mode === 'hub') roleTimer = setTimeout(syncPeers, 500); // several taps are one sync
 }
 
 function makeExchange(looking = false): PeerExchange {
@@ -102,7 +129,9 @@ function makeExchange(looking = false): PeerExchange {
     send: (link, text) => void peerLink('send', { link, text }).catch((e) => (peer.error = `Send failed: ${e}`)),
     onMeeting: meeting,
     onOtherCave: () => (peer.error = 'Another cave is open on that phone: open the same cave on both'),
-    changed: () => changed(),
+    changed: () => (changed(), takeHold()),
+    holder: () => caveMode.holder,
+    onHold: (trip, holder) => ((given = { trip, holder }), takeHold()),
     trip: tripHere,
     onTrip: joinTrip,
     log: (s) => console.info(`[peer] ${s}`),
@@ -137,6 +166,7 @@ async function poll(): Promise<void> {
       case 'msg':
         from = ex?.links.get(link)?.peerTag || 'another phone';
         ex?.receive(link, String(e.text));
+        takeHold(); // its trip may have just changed
         break;
       case 'rssi':
         ex?.setRssi(link, Number(e.rssi));
@@ -231,6 +261,8 @@ export async function stopPeer(): Promise<void> {
   if (peer.mode !== 'off') await peerLink('stop').catch(() => {});
   for (const id of [...(ex?.links.keys() ?? [])]) ex?.linkDown(id, 'stopped');
   ex = null;
+  given = null;
+  clearTimeout(roleTimer);
   pendingSync = new Set();
   Object.assign(peer, { mode: 'off', state: 'idle', detail: '', links: [], invites: [], joining: '', asking: false, syncing: false, allSame: false });
 }

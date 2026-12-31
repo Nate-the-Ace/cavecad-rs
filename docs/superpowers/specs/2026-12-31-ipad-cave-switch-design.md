@@ -174,3 +174,13 @@ X1's connection button stay round.
 - Two copies are one cave when their file ids **or their account (room) ids** agree: a cave fetched from the account gets a file
   id of its own on every device, so the file id alone refused them.
 - A device is heard only while its **Add phones** is open.
+
+## Roles change during the trip (Nathan, 2026-12-31)
+
+- The Phone sync window has a row per device (`PhoneRole.svelte`): who holds it, and Plan / Profile / Section. The X1 device
+  sets every linked phone's and its own, and can add a caver; a phone sets only its own.
+- What a caver draws is in the cave (`MemberDraws`); who holds a phone is that phone's own, so the hub sends it (`hold`) and
+  the phone's pings say who holds it. The phone waits for the caver to arrive before it takes the hold.
+- A role change at the X1 device runs a Sync by itself. The phone's views and tools follow at once, and a line says the new
+  part for a few seconds. The iPad always has every view and tool, whatever its holder draws.
+- Moving the X1 to another device is not part of this.

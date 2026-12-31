@@ -38,7 +38,9 @@ export type Msg =
   | { t: 'want-cave' }
   | { t: 'sync' }
   | { t: 'cave'; cave: string; ops: unknown[] }
-  | { t: 'ping'; rssi: number | null; n: number; count: number; digest: string; trip?: string };
+  | { t: 'ping'; rssi: number | null; n: number; count: number; digest: string; trip?: string; holder?: string }
+  /** The hub says who holds that phone now, on which trip. */
+  | { t: 'hold'; trip: string; holder: string };
 
 /** What a hub says of its trip, for a phone with no cave open to choose by. */
 export type About = { name: string; trip: string; tripName: string };
@@ -69,6 +71,8 @@ export type LinkStats = {
   syncedAt: number | null;
   /** The other side's last ping said it holds exactly this phone's set of ops (count and digest agree). */
   same: boolean;
+  /** Who holds the other phone (a caver's id, from its pings), '' until known. */
+  holder: string;
   /** Since when `same` has held (null while it does not). */
   sameSince: number | null;
   /** When this round began (link up, or the last Sync), and the counters then: a meeting reports only this round. */
@@ -144,6 +148,10 @@ export type ExchangeOptions = {
   onOtherCave?: (link: string, theirs: string) => void;
   /** The trip this phone is on (a hub tells it with each ping, so the others join that trip). */
   trip?: () => string;
+  /** Who holds this phone (told with each ping). */
+  holder?: () => string;
+  /** The hub gave this phone to someone. */
+  onHold?: (trip: string, holder: string) => void;
   /** The hub's trip, with each of its pings (a client only). */
   onTrip?: (trip: string) => void;
   /** The engine's edit count: with `fromSnapshot`, the cave is read again only when it moved. */
@@ -253,7 +261,7 @@ export class PeerExchange {
 
   linkUp(id: string, role: 'hub' | 'client', foundAt: number | null = null): void {
     const t = this.now();
-    this.links.set(id, { id, role, upAt: t, lastHeard: t, opsSent: 0, opsReceived: 0, bytesSent: 0, bytesReceived: 0, rssi: null, peerRssi: null, caughtUp: false, peerTag: '', foundAt, syncedAt: null, same: false, sameSince: null, roundAt: t, roundBase: { opsIn: 0, opsOut: 0, bytesIn: 0, bytesOut: 0 } });
+    this.links.set(id, { id, role, upAt: t, lastHeard: t, opsSent: 0, opsReceived: 0, bytesSent: 0, bytesReceived: 0, rssi: null, peerRssi: null, caughtUp: false, peerTag: '', holder: '', foundAt, syncedAt: null, same: false, sameSince: null, roundAt: t, roundBase: { opsIn: 0, opsOut: 0, bytesIn: 0, bytesOut: 0 } });
     this.log(`link up ${id} as ${role}`);
     this.sendMsg(id, this.looking ? { t: 'look', tag: this.o.tag ?? '' } : this.have());
   }
@@ -312,7 +320,16 @@ export class PeerExchange {
     const count = this.store.size;
     const digest = this.digest();
     const trip = this.o.trip?.() || undefined;
-    for (const l of this.links.values()) this.sendMsg(l.id, { t: 'ping', rssi: l.rssi, n, count, digest, ...(l.role === 'hub' && trip ? { trip } : {}) });
+    const holder = this.o.holder?.() || undefined;
+    for (const l of this.links.values()) this.sendMsg(l.id, { t: 'ping', rssi: l.rssi, n, count, digest, ...(l.role === 'hub' && trip ? { trip } : {}), ...(holder ? { holder } : {}) });
+  }
+
+  /** Says who holds the phone on `link` (the hub's to say). */
+  hold(link: string, trip: string, holder: string): void {
+    const l = this.links.get(link);
+    if (l?.role !== 'hub' || !l.caughtUp) return;
+    l.holder = holder;
+    this.sendMsg(link, { t: 'hold', trip, holder });
   }
 
   setRssi(id: string, rssi: number): void {
@@ -448,8 +465,12 @@ export class PeerExchange {
         this.o.changed?.();
         return;
       }
+      case 'hold':
+        if (l.role === 'client' && l.caughtUp) this.o.onHold?.(m.trip, m.holder);
+        return;
       case 'ping': {
         l.peerRssi = m.rssi;
+        l.holder = m.holder ?? '';
         const same = m.count === this.store.size && m.digest === this.digest();
         if (same && !l.same) {
           l.sameSince = this.now();
