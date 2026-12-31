@@ -36,6 +36,17 @@ pub struct Recorded {
     pub depth_path: Option<String>,
 }
 
+/// Pages scanned in one go. No `pages` and none `missed`: the person cancelled.
+#[derive(Clone, Debug, Default, Deserialize, Serialize)]
+pub struct Scanned {
+    /// The names of the JPEG files written (`cavecad-page-*.jpg`), in the order they were scanned.
+    #[serde(default)]
+    pub pages: Vec<String>,
+    /// Pages that could not be written.
+    #[serde(default)]
+    pub missed: u32,
+}
+
 /// The plugin's handle, kept in the app's state.
 pub struct ClipCamera<R: Runtime>(#[allow(dead_code)] Option<tauri::plugin::PluginHandle<R>>);
 
@@ -59,6 +70,37 @@ impl<R: Runtime> ClipCamera<R> {
                     serde_json::json!({ "current": current, "forward": forward, "rear": rear }),
                 )
                 .map_err(|e| e.to_string()),
+            #[cfg(not(mobile))]
+            Some(_) => Err(NOT_HERE.into()),
+            None => Err(NOT_HERE.into()),
+        }
+    }
+
+    /// True where the device has a page scanner (iPhone and iPad; not the simulator or Android). Blocks.
+    pub fn can_scan(&self) -> bool {
+        #[derive(Deserialize)]
+        struct Can {
+            value: bool,
+        }
+        self.call::<Can>("canScan", serde_json::json!({}))
+            .is_ok_and(|c| c.value)
+    }
+
+    /// Opens the page scanner and waits for the pages, written into `dir`. Blocks: never call it on the main thread.
+    pub fn scan(&self, dir: &std::path::Path) -> Result<Scanned, String> {
+        self.call("scan", serde_json::json!({ "dir": dir }))
+    }
+
+    fn call<T: serde::de::DeserializeOwned>(
+        &self,
+        name: &str,
+        args: serde_json::Value,
+    ) -> Result<T, String> {
+        #[cfg(not(mobile))]
+        let _ = (name, args);
+        match &self.0 {
+            #[cfg(mobile)]
+            Some(h) => h.run_mobile_plugin(name, args).map_err(|e| e.to_string()),
             #[cfg(not(mobile))]
             Some(_) => Err(NOT_HERE.into()),
             None => Err(NOT_HERE.into()),
@@ -90,7 +132,8 @@ mod tests {
     #[test]
     fn off_the_phones_there_is_no_recorder() {
         let c: ClipCamera<tauri::Wry> = ClipCamera(None);
-        assert!(!c.available());
+        assert!(!c.available() && !c.can_scan());
+        assert_eq!(c.scan(std::path::Path::new("/tmp")).unwrap_err(), NOT_HERE);
         assert_eq!(c.record("A4", "A5", "A3").unwrap_err(), NOT_HERE);
         let r: Recorded = serde_json::from_str(r#"{"path":null}"#).unwrap();
         assert!(r.path.is_none() && r.samples.is_empty(), "a cancel");

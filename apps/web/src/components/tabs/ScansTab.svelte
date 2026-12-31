@@ -1,10 +1,10 @@
 <script lang="ts">
   // The Scans panel's contextual tab: Add, Page, Sketch and List. Previous, Next and Page complete go by the list on screen.
-  import { Check, ChevronLeft, ChevronRight, EyeOff, FolderCog, FolderOpen, ImagePlus, RectangleVertical, RotateCw, Trash2 } from '@lucide/svelte';
+  import { Check, ChevronLeft, ChevronRight, EyeOff, FolderCog, FolderOpen, ImagePlus, RectangleVertical, RotateCw, ScanLine, Trash2 } from '@lucide/svelte';
   import { onServer as caveOnServer } from '../../lib/cave-pages.svelte';
   import { pageOn, picked, place, removeSketch, setProp, step, togglePageDone, turnPage, watching, wholePage } from '../../lib/place.svelte';
   import { scanFoldersWindow } from '../../lib/scan-folders.svelte';
-  import { addScans, reopenRemembered, scans } from '../../lib/scans.svelte';
+  import { addScans, reopenRemembered, scanner, scanPaper, scans } from '../../lib/scans.svelte';
   import { inHere } from '../../lib/where';
 
   let { part }: { part: 'add' | 'page' | 'sketch' | 'list' } = $props();
@@ -19,7 +19,11 @@
       <button class="btn" data-tour="scans-add" disabled={watching()} onclick={() => void addScans()} title={`Add pictures or PDFs, or a whole folder of them. ${caveOnServer() ? 'They are kept with the cave on the CaveCAD server, so your other devices and anyone you share it with see them too.' : `They are kept with the cave ${inHere()}, and go inside its file when you save it.`} You can also drop them on the Scans panel.`}><ImagePlus size={14} /> <span>Add scans…</span></button>
     </div>
     <div class="row">
+      {#if scanner.here}
+        <button class="btn" disabled={watching()} onclick={() => void scanPaper()}><ScanLine size={14} /> <span>Scan pages</span></button>
+      {:else}
       <button class="btn" disabled={watching() || !scans.remembered} onclick={() => void reopenRemembered()} title={scans.remembered ? `Read “${scans.remembered}” again` : 'Read the folder you used last time again'}><FolderOpen size={14} /> <span>Reopen folder</span></button>
+      {/if}
     </div>
   {:else if part === 'page'}
     <div class="row">

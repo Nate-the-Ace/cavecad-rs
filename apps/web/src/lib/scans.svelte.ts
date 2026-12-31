@@ -7,8 +7,9 @@
 // the copy kept from before pages were kept per cave) show too, with a way to keep them with the cave. A trip links
 // a page by its path. Opening, starting or closing a cave lets go of every page of the last one (`clearScans`).
 import { keeper } from './where';
+import { readWaiting, scannedNames, waitingFor, writeWaiting } from './scanned-pages';
 import { untrack } from 'svelte';
-import { baseName, isDesktop, listScansNative, pickFolderNative, readScanNative, revealNative, trashScanNative, typeOf, writeScanNative } from './desktop';
+import { baseName, dropPageNative, isDesktop, listScansNative, pageScannerAvailable, pickFolderNative, readPageNative, readScanNative, revealNative, scanPagesNative, trashScanNative, typeOf, writeScanNative } from './desktop';
 import { folderOff, isDerived, isHiddenPage, pageKey, type HeldPage, photoNames, scanKind, shownPages, type ScanKind } from './scan-tree';
 import { isMobile, openPicker } from './deliver-file';
 import { cleanPixels, inkOf } from './scan-clean';
@@ -612,6 +613,7 @@ async function addToCave(folder: string, found: Map<string, File>, source = '') 
 
 /** Lets go of a page taken off the cave (this computer's copy too). */
 export function forgetPage(path: string) {
+  if (scanner.here) void letGoScanned(path);
   files.delete(path);
   fromServer.delete(path);
   fromLocal.delete(path);
@@ -993,6 +995,82 @@ export async function addScans(): Promise<boolean> {
   } finally {
     adding = false;
   }
+}
+
+/** Whether this device has a page scanner (the iPhone and iPad apps). */
+export const scanner = $state({ here: false });
+void pageScannerAvailable().then((v) => (scanner.here = v));
+
+/** Scans paper pages with the device's camera into the open cave, and shows the first. False when nothing was scanned. */
+export async function scanPaper(): Promise<boolean> {
+  const no = cannotAdd();
+  if (no && !no.startsWith('This cave is still being put')) {
+    scans.message = no;
+    return false;
+  }
+  const opened = cave.opened;
+  let got: Awaited<ReturnType<typeof scanPagesNative>>;
+  try {
+    got = await scanPagesNative();
+  } catch (e) {
+    scans.message = `The page scanner stopped: ${e instanceof Error ? e.message : String(e)}`;
+    return false;
+  }
+  if (!got.pages.length) return false;
+  // a cave just started gets its shelf id a moment after it opens: without one its pages could not be found again
+  for (let i = 0; i < 50 && !shelf.currentId && !engine.roomId() && cave.opened === opened; i++) await new Promise((r) => setTimeout(r, 200));
+  const names = scannedNames(new Date(), got.pages.length);
+  const ids = { room: engine.roomId() ?? '', shelf: shelf.currentId ?? '' };
+  writeWaiting(ls(), [...readWaiting(ls()), ...got.pages.map((file, i) => ({ file, path: names[i], ...ids }))]);
+  await keepScanned();
+  if (files.has(names[0])) select(names[0]);
+  if (got.missed) scans.message = `${got.missed} page${got.missed === 1 ? '' : 's'} could not be saved on this device. Scan ${got.missed === 1 ? 'it' : 'them'} again.`;
+  return true;
+}
+
+let keepingScanned = false;
+/**
+ * Shows the open cave's scanned pages that it does not have yet, and keeps them with it. A page's file on this device is
+ * deleted only once the cave has the page, so what cannot go up now (no signal) is tried again the next time.
+ */
+export async function keepScanned(): Promise<void> {
+  if (keepingScanned || !scanner.here || !cave.hasCave) return;
+  const opened = cave.opened;
+  const mine = waitingFor(readWaiting(ls()), engine.roomId() ?? '', shelf.currentId ?? '');
+  if (!mine.length) return;
+  keepingScanned = true;
+  try {
+    const found = new Map<string, File>();
+    for (const w of mine) {
+      const f = files.get(w.path) ?? (await readPageNative(w.file).then((b) => new File([b], w.path, { type: 'image/jpeg' })).catch(() => null));
+      if (cave.opened !== opened) return;
+      if (!f) continue;
+      files.set(w.path, f);
+      found.set(w.path, f);
+    }
+    syncPaths();
+    if (!found.size || (onServer() && (room.status === 'offline' || !navigator.onLine))) return;
+    await addToCave('', found);
+    if (cave.opened !== opened) return;
+    const key = shelf.currentId;
+    const has = onServer() ? new Set(pages.list.map((p) => p.path)) : new Set(key ? (await idbPages.list(key)).map((p) => scanPathOfKey(p.path) ?? p.path) : []);
+    for (const w of mine) if (has.has(w.path)) await letGoScanned(w.path);
+    // the ones that did not go up are still here and go by themselves later: nothing to add again
+    if (mine.some((w) => !has.has(w.path))) pages.problem = '';
+  } catch {
+    // tried again the next time
+  } finally {
+    keepingScanned = false;
+  }
+}
+
+/** Forgets a scanned page of the open cave that waited, and deletes its file: the cave has it, or it was deleted. */
+async function letGoScanned(path: string): Promise<void> {
+  const all = readWaiting(ls());
+  const w = waitingFor(all, engine.roomId() ?? '', shelf.currentId ?? '').find((x) => x.path === path);
+  if (!w) return;
+  writeWaiting(ls(), all.filter((x) => x.file !== w.file));
+  await dropPageNative(w.file).catch(() => undefined);
 }
 
 /** Picks a scans folder and reads its picture and PDF files. Returns false if the person cancelled. */

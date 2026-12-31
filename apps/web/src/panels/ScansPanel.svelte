@@ -4,7 +4,7 @@
   // clicked onto its stations; where it lands shows in whatever Map, Profile or Cross Section is open. Pages added here
   // (Add scans…, or dropped) are kept with the cave: on the server for a server cave, else in this browser and inside
   // its file. Its settings are in its ribbon tab (tabs/ScansTab).
-  import { ImagePlus } from '@lucide/svelte';
+  import { ImagePlus, ScanLine } from '@lucide/svelte';
   import { onDestroy, tick, untrack } from 'svelte';
   import PlacePage from '../components/PlacePage.svelte';
   import ScanList from '../components/ScanList.svelte';
@@ -12,7 +12,7 @@
   import { engine, loadEngine } from '../lib/engine';
   import { letGo, picked, place, refreshPlace, turnTo, watching } from '../lib/place.svelte';
   import { room } from '../lib/room.svelte';
-  import { addFiles, addScans, checkRemembered, dropItems, refreshCavePages, scans } from '../lib/scans.svelte';
+  import { addFiles, addScans, checkRemembered, dropItems, keepScanned, refreshCavePages, scanner, scanPaper, scans } from '../lib/scans.svelte';
   import { panelState } from '../lib/workspace.svelte';
 
   let ready = $state(false);
@@ -28,8 +28,10 @@
   $effect(() => {
     void cave.opened;
     void room.status;
-    untrack(() => void refreshCavePages());
-    const t = setInterval(() => void refreshCavePages(), 30_000);
+    void scanner.here;
+    const read = () => void refreshCavePages().then(keepScanned);
+    untrack(read);
+    const t = setInterval(read, 30_000);
     return () => clearInterval(t);
   });
   onDestroy(() => {
@@ -171,6 +173,7 @@
       <PlacePage bind:this={page} {surveyed} {walls} {slim} bind:open />
     {:else}
       <div class="empty">
+        {#if scanner.here}<button disabled={watching()} onclick={() => void scanPaper()}><ScanLine size={18} /> Scan pages</button>{/if}
         <button disabled={watching()} onclick={() => void addScans()}><ImagePlus size={18} /> Add scans…</button>
         {#if scans.message || scans.loading}<div role="status">{scans.loading || scans.message}</div>{/if}
       </div>

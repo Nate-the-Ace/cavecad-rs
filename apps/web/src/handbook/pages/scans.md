@@ -13,7 +13,7 @@ The Scans panel holds your scanned notebook pages and puts the sketches on them 
 ## How to use it
 
 1. Open the **Scans** panel. Its **Scans** tab comes to the front of the ribbon while you work in it.
-2. Click **Add scans…** and pick a folder of pictures or PDFs, or drop files or a folder onto the panel. On an iPad it offers your photos, the camera and Files instead. A PDF is added as one picture per page; a page that is already a picture beside the PDF (such as `Trip_Page_1.jpg` next to `Trip.pdf`) is not made again.
+2. Click **Add scans…** and pick a folder of pictures or PDFs, or drop files or a folder onto the panel. On an iPad it offers your photos, the camera and Files instead, and **Scan pages** photographs paper notes: it finds each page's edges, crops to them and straightens the page, one page after another. A PDF is added as one picture per page; a page that is already a picture beside the PDF (such as `Trip_Page_1.jpg` next to `Trip.pdf`) is not made again.
 3. Click a page in the list. Scroll to zoom, and hold **Shift** and drag, or drag with the middle button or two fingers, to move about. **Turn** in the **Page** group turns a page that was scanned sideways.
 4. Drag a loop round one sketch. For a page with only one, click **Whole page is one sketch**.
 5. Choose **Plan**, **Profile** or **Cross Section** on the card.
