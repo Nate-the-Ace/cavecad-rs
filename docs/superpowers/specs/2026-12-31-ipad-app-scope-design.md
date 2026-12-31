@@ -1,0 +1,54 @@
+# The iPad app: the shelf as springboard
+
+Status: decisions from Nathan, 2026-12-31. Mockup: `docs/prototypes/ipad-app-scope-mockup.html`. Not built.
+Replaces the out-of-cave half of `2026-12-31-ipad-cave-switch-design.md`. The phone, the desktop app and the website do not change.
+
+## Decisions
+
+- The desktop interface (ribbon, dock, movable panels, saved layouts) leaves the iPad app.
+- The shelf is the springboard: pick a cave, then a job. No trip is needed to get into a cave.
+- Jobs: **Draw**, **Scans**, **Notebook**, **Start Trip**. Each fills the screen.
+- Changing jobs goes through the shelf, which keeps the same cave picked.
+- The iPad can start a new cave (the phone still cannot).
+- The Notebook has its own number pad, beside the table. The system keyboard shows only for words.
+- The In cave / Out of cave switch goes.
+
+## Screens
+
+**Shelf.** Cave tiles, then a New cave tile. The bottom row names the picked cave and its sync state, then the four jobs. Scans
+shows how many pages are left to finish, Notebook how many trips. A cave with no survey has only Start Trip available.
+New cave asks for a name and feet or metres; it is kept on the iPad.
+
+**Draw.** The in-cave canvas without readings, media buttons or Next: Caves, cave name, Plan / Profile / Section, undo, tools.
+Caves goes back with one tap.
+
+**Start Trip.** Opens the trip sheet, then the in-cave screen as it is now, without the switch. Hold the mountain to come out.
+
+**Scans.** The one Scans panel of `2026-12-31-trim-and-place-design.md`, full screen: page list at the left, the page beside it,
+Turn, Page complete, Previous, Next and undo in the bar.
+
+**Notebook.** The table at the left. At the right the plan with the picked shot lit, and the number pad under it. A corrected
+number moves the plan at once. The check key goes to the next reading.
+
+## Stays and goes
+
+| iPad | Desktop or website only |
+|---|---|
+| Shelf, new cave, sync, trips, repair | Import, export, bringing one cave into another, Surface |
+| Draw: Plan, Profile, Section, symbols | Sheets, map style, layers, patterns, 3D view |
+| Shots, photos, video with depth, voice, notes at a station | Photos, Videos, Notes and Cavers list panels |
+| Scans, Notebook | Ribbon, docks, saved layouts, Console, aliases, Rooms, Chat |
+
+Only the interface goes. Everything in a cave is still kept, synced and carried, including what the iPad cannot show.
+
+## Rules it keeps
+
+- Undo stays per panel. Settings of picked things still come from the property registry.
+- Lengths go through `formatLength` and `parseLength`, so the number pad works in feet or metres.
+- Opening a job grows the cave's picture into it, as in `2026-12-31-app-motion-design.md`.
+- Checked on Pitfall Cave and Plumbline Pit, in the compiled iOS app only.
+
+## Open
+
+- Whether the iPad adds scan pages itself (camera or photos). Drawn as no.
+- Which trip a line drawn in Draw belongs to, since no trip is running. To settle in the build plan.
