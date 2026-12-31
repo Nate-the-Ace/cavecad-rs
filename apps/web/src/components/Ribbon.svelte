@@ -62,9 +62,7 @@
   import DrawingScale from './DrawingScale.svelte';
   import UserMenu from './UserMenu.svelte';
   import CaveSwitch from './CaveSwitch.svelte';
-  import { isDesktop } from '../lib/desktop';
-  /** The cave is entered in the app only, never on the website (Nathan, 2026-12-31); a developer's own page may. */
-  const inCaveHere = showInstruments && (isDesktop() || import.meta.env.DEV);
+  import { inCaveHere } from '../lib/pad-cave.svelte';
   import PresenceBar from './PresenceBar.svelte';
   import { unreadRooms } from '../lib/room-notes.svelte';
   import RoomStatus from './RoomStatus.svelte';

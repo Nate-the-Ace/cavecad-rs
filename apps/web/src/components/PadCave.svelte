@@ -5,10 +5,11 @@
   import { untrack } from 'svelte';
   import { Check, ChevronRight, CornerDownLeft, Eraser, Maximize, Minus, Redo2, Route, Shapes, Spline, TriangleAlert, Undo2, Pentagon } from '@lucide/svelte';
   import CaveSwitch from './CaveSwitch.svelte';
+  import UserMenu from './UserMenu.svelte';
   import PadShelf from './PadShelf.svelte';
   import PhoneSurveyCard from './PhoneSurveyCard.svelte';
   import { SLIDE_MS, offerSlot, padCave } from '../lib/pad-cave.svelte';
-  import { armTool, cave, changed } from '../lib/cave.svelte';
+  import { armTool, cave, changed, option } from '../lib/cave.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import type { SymbolDef } from '../lib/symbols';
   import { thumb, visibleSymbols } from '../lib/symbol-palette';
@@ -49,6 +50,9 @@
   const undo = () => engine.undo('map') && changed();
   const redo = () => engine.redo('map') && changed();
 
+  /** Settings > Display > Button text in the cave: off, every bar closes up around icons of the same size. */
+  const icons = $derived(!option('inCaveText', true));
+
   let menu = $state<'' | 'lines' | 'symbols'>('');
   const FIXED = ['wall', 'ledge', 'stone', 'eraser', DANGER];
   const symbol = $derived(cave.tool.startsWith('sym-') && cave.tool !== DANGER ? symbols.find((s) => s.key === cave.tool) : undefined);
@@ -83,7 +87,7 @@
 </script>
 
 <div class="back" class:open={padCave.open} style="--slide: {SLIDE_MS}ms"></div>
-<div class="pad" class:open={padCave.open} style="--slide: {SLIDE_MS}ms">
+<div class="pad" class:open={padCave.open} class:icons style="--slide: {SLIDE_MS}ms">
   <header>
     {#if past}
     <span class="names past">
@@ -102,13 +106,14 @@
     <button class="test" onclick={() => (padCave.way = padCave.way === 'once' ? 'each' : 'once')}>Test {padCave.way === 'once' ? 'A' : 'B'}{padCave.measured && ` · ${padCave.measured}`}</button>
     {/if}
     <CaveSwitch />
+    <UserMenu />
   </header>
 
   <div class="slot" bind:this={slot}></div>
 
   <div class="over">
     <button onclick={() => mapCommands.fit?.()} aria-label="Fit to cave" title="Fit to cave"><Maximize size={20} /></button>
-    {#if cave.tool}<button class="go" onclick={() => arm('')}><Check size={20} /> Done</button>{/if}
+    {#if cave.tool}<button class="go" aria-label="Done" onclick={() => arm('')}><Check size={20} />{#if !icons} Done{:else if line} {line.label}{/if}</button>{/if}
   </div>
 
   {#if menu}<button class="scrim" aria-label="Close" onclick={() => (menu = '')}></button>{/if}
@@ -135,17 +140,17 @@
     </div>
   {/if}
 
-  <div class="strip"><PhoneSurveyCard strip /></div>
+  <div class="strip"><PhoneSurveyCard strip {icons} /></div>
 </div>
 
 <style>
   .back { position: fixed; inset: 0; z-index: 35; background: var(--panel-2); opacity: 0; transition: opacity var(--slide); }
   .back.open { opacity: 1; }
   /* over the lifted Map (40), under every sheet and window (60 and up) */
-  .pad { --tool: 52px; --rail: 68px; position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; pointer-events: none; color: var(--text); overflow: hidden; user-select: none; -webkit-user-select: none; }
+  .pad { --tool: 52px; --rail: 68px; --bar: 48px; --strip: calc(var(--bar) + 1px); position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; pointer-events: none; color: var(--text); overflow: hidden; user-select: none; -webkit-user-select: none; }
   .pad > :not(.slot) { pointer-events: auto; }
   button { font: inherit; color: inherit; touch-action: manipulation; cursor: pointer; }
-  header { flex: none; order: 0; box-sizing: border-box; height: calc(45px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); display: flex; align-items: center; gap: 8px; padding-left: 6px; padding-right: 6px; background: var(--panel); border-bottom: 1px solid var(--line); transform: translateY(-100%); transition: transform var(--slide) cubic-bezier(0.65, 0, 0.35, 1); }
+  header { flex: none; order: 0; box-sizing: border-box; height: calc(45px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); display: flex; align-items: center; gap: 8px; padding-left: 6px; padding-right: 10px; background: var(--panel); border-bottom: 1px solid var(--line); transform: translateY(-100%); transition: transform var(--slide) cubic-bezier(0.65, 0, 0.35, 1); }
   .open header, .open .strip { transform: none; }
   .names { display: flex; align-items: center; color: var(--muted); }
   .names input { width: 3.4em; height: 40px; padding: 0 2px; border: 0; background: none; font: inherit; font-size: 24px; text-align: center; color: var(--muted); }
@@ -154,6 +159,8 @@
   .back-to { margin-right: auto; height: 36px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--warn); border-radius: 6px; background: none; color: var(--warn); font-size: 18px; font-weight: 600; white-space: nowrap; }
   .view { font-size: 18px; font-weight: 600; color: var(--accent); }
   .test { margin-left: auto; height: 34px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 6px; background: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  header > :global(.user) { flex: none; margin-left: -8px; } /* where the ribbon has it, so it stands still in the slide */
+  header :global(.user .win) { top: calc(env(safe-area-inset-top) + 45px); max-height: calc(100vh - env(safe-area-inset-top) - 57px); }
   .slot { flex: 1; min-height: 0; order: 1; }
   .strip { flex: none; order: 3; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); transform: translateY(100%); transition: transform var(--slide) cubic-bezier(0.65, 0, 0.35, 1); }
 
@@ -173,19 +180,19 @@
   .danger { color: var(--danger); }
   .tools .on, .menu .on { color: var(--accent); background: var(--accent-bg); box-shadow: inset 0 0 0 2px var(--accent); }
   .menu { position: absolute; right: var(--rail); top: calc(env(safe-area-inset-top) + 45px); display: flex; flex-direction: column; }
-  .shelf { width: 340px; max-height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 45px - 49px); }
+  .shelf { width: 340px; max-height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 45px - var(--strip)); }
   .shelf > :global(.shelf) { min-height: 0; }
   .lines { background: var(--panel); border: 1px solid var(--line); }
   .lines button { height: 46px; padding: 0 16px; border: 0; background: none; text-align: left; font-size: 18px; }
   .lines button + button { border-top: 1px solid var(--line); }
 
-  /* held upright: the tools in a row above the strip */
+  /* no button text: the icons keep their size and the bars close up around them (44px, a finger) */
+  .icons { --tool: 44px; --rail: 44px; --bar: 44px; }
+  .icons .tools button { position: relative; }
+  .icons .tools span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  /* held upright the tools stay in the same dock (Nathan, 2026-12-31); only the strip takes a second row */
   @media (orientation: portrait) {
-    .tools { position: static; order: 2; flex: none; width: auto; flex-direction: row; border-left: 0; border-bottom: 0; border-top: 1px solid var(--line); }
-    .tools button { flex: 1; }
-    .tools button + button { border-top: 0; border-left: 1px solid var(--line); }
-    .menu { top: auto; right: 0; bottom: calc(env(safe-area-inset-bottom) + 53px + 98px); }
-    .shelf { left: 0; width: auto; max-height: 48%; }
-    .lines { right: 30%; }
+    .pad { --strip: calc(2 * var(--bar) + 2px); }
   }
 </style>

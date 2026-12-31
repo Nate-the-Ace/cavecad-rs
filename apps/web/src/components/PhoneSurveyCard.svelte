@@ -6,7 +6,7 @@
   // shot | Next station. Closed: one line. Looking back: Previous shot (ShotReview). No Shoot, laser, feature shot or
   // sweep start: every shot is taken with the X1's own button.
   import { untrack } from 'svelte';
-  import { Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, X } from '@lucide/svelte';
+  import { Bluetooth, Check, ChevronDown, ChevronLast, ChevronLeft, ChevronRight, ChevronUp, X } from '@lucide/svelte';
   import ShotReview from './ShotReview.svelte';
   import CameraButton from './CameraButton.svelte';
   import NoteButton from './NoteButton.svelte';
@@ -17,12 +17,13 @@
   import { isLinked, linkLabel, sweepName } from '../lib/phone-survey';
   import { formatLength, unitName } from '../lib/units';
   import { SIDES, SIDE_LETTER, angleText, type Side } from '../lib/notebook';
-  import { review, nextShot, previousShot, shotAt, tripShots } from '../lib/shot-review.svelte';
+  import { review, latest, nextShot, previousShot, shotAt, tripShots } from '../lib/shot-review.svelte';
   import { parseAngle } from '../lib/cave-mode';
   import { flushWalls, pendingWalls, setWall, stationOf, wallsFor } from '../lib/pending-walls.svelte';
 
-  /** `strip`: all of it in one row, for the iPad in the cave (components/PadCave.svelte, which shows the names). */
-  let { strip = false }: { strip?: boolean } = $props();
+  /** `strip`: all of it in one row, for the iPad in the cave (components/PadCave.svelte, which shows the names). `icons`: no
+   *  button text, closed up around the icons. */
+  let { strip = false, icons = false }: { strip?: boolean; icons?: boolean } = $props();
 
   let open = $state(true);
   const linked = $derived(isLinked(survey.status));
@@ -191,7 +192,7 @@
 {/snippet}
 
 {#if strip}
-<section class="pad" aria-label="Survey">
+<section class="pad" class:icons aria-label="Survey">
   {#if past}
     {#if review.error}<div class="up"><p class="msg">{review.error}</p></div>{/if}
   {:else if typed || survey.status === 'lost' || survey.sweep || held || survey.stored.length || survey.message}
@@ -201,7 +202,7 @@
     </div>
   {/if}
   <div class="nums">
-    <button class="link" class:ok={survey.status === 'connected'} class:lost={survey.status === 'lost'} title={linkLabel(survey.status, survey.device)} aria-label={linkLabel(survey.status, survey.device)} disabled={linked && survey.status !== 'lost'} onclick={() => live.connect('auto')}><span class="dot"></span>{#if !linked}<span>Connect</span>{/if}</button>
+    <button class="link" class:ok={survey.status === 'connected'} class:lost={survey.status === 'lost'} title={linkLabel(survey.status, survey.device)} aria-label={linkLabel(survey.status, survey.device)} disabled={linked && survey.status !== 'lost'} onclick={() => live.connect('auto')}>{#if icons && !linked}<Bluetooth size={20} />{:else}<span class="dot"></span>{#if !linked}<span>Connect</span>{/if}{/if}</button>
     {#if past}
       <span class="big past" role="group" aria-label="Tape"><b>{pastTape[0]}</b><i>{pastTape[1]}</i></span>
       <span class="big past" role="group" aria-label="Compass"><b>{angle(past.azimuth) || '—'}</b><i>°</i></span>
@@ -220,8 +221,12 @@
     <CameraButton strip station={pastStation} scope="notebook" mode="clip" label="Clip" />
     <NoteButton strip station={pastStation} scope="notebook" />
     <button class="act" onclick={previousShot} disabled={past ? tripShots()[0] === review.shot : !survey.log.length && !cave.trip}><ChevronLeft size={20} /><span>Previous</span></button>
-    {#if past}<button class="next past" onclick={nextShot}>{newest ? 'Latest' : 'Next shot'}<ChevronRight size={20} /></button>
-    {:else}<button class="next" onclick={nextStation} disabled={!canMoveOn}>Next {survey.state.to}<ChevronRight size={20} /></button>{/if}
+    {#if past && newest}<button class="next past" onclick={latest} aria-label="Latest">{#if !icons}Latest{/if}<ChevronLast size={24} /></button>
+    {:else if past}<span class="ahead">
+      <button class="next past" onclick={nextShot} title="Next shot" aria-label="Next shot"><ChevronRight size={24} /></button>
+      <button class="next past" onclick={latest} title="Latest" aria-label="Latest"><ChevronLast size={24} /></button>
+    </span>
+    {:else}<button class="next" onclick={nextStation} disabled={!canMoveOn} aria-label="Next {survey.state.to}">{#if !icons}<span>Next</span>{/if}<span class="to">{survey.state.to}</span><ChevronRight size={20} /></button>{/if}
   </div>
 </section>
 {:else}
@@ -333,7 +338,7 @@
   .pad { --p-gap: 6px; --p-pad: 6px; --p-row: 40px; --p-radius: 6px; --p-font: 16px; --p-font-small: 16px; --p-hit: 44px; position: relative; display: flex; }
   .up { position: absolute; left: 0; bottom: 100%; width: min(460px, 100%); padding: 6px; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); }
   .up .small { min-height: 44px; min-width: 44px; justify-content: center; }
-  .nums, .acts { display: flex; height: 48px; min-width: 0; }
+  .nums, .acts { display: flex; height: var(--bar, 48px); min-width: 0; }
   .nums { flex: 1; }
   .nums > *, .acts > :global(*) { border: 0; border-right: 1px solid var(--line); border-radius: 0; margin: 0; }
   .link { flex: none; min-width: 30px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: none; color: var(--text); font-size: 16px; }
@@ -346,6 +351,10 @@
   .big.past { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, var(--panel)); }
   .big.past b { flex: 1; text-align: center; font-size: 24px; font-variant-numeric: tabular-nums; }
   .big.past i { padding-right: 4px; }
+  /* one step, and all the way: together as wide as Next, so the strip never shifts */
+  .ahead { display: flex; flex: none; width: 132px; border: 0; }
+  .ahead .next { flex: 1; min-width: 0; padding: 0; }
+  .ahead .next + .next { border-left: 2px solid var(--panel); }
   .next.past { background: var(--warn); color: var(--panel); }
   .big i { font-style: normal; font-size: 18px; color: var(--muted); }
   .pad input, .pad .big :global(input) { flex: 1; width: 100%; min-width: 0; min-height: 46px; padding: 0; border: 0; background: none; text-align: center; font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
@@ -358,15 +367,29 @@
   .acts { flex: none; }
   .acts > :global(.cam), .acts > :global(.note) { display: flex; flex: 0 0 62px; }
   .acts > :global(.cam > button), .acts > :global(.note > button), .act { width: 62px; height: 48px; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 0; background: none; color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; font-size: 14px; line-height: 15px; }
+  .icons .acts > :global(.cam), .icons .acts > :global(.note) { flex-basis: 44px; }
+  .icons .acts > :global(.cam > button), .icons .acts > :global(.note > button), .icons .act { position: relative; width: 44px; height: 44px; }
+  .icons .acts > :global(.cam > button > span), .icons .acts > :global(.note > button > span), .icons .act span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .icons input, .icons .big :global(input), .icons .wall :global(input) { min-height: 42px; }
+  .icons .link { min-width: 44px; }
+  .icons .next { min-width: 88px; }
+  .icons .ahead { width: 88px; }
+  .icons .ahead .next { min-width: 0; }
+  .to:not(:first-child) { margin-left: 0.3em; }
+  .to { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .act:disabled { opacity: 0.4; }
   .next { min-width: 132px; padding: 0 8px; border: 0; background: var(--accent); color: var(--on-accent, #fff); font-size: 20px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; white-space: nowrap; }
   .next:disabled { opacity: 0.45; }
   @media (orientation: portrait) {
     .pad { flex-direction: column; }
-    .up { bottom: calc(100% + 53px); } /* above the tools */
     .nums { flex: none; border-bottom: 1px solid var(--line); }
     .acts > :global(.cam), .acts > :global(.note), .acts > .act { flex: 1 1 0; }
     .acts > :global(.cam > button), .acts > :global(.note > button) { flex: 1; width: auto; }
     .next { flex: 2; }
+    .ahead { flex: 2 2 16px; } /* 16px: what Next's own padding adds to its share */
+    .ahead .next { flex: 1; }
+    .icons .acts > :global(.cam), .icons .acts > :global(.note), .icons .acts > .act { flex: 1 1 44px; }
+    .icons .next, .icons .ahead { flex: 2 2 88px; }
+    .icons .ahead .next { flex: 1; }
   }
 </style>

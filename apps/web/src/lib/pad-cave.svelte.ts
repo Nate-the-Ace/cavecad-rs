@@ -3,10 +3,15 @@
 // along: it is lifted out of the dock (position fixed) and its box slides to the room the bars leave, so nothing is
 // loaded again and the cave stays on screen the whole time.
 import { tick } from 'svelte';
+import { isDesktop } from './desktop';
+import { showInstruments } from './features';
 import { panelState, showPanel } from './workspace.svelte';
 
 /** How the Map follows its box while it slides: drawn once at the larger size and uncovered, or redrawn every frame. */
 export type SlideWay = 'once' | 'each';
+
+/** The cave is entered in the app only, never on the website (Nathan, 2026-12-31); a developer's own page may. */
+export const inCaveHere = showInstruments && (isDesktop() || import.meta.env.DEV);
 
 export const padCave = $state({
   /** The in-cave bars are on the page. */
@@ -116,6 +121,7 @@ export async function switchCave(into: boolean): Promise<void> {
   // the Map takes its last size on the next frame, still keeping its scale
   gaps.push(-(await frame()) + (await frame()));
   padCave.moving = false;
+  if (into && slot) place(dock, slot.getBoundingClientRect()); // the room may have changed in those last frames
   const total = gaps.reduce((a, b) => a + b, 0);
   padCave.measured = `${Math.round((gaps.length * 1000) / total)} fps, worst ${Math.round(Math.max(...gaps))} ms`;
 }

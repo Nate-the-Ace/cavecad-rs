@@ -89,8 +89,23 @@ same rule as the phone's (`loadPassage` in `Viewport3D.svelte`). They come back 
 
 Previous turns the strip into the old shot; no panel opens over the Map. Amber marks it: its tape, compass and clino in the
 strip, its From and To in the header (a name typed there changes the shot; no To makes it a splay), `Shot 12 of 14` in place
-of the view's name (a tap goes back to the latest). L R U D, Photo, Clip and Note are for that shot's From station. Next shot
-steps forward, and Latest on the newest goes back to live. Nothing here removes a shot, and shots arriving do not move it.
+of the view's name (a tap goes back to the latest). L R U D, Photo, Clip and Note are for that shot's From station. Further back
+than the newest shot, Next splits into two symbols (Nathan, 2026-12-31): `>` steps one shot forward and `>|`, at the far edge,
+goes to the latest. On the newest shot both would do the same, so it is one button, Latest. Nothing here removes a shot, and shots arriving do not move it.
 The phone keeps its card. The typed note on an old shot is not in the strip (the Notebook has it).
+
+## Button text is an option (Nathan, 2026-12-31)
+
+Settings > Display > Button text in the cave (device setting `inCaveText`, on by default). Off, the icons keep their size and
+the bars close up around them; the room goes to the Map. Every button is 44px: the rail is 44 wide (68 with text), the strip
+44 tall (48). What is information stays: the
+station's name on Next, the picked line's name on Done, the readings. The header and the Out of cave | In cave switch keep
+their words.
+
+Held upright, the tools stay in the same dock down the right side, text or no text: moving them to the bottom broke the
+workflow (Nathan, 2026-12-31). Only the strip changes: two rows.
+
+The user icon stays at the top right in the cave, and the switch stands to its left, never over it (Nathan, 2026-12-31).
+Button text can be switched there, in Options > Display, without leaving the cave.
 
 The cave is entered in the installed app only: the switch is not on the website (Nathan, 2026-12-31).

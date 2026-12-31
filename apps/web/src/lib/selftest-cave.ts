@@ -6,7 +6,7 @@
 // exactly between the bars. The same seed does the same things again. What it finds goes to the diagnostic log.
 import { tick } from 'svelte';
 import { account } from './account.svelte';
-import { cave, changed } from './cave.svelte';
+import { cave, changed, option, setOption } from './cave.svelte';
 import { openKept } from './caves';
 import { pageErrors } from './diagnostics';
 import { engine } from './engine';
@@ -95,6 +95,7 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
   const steps = Math.min(200_000, Number(params.get('steps') ?? 1000) || 1000);
   const pace = Number(params.get('pace') ?? 0) || 0;
   const rnd = seeded(seed);
+  const textWas = option('inCaveText', true);
   const int = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
   const pick = <T,>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)];
 
@@ -336,7 +337,7 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
       mayLoseDrawn = true; // putting an erase back takes the drawing away again
       for (let i = int(1, 5); i > 0; i--) tool(1);
     }],
-    ['latest', 4, () => tap($('.pad .back-to'))],
+    ['latest', 4, () => tap((rnd() < 0.5 && $('.pad .ahead .next:last-child')) || $('.pad .back-to'))],
     ['done', 4, () => tap($('.pad .over .go'))],
     ['pinch', 8, async () => {
       const c = spot();
@@ -378,8 +379,8 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
       for (let i = int(1, 4); i > 0; i--) {
         const p = { x: rnd() * innerWidth, y: rnd() * innerHeight };
         const el = document.elementFromPoint(p.x, p.y);
-        // left alone: what opens the camera, the microphone or Bluetooth, and the way out of the cave
-        if (!el || el.closest('.switch, .link, .cam, .note, .strip .act, [role="dialog"]:not(.shelf)')) continue;
+        // left alone: what opens the camera, the microphone, Bluetooth or the account, and the way out of the cave
+        if (!el || el.closest('.switch, .user, .link, .cam, .note, .strip .act, [role="dialog"]:not(.shelf)')) continue;
         if (el.closest('.tools')) mayLoseDrawn = true;
         const id = ++finger;
         point('pointerdown', id, p, false, el);
@@ -388,6 +389,11 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
         await tick();
         if (cave.tool === 'eraser') mayLoseDrawn = true;
       }
+    }],
+    ['button text', 2, async () => {
+      setOption('inCaveText', !option('inCaveText', true));
+      // the Map takes its new room when the page is next laid out, however long that frame takes
+      for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r));
     }],
     ['pause', 3, () => wait(int(100, 2600))],
   ];
@@ -518,6 +524,7 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
     }
     changed();
   }
+  setOption('inCaveText', textWas);
   log(`in-cave: DONE ${JSON.stringify(report)}`);
   return report;
 }

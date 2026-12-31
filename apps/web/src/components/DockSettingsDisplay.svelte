@@ -10,6 +10,7 @@
   import { cave, option, setCompactRibbon, setOption, setUnits } from '../lib/cave.svelte';
   import GridSettings from './GridSettings.svelte';
   import SnapSettings from './SnapSettings.svelte';
+  import { inCaveHere } from '../lib/pad-cave.svelte';
   import { resetLayout } from '../lib/workspace.svelte';
 
   let c = $state<Choice>(load());
@@ -48,6 +49,7 @@
   </div>
   <label class="row check" title="The Map, Profile and Cross Section draw every line in its layer's look, as sheets do"><input type="checkbox" checked={option('layerLooks', false)} onchange={(e) => setOption('layerLooks', e.currentTarget.checked)} /> Layer looks</label>
   <label class="row check"><input type="checkbox" checked={cave.compactRibbon} onchange={(e) => setCompactRibbon(e.currentTarget.checked)} /> Compact ribbon (every group folds into a dropdown)</label>
+  {#if inCaveHere}<label class="row check"><input type="checkbox" checked={option('inCaveText', true)} onchange={(e) => setOption('inCaveText', e.currentTarget.checked)} /> Button text in the cave</label>{/if}
   <GridSettings />
   <SnapSettings />
   <div class="row"><button class="btn" onclick={resetLayout}>Reset the panel layout</button></div>
