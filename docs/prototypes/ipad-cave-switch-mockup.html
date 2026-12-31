@@ -122,6 +122,8 @@
   .rail div.dg { color: var(--danger); }
   .fit { z-index: 4; width: 52px; height: 52px; border: 1px solid var(--line); border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--panel) 90%, transparent); }
 
+  .done { width: 112px; grid-auto-flow: column; justify-content: center; gap: 6px; background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 700; font-size: 16px; }
+
   /* sheets */
   .veil { inset: 0; background: rgb(0 0 0 / .5); z-index: 8; }
   .sheet { z-index: 9; left: 50%; top: 50%; width: 540px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 8px; box-shadow: 0 20px 60px rgb(0 0 0 / .5); }
@@ -206,7 +208,7 @@
   <div class="opts">
     <label>iPad <select id="size"><option value="1133x744">mini</option><option value="1180x820" selected>11 inch</option><option value="1376x1032">13 inch</option></select></label>
     <label>Which way up <select id="way"><option value="">As the demo turns it</option><option value="0">Landscape</option><option value="1">Portrait</option></select></label>
-    <label>Pen hand <select id="hand"><option value="R">Right</option><option value="L">Left</option></select></label>
+    <label>Pen hand <select id="hand"><option value="L">Left</option><option value="R">Right</option></select></label>
   </div>
 
   <div class="stage" id="stage"><div class="frame" id="frame"><div class="turn" id="turn"><div class="dev" id="dev">
@@ -223,6 +225,7 @@
     <div class="card" id="card"></div>
     <div class="rail" id="rail"></div>
     <div class="fit" id="fit"></div>
+    <div class="fit done" id="done"></div>
     <div class="corner" id="corner"><span id="trip"></span><button id="sw" aria-label="In the cave or out of the cave"></button><span class="avatar" id="avatar">NS</span></div>
     <div class="veil" id="veil"></div>
     <div class="sheet" id="ready"></div>
@@ -232,35 +235,20 @@
   </div></div></div></div>
   </div>
 
-  <h2>What happens to the survey</h2>
+  <h2>Decided</h2>
   <table class="d">
-    <tr><th></th><th>In the cave</th><th>Out of the cave</th></tr>
-    <tr><td>Going there</td><td>No trip open: one sheet (cave, trip, start station, laser), then in. Trip open: straight in, at the station you left.</td><td>Tap the switch, then hold. A bump or a wet sleeve cannot do it.</td></tr>
-    <tr><td>The trip</td><td>Open.</td><td>Still open. The green chip beside the switch says where you stand. End trip is its own button.</td></tr>
-    <tr><td>The laser</td><td>Each shot you fire on the X1 is written at once.</td><td>Stays connected. Shots wait, counted on the chip, and are added or thrown away when you go back in.</td></tr>
-    <tr><td>The drawing</td><td colspan="2">The same cave in both. Nothing is copied or merged, and each view keeps its own Undo.</td></tr>
-    <tr><td>App closed, battery flat</td><td colspan="2">Opens again on the side it was on, at the same station.</td></tr>
+    <tr><td>The switch</td><td>Top right, beside your picture. The Map stays on screen and everything else slides around it.</td></tr>
+    <tr><td>Going out</td><td>Tap, then hold. It ends the trip, as on the phone.</td></tr>
+    <tr><td>Shots while out</td><td>They wait. Nothing is written until you go back in and add them, or throw them away.</td></tr>
+    <tr><td>Hand</td><td>Left-handed is the default: card and tools on the right, pen side clear. Right-handed is the setting.</td></tr>
+    <tr><td>Drawing</td><td>Pen or finger, once a tool is picked. Two fingers move the map. Done puts the tool down. A resting palm is ignored once the pen is in use.</td></tr>
+    <tr><td>Views</td><td>One at a time: Plan, Profile or Section, each with the grid.</td></tr>
+    <tr><td>The laser</td><td>Links to the iPad directly, or to a phone on the trip.</td></tr>
   </table>
 
-  <h2>Kept from the phone, changed for the iPad</h2>
-  <table class="d">
-    <tr><th></th><th>Phone</th><th>iPad</th></tr>
-    <tr><td>Way out</td><td>End, which ends the trip</td><td>The switch. Ending the trip is a separate choice.</td></tr>
-    <tr><td>Drawing tools</td><td>Two dropdown buttons</td><td>Your recent lines and symbols as buttons, with Lines and Symbols for the rest</td></tr>
-    <tr><td>Drawing</td><td>Finger, with Done to put the tool down</td><td>Pen draws, fingers move the map, no Done</td></tr>
-    <tr><td>Survey card</td><td>Along the bottom</td><td>Landscape: on the side of your free hand. Portrait: along the bottom.</td></tr>
-    <tr><td>Same on both</td><td colspan="2">Shots come from the X1's own button (no Shoot button), Previous shot removes nothing, L R U D, Photo, Clip, Note, Danger, Plan / Profile / Section</td></tr>
-  </table>
-
-  <h2>Questions for you</h2>
-  <div class="item" data-fb="1"><h3><span class="n">1</span>Where should the switch live?</h3><div class="pick"><button data-choice="Top right">Top right, beside your picture (shown)</button><button data-choice="View tab">View tab, where In-Cave Survey is in test builds</button><button data-choice="Your popup">In your popup</button></div></div>
-  <div class="item" data-fb="2"><h3><span class="n">2</span>When you go out, what happens to the trip?</h3><div class="pick"><button data-choice="Stays open">It stays open until you end it (shown)</button><button data-choice="Ends">Going out ends it, like the phone</button></div></div>
-  <div class="item" data-fb="3"><h3><span class="n">3</span>What about shots fired while you are out?</h3><div class="pick"><button data-choice="Wait">They wait until you go back in (shown)</button><button data-choice="Write">They are written at once</button></div></div>
-  <div class="item" data-fb="4"><h3><span class="n">4</span>How hard should it be to go out?</h3><div class="pick"><button data-choice="Tap then hold">Tap, then hold (shown)</button><button data-choice="One tap">One tap</button></div></div>
-  <div class="item" data-fb="5"><h3><span class="n">5</span>In landscape, where do the card and tools go?</h3><div class="pick"><button data-choice="Free hand">Under the free hand, flipped for a left-hander (shown)</button><button data-choice="Bottom">Along the bottom, as in portrait</button></div></div>
-  <div class="item" data-fb="6"><h3><span class="n">6</span>In the cave, may a finger draw?</h3><div class="pick"><button data-choice="Pen only">No: pen draws, fingers move the map (shown)</button><button data-choice="Finger too">Yes, when a tool is picked, as today</button></div></div>
-  <div class="item" data-fb="7"><h3><span class="n">7</span>One view at a time, or two?</h3><div class="pick"><button data-choice="One">One: Plan, Profile or Section (shown)</button><button data-choice="Two">Plan with the Section beside it</button></div></div>
-  <div class="item" data-fb="8"><h3><span class="n">8</span>Who holds the laser link?</h3><div class="pick"><button data-choice="iPad">Always the iPad (shown)</button><button data-choice="Either">Either: the iPad, or a phone with the iPad sketching along</button></div></div>
+  <h2>Two questions left</h2>
+  <div class="item" data-fb="r2-1"><h3><span class="n">1</span>Back in on the same day: same trip or a new one?</h3><div class="pick"><button data-choice="Carry on">Carry on the trip you left (shown)</button><button data-choice="New trip">Start a new trip each time</button></div></div>
+  <div class="item" data-fb="r2-2"><h3><span class="n">2</span>When a phone has the laser, what does the iPad show?</h3><div class="pick"><button data-choice="Card">The same card, with shots as they sync</button><button data-choice="Sketch only">No card: a bigger Map and the tools</button></div></div>
 </div>
 <script src="tools/feedback.js" defer></script>
 <script>
@@ -286,7 +274,7 @@ const SHOTS = [
   { t: 21.2, from: 'D11', d: 4.12, az: 52, inc: 88 }, { t: 21.6, from: 'D11', d: 1.52, az: 52, inc: -88 },
   { t: 49.0, from: 'D11', to: 'D12', d: 9.87, az: 71.0, inc: 2.4 },
   { t: 51.6, from: 'D12', d: 2.2, az: 341, inc: 3 }, { t: 52.1, from: 'D12', d: 1.9, az: 161, inc: -2 },
-  { t: 65.4, from: 'D12', to: 'D13', d: 7.15, az: 38.6, inc: -1.2, added: 71.8 },
+  { t: 65.4, from: 'D12', to: 'D13', d: 7.15, az: 38.6, inc: -1.2, added: 75.2 },
 ];
 for (const s of SHOTS) if (s.to) ST[s.to] = go(ST[s.from], s.d, s.az, s.inc);
 const tip = (st, az, d) => go(ST[st], d, az).slice(0, 2);
@@ -308,29 +296,28 @@ const STROKES = [
   { v: 'plan', t0: 26.6, t1: 29.3, c: INK.text, w: 2.6, p: [tip('D10', 142, 1.3), mid('D10', 'D11', 0.28, 142, 1.4), mid('D10', 'D11', 0.52, 142, 2.3), tip('D11', 188, 3.48), tip('D11', 142, 2.41), tip('D11', 115, 3.02), mid('D11', 'D12', 0.45, 161, 1.5), mid('D11', 'D12', 0.6, 161, 1.6)] },
   { v: 'plan', t0: 33.3, t1: 34.6, c: INK.relief, w: 1.8, ticks: 1, p: [tip('D11', 200, 2.2), tip('D11', 160, 1.2), tip('D11', 95, 1.5), tip('D11', 60, 2.6)] },
   { v: 'section', t0: 40.2, t1: 44.0, c: INK.text, w: 3, p: [[-2.93, 0.2], [-2.7, 1.6], [-1.5, 3.3], [0.1, 4.12], [1.3, 3.0], [2.41, 0.6], [2.2, -0.7], [1.0, -1.45], [-0.2, -1.52], [-1.7, -1.1], [-2.7, -0.6], [-2.93, 0.2]] },
-  { v: 'plan', t0: 52.8, t1: 54.4, c: INK.text, w: 2.6, p: [mid('D11', 'D12', 0.6, 341, 2.0), mid('D11', 'D12', 0.8, 341, 1.8), tip('D12', 341, 2.2), tip('D12', 20, 2.3)] },
+  { v: 'plan', finger: 1, t0: 52.8, t1: 54.4, c: INK.text, w: 2.6, p: [mid('D11', 'D12', 0.6, 341, 2.0), mid('D11', 'D12', 0.8, 341, 1.8), tip('D12', 341, 2.2), tip('D12', 20, 2.3)] },
 ];
 const STAMPS = [[31.3, tip('D11', 0, 2.1)], [31.8, tip('D11', 330, 1.7)], [32.3, tip('D11', 30, 2.4)]];
 const SPLAY2D = [[-2.93, 0.1], [-2.2, 2.4], [-1.0, 3.7], [0.05, 4.12], [1.5, 2.7], [2.41, -0.1], [1.6, -1.2], [0, -1.52], [-1.9, -1.0]];
 
 /* ---- the story ---- */
-const END = 82;
+const END = 78;
 const SCENES = [
   [0, 'Out of the cave', 'At the truck. The iPad shows the dock, as it does today, with the new switch at the top right beside your picture.'],
-  [5, 'Get ready', 'No trip is open, so In cave asks for one, on one sheet: cave, trip, where to start, the laser. Going back in later skips this.'],
+  [5, 'Get ready', 'In cave opens one sheet: cave, trip, where to start, the laser.'],
   [10.8, 'Going in', 'The ribbon and panels slide away and the Map grows into their place.'],
   [13.6, 'Shots', 'You press the X1\'s own button. The leg lands on the Map and the card, you tap Next station, then the splays come in around you.'],
-  [22.4, 'Sketch', 'The pen draws right away: wall lines through the splay ends. Your free hand picks the tools.'],
-  [35.1, 'Move the map', 'A finger only moves the map, so a resting hand never leaves a line.'],
+  [22.0, 'Sketch', 'Pick Wall and draw through the splay ends. The card and tools sit under your free hand: the right one, since left-handed is the default.'],
+  [35.1, 'Move the map', 'With a tool picked, two fingers move the map. After Done, one finger does too.'],
   [38.2, 'Section', 'Section draws the slice at the station you are standing at, over its splays.'],
-  [46, 'Turn it', 'Upright, the card and the tools move to the bottom. Same station, same tool, same place on the Map.'],
-  [55.2, 'Going out', 'Tap the switch, then hold. The trip stays open.'],
-  [59.8, 'Out, trip open', 'The dock again, with everything drawn in the cave already there. The chip shows the open trip; a shot fired now waits.'],
-  [67.6, 'Back in', 'A trip is open, so it goes straight in, at the same station. The waiting shot is offered: add it or throw it away.'],
-  [74.2, 'End trip', 'The same sheet ends the trip. Then the chip is gone and the next In cave asks for a new one.'],
+  [46, 'Turn it', 'Upright, the card and the tools move to the bottom. Same station, same place on the Map. This wall is drawn with a finger.'],
+  [55.2, 'Going out', 'Tap the switch, then hold. That ends the trip, as on the phone.'],
+  [59.8, 'Out', 'The dock again, with everything drawn in the cave already there. A shot fired now waits, and says so beside the switch.'],
+  [67.6, 'Back in', 'Get ready offers to carry on the trip you just left, at the same station. The waiting shot is then added or thrown away.'],
 ];
 /* taps: time, target, how long it is held */
-const TAPS = [[4.4, '#sw'], [10.2, '#goin'], [16.4, '#next'], [30.6, '[data-tool=Breakdown]'], [32.8, '[data-tool=Ledge]'], [39.0, '[data-view=Section]'], [45.0, '[data-view=Plan]'], [50.4, '#next'], [52.5, '[data-tool=Wall]'], [55.9, '#sw'], [57.0, '#holdout', 1.2], [68.3, '#sw'], [71.8, '#addheld'], [74.9, '#sw'], [76.2, '#holdend', 1.2]];
+const TAPS = [[4.4, '#sw'], [10.2, '#goin'], [16.4, '#next'], [22.5, '[data-tool=Wall]'], [30.6, '[data-tool=Breakdown]'], [32.8, '[data-tool=Ledge]'], [39.0, '[data-view=Section]'], [39.7, '[data-tool=Wall]'], [45.0, '[data-view=Plan]'], [50.4, '#next'], [55.0, '#done'], [55.9, '#sw'], [57.0, '#holdout', 1.2], [68.3, '#sw'], [71.2, '#goin'], [75.2, '#addheld']];
 const DRAG = [35.7, 37.3];
 
 const size = () => $('size').value.split('x').map(Number);
@@ -338,10 +325,10 @@ let T = 0, playing = false, last = 0, laid = '';
 
 function state(t) {
   const s = {};
-  s.e = t < 40 ? ease(seg(t, 10.9, 12.5)) : t < 63 ? 1 - ease(seg(t, 58.4, 60.0)) : t < 73 ? ease(seg(t, 68.5, 70.1)) : 1 - ease(seg(t, 77.6, 79.2));
+  s.e = t < 40 ? ease(seg(t, 10.9, 12.5)) : t < 63 ? 1 - ease(seg(t, 58.4, 60.0)) : ease(seg(t, 71.6, 73.2));
   s.inCave = s.e > 0.5;
   s.turn = t < 55 ? seg(t, 46.2, 47.4) : 1 - seg(t, 62.3, 63.5);
-  s.trip = t > 10.4 && t < 77.5;
+  s.trip = (t > 10.4 && t < 58.4) || t > 71.4;
   const m = MOVES.filter((x) => x[0] <= t).at(-1); s.at = m[1]; s.next = m[2]; s.since = m[0];
   s.prev = MOVES[Math.max(0, MOVES.indexOf(m) - 1)][1];
   s.shots = SHOTS.filter((x) => (x.added ?? x.t) <= t);
@@ -350,11 +337,11 @@ function state(t) {
   s.flash = s.last && t - (s.last.added ?? s.last.t) < 0.45;
   s.leg = !!(s.last && s.shots.some((x) => x.from === s.at && x.to));
   s.view = t >= 39 && t < 45 ? 'Section' : 'Plan';
-  s.tool = t >= 30.6 && t < 32.8 ? 'Breakdown' : t >= 32.8 && t < 52.5 ? (t >= 39 && t < 45 ? 'Wall' : 'Ledge') : 'Wall';
+  s.tool = t < 22.5 || t >= 55 ? '' : t >= 30.6 && t < 32.8 ? 'Breakdown' : t >= 32.8 && t < 39.7 ? 'Ledge' : 'Wall';
   s.ready = t >= 4.6 && t < 10.5 ? Math.min(seg(t, 4.6, 4.9), 1 - seg(t, 10.3, 10.5)) : 0;
-  s.linked = t > 7.2;
-  s.out = Math.max(Math.min(seg(t, 56.0, 56.3), 1 - seg(t, 58.2, 58.4)), Math.min(seg(t, 75.0, 75.3), 1 - seg(t, 77.4, 77.6)));
-  s.hold1 = seg(t, 57.0, 58.2) * (t < 60 ? 1 : 0); s.hold2 = seg(t, 76.2, 77.4);
+  if (t > 68.5) s.ready = Math.min(seg(t, 68.5, 68.8), 1 - seg(t, 71.3, 71.5));
+  s.again = t > 60; s.linked = t > 7.2;
+  s.out = Math.min(seg(t, 56.0, 56.3), 1 - seg(t, 58.2, 58.4)); s.hold = t < 60 ? seg(t, 57.0, 58.2) : 0;
   return s;
 }
 
@@ -484,10 +471,10 @@ function words(t, s, port) {
   html($('names'), `<b>${s.at}</b>${ic('chevron-right', 's')}<span>${s.next}</span>`);
   html($('views'), ['Plan', 'Profile', 'Section'].map((v) => `<b data-view="${v}" class="${v === s.view ? 'on' : ''}">${v}</b>`).join(''));
   html($('sw'), `<span class="${s.inCave ? '' : 'on'}">${ic('mountain', 's')}Out of cave</span><span class="${s.inCave ? 'on' : ''}">${ic('flashlight', 's')}In cave</span>`);
-  const tr = $('trip'); tr.style.display = s.trip && s.e < 0.5 ? '' : 'none'; tr.style.opacity = seg(1 - s.e, 0.85, 1); tr.className = s.held ? 'wait' : '';
-  html(tr, s.held ? `${ic('triangle-alert', 's')}${s.at} · ${s.held} shot waiting` : `<i class="dot"></i>${s.at} · trip open`);
+  const tr = $('trip'); tr.style.display = s.held && s.e < 0.5 ? '' : 'none'; tr.style.opacity = seg(1 - s.e, 0.85, 1); tr.className = s.held ? 'wait' : '';
+  html(tr, `${ic('triangle-alert', 's')}${s.held} shot waiting`);
   html($('rail'), TOOLS.map(([i, l]) => `<div data-tool="${l}" class="${l === s.tool ? 'on' : ''}${l === 'Danger' ? ' dg' : ''}">${TOOLSVG[l] ?? ic(i, 'l')}<span>${l}</span></div>`).join(''));
-  html($('fit'), ic('maximize'));
+  html($('fit'), ic('maximize')); html($('done'), ic('check') + 'Done');
   const L = s.last, lr = LRUD[s.at], here = s.shots.filter((q) => q.from === s.at && !q.to).length;
   const side = (i) => (s.at === 'D11' ? [18, 19.8, 21.2, 21.6][i] <= t : s.at === 'D12' ? [51.6, 52.1, 1e9, 1e9][i] <= t : true) ? lr[i] : '';
   const x1 = `<div class="x1"><i class="dot"></i>Cavway X1<span class="bat">84%</span></div>`;
@@ -504,10 +491,11 @@ function words(t, s, port) {
   }
   const all = [...BASE.map(([a, b, d, z, i]) => ({ from: a, to: b, d, az: z, inc: i })), ...s.shots].slice(port ? -14 : -8);
   html($('nb'), `<div class="nbbar">${s.shots.length ? 'Trip 5 · 31 Dec' : 'Trip 4 · Sump Passage'}</div><table class="nb"><tr><th>From</th><th>To</th><th>Tape</th><th>Compass</th><th>Clino</th></tr>${all.map((q) => `<tr><td>${q.from}</td><td>${q.to ?? '-'}</td><td>${f2(q.d)}</td><td>${f1(q.az)}</td><td>${f1(q.inc)}</td></tr>`).join('')}</table>`);
-  html($('ready'), `<b>Get ready</b><div class="f"><small>Cave</small>Pitfall Cave</div><div class="f"><small>Trip</small>New trip · 31 Dec<em>Nathan, Ari</em></div><div class="f"><small>Start at</small>D10<em>first new station D11</em></div><div class="f"><small>Laser</small>Cavway X1<em class="${s.linked ? 'ok' : ''}">${s.linked ? ic('check', 's') + 'Connected · 84%' : 'Connecting…'}</em></div><div class="big go" id="goin">${ic('flashlight')}Go in</div><div class="big">Not now</div>`);
+  const g2 = s.again;
+  html($('ready'), `<b>Get ready</b><div class="f"><small>Cave</small>Pitfall Cave</div><div class="f"><small>Trip</small>${g2 ? 'Carry on Trip 5' : 'New trip · 31 Dec'}<em>${g2 ? 'today · ' : ''}Nathan, Ari</em></div><div class="f"><small>Start at</small>${g2 ? 'D12' : 'D10'}<em>next station ${g2 ? 'D13' : 'D11'}</em></div><div class="f"><small>Laser</small>Cavway X1<em class="${s.linked ? 'ok' : ''}">${s.linked ? ic('check', 's') + 'Connected · 84%' : 'Connecting…'}</em></div><div class="big go" id="goin">${ic('flashlight')}Go in</div><div class="big">Not now</div>`);
   const n = s.shots.length, legs = s.shots.filter((q) => q.to).length;
-  html($('out'), `<b>${s.at}, Trip 5</b><div class="sum">${legs} ${legs === 1 ? 'leg' : 'legs'} · ${n - legs} splays · X1 connected</div><div class="big hold" id="holdout"><i style="width:${(t < 60 ? s.hold1 * 100 : 0).toFixed(0)}%"></i><span>${ic('mountain')}Hold to go out, trip stays open</span></div><div class="big hold end" id="holdend"><i style="width:${(s.hold2 * 100).toFixed(0)}%"></i><span>${ic('log-out')}Hold to end trip</span></div><div class="big">Stay in the cave</div>`);
-  const mins = t < 11 ? 9 * 60 + 12 : t < 59 ? 11 * 60 + 40 + Math.floor(t - 11) : t < 68 ? 13 * 60 + 5 : 14 * 60 + 2;
+  html($('out'), `<b>${s.at}, Trip 5</b><div class="sum">${legs} ${legs === 1 ? 'leg' : 'legs'} · ${n - legs} splays · X1 connected</div><div class="big hold end" id="holdout"><i style="width:${(s.hold * 100).toFixed(0)}%"></i><span>${ic('log-out')}Hold to end trip and go out</span></div><div class="big">Stay in the cave</div>`);
+  const mins = t < 11 ? 9 * 60 + 12 : t < 59 ? 11 * 60 + 40 + Math.floor(t - 11) : t < 67.6 ? 13 * 60 + 5 : 14 * 60 + 2;
   html($('clock'), `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`); html($('batt'), `${t < 11 ? 96 : t < 59 ? 81 : 74}%`);
 }
 
@@ -534,6 +522,7 @@ function render() {
   const o = 1 - e, off = (q) => (port ? `translateY(${(r.card[3] + r.rail[3]) * o}px)` : `translateX(${(left ? 1 : -1) * 392 * o}px)`);
   show('ctop', e > 0, `translateY(${-84 * o}px)`); show('card', e > 0, off()); show('rail', e > 0, off());
   const fx = left ? r.cave[0] + 14 : r.cave[0] + r.cave[2] - 66; $('fit').style.left = fx + 'px'; $('fit').style.top = r.cave[1] + 14 + 'px'; $('fit').style.opacity = seg(e, 0.8, 1);
+  const dn = $('done'); dn.style.left = (left ? fx + 60 : fx - 120) + 'px'; dn.style.top = r.cave[1] + 14 + 'px'; dn.style.visibility = s.tool && e === 1 ? '' : 'hidden';
   $('corner').style.top = lerp(27, 30, e) + 'px'; $('corner').style.gap = 8 * o + 'px';
   $('sw').style.height = lerp(32, 48, e) + 'px'; $('avatar').style.width = 28 * o + 'px'; $('avatar').style.opacity = o; $('avatar').style.overflow = 'hidden';
   const pop = Math.max(s.ready, s.out); $('veil').style.opacity = pop; $('veil').style.visibility = pop ? '' : 'hidden';
@@ -558,9 +547,12 @@ function pointers(t, s, P, R, sc, left) {
   let fp = null, press = 0;
   if (tap) { const [a, sel, d = 0.12] = tap, c = centre(sel), k = ease(seg(t, a - 0.6, a - 0.05)); if (c) { fp = [c[0] + 40 * (1 - k), c[1] + 60 * (1 - k)]; press = t >= a && t <= a + d ? 1 : 0; f.style.opacity = Math.min(seg(t, a - 0.6, a - 0.35), 1 - seg(t, a + d + 0.1, a + d + 0.35)); } }
   else if (t > DRAG[0] - 0.4 && t < DRAG[1] + 0.3) { const k = ease(seg(t, ...DRAG)); fp = [R[0] + R[2] * 0.6 - 4.2 * 30 * k, R[1] + R[3] * 0.68 + 1.8 * 30 * k]; press = t > DRAG[0] && t < DRAG[1]; f.style.opacity = Math.min(seg(t, DRAG[0] - 0.4, DRAG[0]), 1 - seg(t, DRAG[1], DRAG[1] + 0.3)); }
+  const two = !tap && fp, fs = STROKES.find((q) => q.finger && t > q.t0 - 0.3 && t < q.t1 + 0.3);
+  if (fs && !tap) { const q = P(fs.pts[Math.round((fs.pts.length - 1) * seg(t, fs.t0, fs.t1))]); fp = [R[0] + q[0], R[1] + q[1]]; press = t >= fs.t0 && t <= fs.t1; f.style.opacity = 1; }
+  f.style.boxShadow = two ? '84px -46px 0 0 rgb(255 255 255 / .4)' : 'none';
   f.style.visibility = fp ? '' : 'hidden'; if (fp) { f.style.left = fp[0] + 'px'; f.style.top = fp[1] + 'px'; f.style.transform = `scale(${press ? 0.8 : 1})`; f.style.background = press ? 'rgb(24 140 255 / .55)' : ''; }
   // the pen: on a stroke, on a stamp, or lifted on its way to the next
-  const at = []; for (const q of STROKES) at.push([q.t0, q.t1, q.v, q]); for (const [a, p] of STAMPS) at.push([a - 0.08, a + 0.08, 'plan', { pts: [p, p] }]); at.sort((a, b) => a[0] - b[0]);
+  const at = []; for (const q of STROKES) if (!q.finger) at.push([q.t0, q.t1, q.v, q]); for (const [a, p] of STAMPS) at.push([a - 0.08, a + 0.08, 'plan', { pts: [p, p] }]); at.sort((a, b) => a[0] - b[0]);
   const v = s.view === 'Section' ? 'section' : 'plan', mine = at.filter((q) => q[2] === v);
   const on = mine.find((q) => t >= q[0] && t <= q[1]), pt = (q, k) => q[3].pts[Math.min(q[3].pts.length - 1, Math.round((q[3].pts.length - 1) * k))];
   let p = null, lift = 0;
@@ -579,7 +571,7 @@ $('scrub').max = END; $('scrub').oninput = (e) => { setPlay(false); seek(+e.targ
 $('playbtn').onclick = () => setPlay(!playing);
 html($('chips'), SCENES.map(([t, n]) => `<button data-t="${t}">${n}</button>`).join(''));
 $('chips').onclick = (e) => { const b = e.target.closest('button'); if (b) { seek(+b.dataset.t); setPlay(true); } };
-$('sw').onclick = () => { const s = state(T); seek(s.e > 0.5 ? (T < 62 ? 55.2 : 74.2) : s.trip ? 67.6 : 3.8); setPlay(true); };
+$('sw').onclick = () => { const s = state(T); seek(s.e > 0.5 ? 55.2 : T > 58 ? 67.6 : 3.8); setPlay(true); };
 for (const id of ['size', 'way', 'hand']) $(id).onchange = render;
 addEventListener('resize', render);
 addEventListener('keydown', (e) => { if (e.key === ' ' && e.target === document.body) { e.preventDefault(); setPlay(!playing); } });

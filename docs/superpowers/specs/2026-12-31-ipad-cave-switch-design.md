@@ -1,0 +1,48 @@
+# iPad in-cave / out-of-cave switch: design
+
+Date: 2026-12-31. Status: eight questions answered by Nathan on the mockup; two left (below). Not built.
+Mockup: `docs/prototypes/ipad-cave-switch-mockup.html`. Starts from phone cave mode
+(`2026-12-23-phone-cave-mode-design.md`), which holds wherever this says nothing else.
+
+## Why
+
+An iPad always gets the full dock. In the cave a person needs to take shots and sketch what they see; out of the cave
+they need the regular interface.
+
+## Decisions (Nathan, 2026-12-31)
+
+1. **The switch** ("Out of cave | In cave") is at the top right, beside the avatar in the dock and in the same corner in
+   the cave.
+2. **Going out ends the trip**, as End does on the phone.
+3. **Shots fired while out wait.** Nothing is written; an amber chip beside the switch counts them. Back in, the card
+   offers Add at the standing station, or discard (the stored-shots card).
+4. **Going out is a tap, then a hold** (`HOLD_MS`). Going in is a tap, then the Get ready sheet.
+5. **The card and tools sit under the free hand** in landscape, and **left-handed is the default**: card and tools on the
+   right, the pen's side clear. Right-handed is the setting. In portrait they run along the bottom.
+6. **Pen or finger draws** once a tool is picked; Done puts the tool down. Two fingers move the map, and one does when no
+   tool is picked. Palm rejection stays as in `lib/pen.ts`.
+7. **One view at a time**: Plan, Profile or Section.
+8. **The laser links to the iPad directly, or to a phone on the trip.** The iPad must work with the laser on its own.
+9. **The transition is smooth**: the Map stays on screen and resizes while everything else slides. A requirement, not
+   polish: it is what ties the two modes together.
+10. **The in-cave views show the grid** (`lib/sketch-grid.ts`, the person's own grid settings).
+
+Kept from the phone: shots come from the X1's own button (no Shoot), Previous shot removes nothing, Danger, L R U D,
+Photo / Clip / Note, Undo per view, and reopening in cave mode after a restart.
+
+## Open
+
+- Back in on the same day: carry on the trip just left (shown, recommended) or a new trip each time? Since going out ends
+  the trip, a new one each time would split a day's survey at every look at the dock.
+- With the laser on a phone, does the iPad show the card with shots as they sync, or only the Map and tools?
+
+## To settle before building
+
+- **One Map.** The phone shell and the dock each mount their own Map today, so swapping them would cut, not slide. The Map
+  must stay alive across the switch. Try this first on a real iPad with a big cave: the mockup's Map is a flat drawing and
+  proves nothing about resizing the 3D one.
+- **Sync is not continuous today.** Nathan expects devices running the app to be syncing all the time; the built phone link
+  syncs when the X1 phone's person asks, with a sync stop due every 30 minutes. A phone-held laser with the iPad
+  sketching over fresh shots needs live sync while in range (decision 20 of the phone spec asks for it).
+- View > Layout > In-Cave Survey (`surveyLayout`, test builds only) goes away on an iPad once the switch exists.
+- The layout is chosen by screen size only (`lib/phone.svelte.ts`): the switch needs a way to know it is on an iPad.
