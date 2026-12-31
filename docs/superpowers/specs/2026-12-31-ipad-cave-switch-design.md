@@ -1,6 +1,6 @@
 # iPad in-cave / out-of-cave switch: design
 
-Date: 2026-12-31. Status: every question answered by Nathan. Not built.
+Date: 2026-12-31. Status: every question answered by Nathan but symbols (below). Not built.
 Mockup: `docs/prototypes/ipad-cave-switch-mockup.html`. Starts from phone cave mode
 (`2026-12-23-phone-cave-mode-design.md`), which holds wherever this says nothing else.
 
@@ -48,6 +48,13 @@ they need the regular interface.
 
 Kept from the phone: shots come from the X1's own button (no Shoot), Previous shot removes nothing, Danger, L R U D,
 Photo / Clip / Note, Undo per view, and reopening in cave mode after a restart.
+
+## Open: symbols
+
+Mocked up side by side in `docs/prototypes/ipad-symbols-mockup.html` (Nathan, 2026-12-31: "we need to think about how we
+place those"). A: pick, then place, as the desktop does (the symbol stays picked; a tap puts it down facing north, a drag
+gives its way and size). B: place, then pick (the pen held still on the spot opens the last used ones; one goes down and
+the tool in hand stays). Recommended: both. Also open: recent symbols or favorites first in the list.
 
 ## To settle before building
 
