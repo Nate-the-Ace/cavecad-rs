@@ -1,13 +1,16 @@
 // Run: npm run test:shelfview
 import assert from 'node:assert/strict';
-import { drawable, drawCave, factsOf, ordered, readShelfView } from '../src/lib/shelf-view.ts';
+import { drawable, drawCave, factsOf, nextColumns, ordered, readShelfView } from '../src/lib/shelf-view.ts';
 
 const trip = (lines: number[][], ends: string[] = []) => ({ lines, ends }) as never;
 const cave = (o: object) => ({ empty: false, length_m: 10, depth_m: null, stations: 2, worst_percent: null, trips: [], ends: [], ...o }) as never;
 
-assert.deepEqual(readShelfView(null), { view: 'pictures', sort: 'saved' });
-assert.deepEqual(readShelfView('{"view":"list","sort":"nonsense"}'), { view: 'list', sort: 'saved' });
-assert.deepEqual(readShelfView('not json'), { view: 'pictures', sort: 'saved' });
+assert.deepEqual(readShelfView(null), { view: 'pictures', sort: 'saved', columns: 0 });
+assert.deepEqual(readShelfView('{"view":"list","sort":"nonsense"}'), { view: 'list', sort: 'saved', columns: 0 });
+assert.deepEqual(readShelfView('not json'), { view: 'pictures', sort: 'saved', columns: 0 });
+assert.equal(readShelfView('{"columns":4}').columns, 4);
+assert.equal(readShelfView('{"columns":99}').columns, 0);
+assert.deepEqual([1, 2, 3, 4].map((n) => nextColumns(n, 670)), [2, 3, 4, 2], 'an upright iPad: two to four across');
 
 const c = (name: string, when: number, length_m: number, star = false) => ({ name, when, star, summary: cave({ length_m }) });
 const list = [c('B 10', 1, 5), c('B 2', 3, 9), c('A', 2, 7, true)];

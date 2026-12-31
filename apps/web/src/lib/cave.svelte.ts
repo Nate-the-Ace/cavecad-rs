@@ -1,6 +1,8 @@
 // State every panel shares about the open cave. The cave itself lives in the Rust engine; this
 // only says "it changed, look again" so panels refresh together.
 
+import { onPad } from './on-pad';
+import { pencilInUse } from './pencil';
 import { untrack } from 'svelte';
 import { installHandInk } from './hand-ink-option';
 import { installLayerLooksSwitch } from './ink';
@@ -249,6 +251,7 @@ export function setOption(id: string, value: number | boolean | string) {
 
 /** The current value of an option (its default until changed). */
 export function option<T extends number | boolean | string>(id: string, fallback: T): T {
+  if (id === 'finger' && onPad() && pencilInUse()) return false as T; // the Pencil draws, a finger moves the page
   const v = cave.options[id];
   return (typeof v === typeof fallback ? v : fallback) as T;
 }

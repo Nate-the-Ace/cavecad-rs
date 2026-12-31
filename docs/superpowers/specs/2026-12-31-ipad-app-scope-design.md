@@ -1,6 +1,6 @@
 # The iPad app: the shelf as springboard
 
-Status: decisions from Nathan, 2026-12-31. Mockup: `docs/prototypes/ipad-app-scope-mockup.html`. Not built.
+Status: decisions from Nathan, 2026-12-31. Mockup: `docs/prototypes/ipad-app-scope-mockup.html`. Built 2026-12-31 (a cross section keeps the automatic side from the tap, as on the desktop; the Handbook clip is not recorded).
 Replaces the out-of-cave half of `2026-12-31-ipad-cave-switch-design.md`. The phone, the desktop app and the website do not change.
 
 ## Decisions

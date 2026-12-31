@@ -13,6 +13,8 @@
   import { stationItems } from '../lib/context-items';
   import PanelUndo from '../components/PanelUndo.svelte';
   import NotebookSheet from '../components/NotebookSheet.svelte';
+  import NotebookPlan from '../components/NotebookPlan.svelte';
+  import NumberPad from '../components/NumberPad.svelte';
   import TeamField from '../components/TeamField.svelte';
   import LengthField from '../components/LengthField.svelte';
   import { cave, changed, setPick, setPicks, type PickKind } from '../lib/cave.svelte';
@@ -27,7 +29,8 @@
   // `compact` is the phone layout (PhoneNotebook only): the same page, edits and logic, drawn on one screen as a
   // fixed two-row header, one bounded scrolling list and a fixed add bar. `lead` is the phone's Notebook | Stations
   // switch, drawn at the left of the first header row. Desktop and iPad never pass either.
-  let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
+  // `pad` is the iPad's Notebook screen: the same table with the plan and a number pad beside it.
+  let { compact = false, lead, pad = false }: { compact?: boolean; lead?: Snippet; pad?: boolean } = $props();
   /** The phone's sheet: the rarely used trip fields ('more'), or the note (and name) of the row at that index. */
   let sheet = $state<{ kind: 'more' } | { kind: 'row'; i: number } | null>(null);
   /** The phone sheet's team field: a name typed and not yet added is added when the sheet closes (never lost). */
@@ -259,6 +262,30 @@
     });
   }
 
+  // ---- the iPad's number pad ----
+  let root = $state<HTMLDivElement>();
+  /** The reading being edited. */
+  let cell = $state<HTMLInputElement | null>(null);
+  const cells = () => [...(root?.querySelectorAll<HTMLInputElement>('table input.num') ?? [])];
+  /** The check key: keeps the reading and goes to the next; after the page's last one, on to the next shot. */
+  async function nextCell() {
+    const i = cell ? cells().indexOf(cell) : -1;
+    message = '';
+    cell?.blur(); // keeps it (a refused one is said, and the cell stays)
+    await tick();
+    const all = cells();
+    const next = all[message ? i : i + 1];
+    if (next) return next.focus();
+    const row = page?.rows[lastShotRow];
+    if (row && row.distance !== null && from.trim() && to.trim()) add(false);
+  }
+  /** A shot tapped on the plan: its row, with the cursor in its tape. */
+  function showShot(shot: string) {
+    const tape = root?.querySelector<HTMLInputElement>(`[data-shot="${CSS.escape(shot)}"] input[aria-label=Tape]`);
+    tape?.scrollIntoView({ block: 'center' });
+    tape?.focus({ preventScroll: true });
+  }
+
   // Backsight columns show only when the trip takes backsights (a trip that has any is assumed to), so the
   // table fits half a screen; the Backsights box shows them for the page on screen.
   // The Backsights box is in the Notebook's tab (lib/notebook-view.svelte.ts).
@@ -400,10 +427,10 @@
 <svelte:window onpointerdown={compact ? outside : undefined} />
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the panel takes Ctrl/Cmd+Z for its own undo -->
-<div class="panel" class:compact role="region" aria-label="Survey notebook" tabindex="-1" onkeydown={onKey}>
+<div class="panel" class:compact class:pad bind:this={root} onfocusin={(e) => pad && (cell = (e.target as HTMLElement).matches('table input.num') ? (e.target as HTMLInputElement) : null)} role="region" aria-label="Survey notebook" tabindex="-1" onkeydown={onKey}>
   {#if !compact}
   <div class="bar strip">
-    <PanelUndo scope="notebook" label="in the notebook" />
+    {#if !pad}<PanelUndo scope="notebook" label="in the notebook" />{/if}
     <div class="tripchip">
       <button class="chipbtn" aria-haspopup="listbox" aria-expanded={listOpen} title="Turn to another trip, or pick trips to change their settings together" onclick={() => (listOpen = !listOpen)}>{trips.find((t) => t.id === cave.trip) ? tripLabel(trips.find((t) => t.id === cave.trip)!) : 'No trip'} <ChevronDown size={13} /></button>
       {#if listOpen}
@@ -466,13 +493,13 @@
               {#if r.kind === 'gap'}
                 <tr id="nb-row-{i}" class="gap"><td colspan={columns}></td></tr>
               {:else if r.kind === 'station'}
-                <tr id="nb-row-{i}" class="station" class:sel={cave.pick.kind === 'station' && cave.pick.id === r.station} onclick={() => pick(r)} oncontextmenu={(e) => rowMenu(e, r)}>
+                <tr id="nb-row-{i}" class="station" class:sel={cave.pick.kind === 'station' && cave.pick.id === r.station} onclick={() => pick(r)} onfocusin={() => pad && pick(r)} oncontextmenu={(e) => rowMenu(e, r)}>
                   <td class="st"><input value={r.label} tabindex="-1" title="Click to rename the station (Tab skips it, so entry flows tape, compass, clino, then L R U D)" aria-label="Station name" maxlength="40" onchange={(e) => rename(r, e.currentTarget.value)} onkeydown={enter} />{#if r.anchor}{#if branchRow(i)}<span class="tag" title="The survey branches here from {r.label}, earlier on this page">branch</span>{:else}<span class="tag" title="Where a chain starts; nothing on this page arrives here">start</span>{/if}{/if}</td>
                   <td colspan={backsights ? 6 : 4}></td>
                   {#each SIDES as s}
                     <td class="lr">
                       {#if r.lrud && r.lrud_editable}
-                        <input class="num" use:numpad={{ keys: ['P', '/'], enter: 'done' }} value={lrudText(r.lrud[s], r.lrud[`${s}_open`], units, r.lrud[`${s}_near`])} aria-label="{s} of {r.label}" onchange={(e) => side(r, s, e.currentTarget.value)} onkeydown={enter} />
+                        <input class="num" use:numpad={{ keys: ['P', '/'], enter: 'done', own: pad }} value={lrudText(r.lrud[s], r.lrud[`${s}_open`], units, r.lrud[`${s}_near`])} aria-label="{s} of {r.label}" onchange={(e) => side(r, s, e.currentTarget.value)} onkeydown={enter} />
                       {:else if r.lrud}
                         <span class="ro" title="Recorded on another trip's page">{lrudText(r.lrud[s], r.lrud[`${s}_open`], units, r.lrud[`${s}_near`])}</span>
                       {/if}
@@ -482,13 +509,13 @@
                   <td></td>
                 </tr>
               {:else}
-                <tr id="nb-row-{i}" data-shot={r.shot} class="shot" class:splay={r.kind === 'splay'} class:out={r.excluded} class:bad={r.warn !== ''} class:sel={(cave.pick.kind === 'leg' || cave.pick.kind === 'splay') && cave.pick.id === r.shot} title={r.warn} onclick={() => pick(r)} oncontextmenu={(e) => rowMenu(e, r)}>
+                <tr id="nb-row-{i}" data-shot={r.shot} class="shot" class:splay={r.kind === 'splay'} class:out={r.excluded} class:bad={r.warn !== ''} class:sel={(cave.pick.kind === 'leg' || cave.pick.kind === 'splay') && cave.pick.id === r.shot} title={r.warn} onclick={() => pick(r)} onfocusin={() => pad && pick(r)} oncontextmenu={(e) => rowMenu(e, r)}>
                   <td class="st">{#if r.kind === 'splay'}<span class="splay-name">{r.label}</span>{/if}</td>
-                  <td><input class="num" use:numpad={{ enter: 'done' }} value={r.distance === null ? '' : lengthText(r.distance, units)} aria-label="Tape" onchange={(e) => reading(r, 'distance', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
-                  <td><input class="num" use:numpad={{ enter: 'done' }} value={angleText(r.az_fs)} aria-label="Compass foresight" onchange={(e) => reading(r, 'az_fs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
-                  {#if backsights}<td><input class="num" use:numpad={{ enter: 'done' }} value={angleText(r.az_bs)} aria-label="Compass backsight" onchange={(e) => reading(r, 'az_bs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>{/if}
-                  <td><input class="num" use:numpad={{ signed: true, enter: 'done' }} value={angleText(r.inc_fs)} aria-label="Clino foresight" onchange={(e) => reading(r, 'inc_fs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
-                  {#if backsights}<td><input class="num" use:numpad={{ signed: true, enter: 'done' }} value={angleText(r.inc_bs)} aria-label="Clino backsight" onchange={(e) => reading(r, 'inc_bs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>{/if}
+                  <td><input class="num" use:numpad={{ enter: 'done', own: pad }} value={r.distance === null ? '' : lengthText(r.distance, units)} aria-label="Tape" onchange={(e) => reading(r, 'distance', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
+                  <td><input class="num" use:numpad={{ enter: 'done', own: pad }} value={angleText(r.az_fs)} aria-label="Compass foresight" onchange={(e) => reading(r, 'az_fs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
+                  {#if backsights}<td><input class="num" use:numpad={{ enter: 'done', own: pad }} value={angleText(r.az_bs)} aria-label="Compass backsight" onchange={(e) => reading(r, 'az_bs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>{/if}
+                  <td><input class="num" use:numpad={{ signed: true, enter: 'done', own: pad }} value={angleText(r.inc_fs)} aria-label="Clino foresight" onchange={(e) => reading(r, 'inc_fs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
+                  {#if backsights}<td><input class="num" use:numpad={{ signed: true, enter: 'done', own: pad }} value={angleText(r.inc_bs)} aria-label="Clino backsight" onchange={(e) => reading(r, 'inc_bs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>{/if}
                   <td class="num total">{r.total === null ? '' : formatLength(r.total, units, 1)}</td>
                   <td colspan="4"></td>
                   <td class="notes">{#if r.kind === 'splay' && r.note_source}<input value={r.note} maxlength="400" tabindex="-1" title="Click to edit the note (Tab skips it, so entry flows tape, compass, clino, then L R U D)" aria-label="Note on {r.label}" onchange={(e) => note(r, e.currentTarget.value)} onkeydown={enter} />{/if}</td>
@@ -515,6 +542,7 @@
         {/each}
       </div>
     {/if}
+    {#if pad}<aside><NotebookPlan {page} onpick={showShot} /><NumberPad {cell} onok={nextCell} /></aside>{/if}
   {:else if page}
     {#snippet readings(r: NotebookRow, i: number)}
       <!-- svelte-ignore a11y_no_static_element_interactions: Enter in a reading goes on to the next shot -->
@@ -683,6 +711,26 @@
   button.icon { background: none; border: none; color: var(--muted); cursor: pointer; padding: 2px; }
   button.icon:hover { color: var(--text); }
   button.icon:disabled { opacity: 0.35; cursor: default; }
+
+  /* the iPad: the plan and the number pad at the right, or under the table when it is held upright */
+  .panel.pad { position: relative; box-sizing: border-box; padding-right: 380px; }
+  .pad aside { position: absolute; right: 0; top: 0; bottom: 0; width: 380px; display: grid; grid-template-rows: 1fr 300px; gap: 1px; background: var(--line); border-left: 1px solid var(--line); box-sizing: border-box; }
+  @media (orientation: portrait) {
+    .panel.pad { padding: 0 0 320px; }
+    .pad aside { left: 0; top: auto; width: auto; height: 320px; grid-template: 1fr / 1fr 380px; border: 0; border-top: 1px solid var(--line); }
+  }
+  .pad .tag { margin-left: 2px; }
+  .pad td.st { white-space: nowrap; }
+  .pad td.st input { width: 62px; }
+  .pad .totals, .pad .ro, .pad .total { font-size: 15px; }
+  .pad input { font-size: 17px; height: 36px; box-sizing: border-box; border-radius: 0; }
+  .pad table input.num { width: 100%; min-width: 3.1em; padding: 0 6px; }
+  .pad table input.num:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-bg); }
+  .pad :is(.chipbtn, .add button, .closure, button.icon) { min-height: 40px; }
+  .pad button.icon { min-width: 40px; }
+  .pad .add button { padding: 0 14px; }
+  .pad .triplist button { min-height: 44px; }
+  .pad td.notes { min-width: 90px; }
 
   /* Phone layout: only when PhoneNotebook passes `compact`. Fixed header and add bar, one scrolling list between. */
   .panel.compact { position: relative; overflow: hidden; font-size: 14px; }

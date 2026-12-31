@@ -46,10 +46,10 @@ function load(): Kept {
   }
 }
 
-export const caveMode = $state({ ...load(), ready: null as ReadyStep | null });
+export const caveMode = $state({ ...load(), ready: null as ReadyStep | null, fresh: false, from: '' });
 
 function keep(): void {
-  const { ready: _ready, ...kept } = caveMode;
+  const { ready: _ready, fresh: _fresh, from: _from, ...kept } = caveMode;
   try {
     localStorage.setItem(KEY, JSON.stringify(kept));
   } catch {
@@ -57,9 +57,14 @@ function keep(): void {
   }
 }
 
-/** Opens Get ready at its first step (or at Phones, when the trip is already set up on this phone). */
-export function openReady(step: ReadyStep = 'cave'): void {
-  caveMode.ready = step;
+/** `fresh`: a new trip is chosen to begin with (made when the person goes on); every earlier one can be picked instead.
+ *  `from`: the station a new trip starts at.
+ *  Opens Get ready at its first step (or at Phones, when the trip is already set up on this phone). */
+export function openReady(step: ReadyStep = 'cave', fresh = false, from = ''): void {
+  caveMode.from = from;
+  caveMode.fresh = fresh && caveMode.primary;
+  if (caveMode.fresh) setKept({ first: '' }); // the last trip's, maybe in another cave
+  caveMode.ready = step === 'trip' && !caveMode.primary ? 'cave' : step; // one who joins has no Trip step
 }
 
 export function closeReady(): void {

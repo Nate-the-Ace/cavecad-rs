@@ -20,6 +20,11 @@
     "title": "In the cave with a phone"
   },
   {
+    "id": "ipad",
+    "group": "Tasks",
+    "title": "CaveCAD on an iPad"
+  },
+  {
     "id": "repairing-a-damaged-cave",
     "group": "Tasks",
     "title": "Repairing a damaged cave"

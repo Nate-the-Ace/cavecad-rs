@@ -39,6 +39,7 @@
   import { tour } from '../lib/tour.svelte';
   import CaveLines from './CaveLines.svelte';
   import { onPad } from '../lib/on-pad';
+  import { pagesLeft } from '../lib/pad-pages.svelte';
   import { pad, type PadJob } from '../lib/pad.svelte';
   import { switchCave } from '../lib/pad-cave.svelte';
   import { openReady } from '../lib/cave-mode.svelte';
@@ -48,7 +49,7 @@
   import UserMenu from './UserMenu.svelte';
   import { addGroup, caveGroups, removeGroup, renameGroup, setGroup } from '../lib/cave-groups.svelte';
   import { groupOf, type CaveKeys } from '../lib/cave-groups';
-  import { factsOf, ordered, readShelfView, SORTS } from '../lib/shelf-view';
+  import { factsOf, ordered, columnsStyle, nextColumns, readShelfView, SORTS } from '../lib/shelf-view';
 
   /** `onsignin`, `onsame`: the phone's; the second when the cave picked is the open one already. */
   let { embedded = false, onsignin, onsame }: { embedded?: boolean; onsignin?: () => void; onsame?: () => void } = $props();
@@ -332,7 +333,7 @@
    * The iPad: opens the picked cave (at the picked trip) for a job, or for a trip. Draw grows the cave's picture into the
    * drawing. The cave open already is not opened again.
    */
-  async function goTo(job: PadJob | 'trip') {
+  async function goTo(job: PadJob | 'trip', station = '') {
     if (pad.job || serverCaves.opening) return;
     const from = record && document.querySelector(`.leaf [data-picture="${CSS.escape(record.id)}"]`)?.getBoundingClientRect();
     const seen = record?.summary ?? null;
@@ -349,7 +350,7 @@
       }
       if (job === 'trip') {
         shelf.open = true; // stays behind the trip's sheet, until the trip starts
-        return openReady('trip');
+        return openReady('trip', true, station);
       }
       if (job !== 'draw') return;
       await switchCave(true, { quick: true, draw: true });
@@ -368,7 +369,7 @@
     if (onPad() && !embedded && shelf.open && shelf.currentId) untrack(() => (picked = shelf.currentId));
   });
   const openIt = () => (record ? run(openKept(record.id)) : sample ? run(openSample(sample.id)) : remote ? openRemote(remote.id) : undefined);
-  const newTrip = () => (record ? run(newTripOn(record.id, from)) : sample ? run(newTripOnSample(sample.id, from)) : remote ? newTripOnRemote(remote.id) : undefined);
+  const newTrip = () => (onPad() && !embedded ? goTo('trip', from) : record ? run(newTripOn(record.id, from)) : sample ? run(newTripOnSample(sample.id, from)) : remote ? newTripOnRemote(remote.id) : undefined);
 
   /** A cave on the server but not on this computer yet: fetch it, then start the trip on it. One whose key has not
    * reached this device yet cannot be opened, so it says so rather than starting a trip on the wrong cave. */
@@ -598,7 +599,7 @@
     e.stopPropagation();
     openContextMenu(e.clientX, e.clientY, [
       { heading: name || 'Untitled trip' },
-      { label: 'Open the cave at this trip', run: () => void atTrip(index) },
+      { label: 'Open the cave at this trip', run: () => void (onPad() && !embedded ? ((tripAt = tripRows[index]?.id ?? tripAt), goTo('notebook')) : atTrip(index)) },
       ...(!embedded && openHere && pickedTrips.size ? [{ label: 'Trip settings', run: close }] : []),
     ]);
   }
@@ -652,6 +653,12 @@
   /** Pictures or a list, and the order: this device's, last choice kept. */
   const VIEW_KEY = 'cavecad.shelf.view';
   const look = $state(readShelfView(localStorage.getItem(VIEW_KEY)));
+  /** Pictures; pressed again, another number of them across. */
+  function pictures(e: MouseEvent) {
+    if (look.view !== 'pictures') return void (look.view = 'pictures');
+    const grid = (e.currentTarget as HTMLElement).closest('.cshelf')?.querySelector<HTMLElement>('.leaf .tiles, .tiles');
+    if (grid) look.columns = nextColumns(getComputedStyle(grid).gridTemplateColumns.split(' ').length, grid.clientWidth);
+  }
   $effect(() => localStorage.setItem(VIEW_KEY, JSON.stringify(look)));
 
   /** One cave as the window lists it, wherever it is kept. */
@@ -790,7 +797,7 @@
   }
   /** A cave with no survey yet: nothing to draw on or read. */
   const bare = $derived(!!record && !tripRows.length);
-  const openPicked = () => (tripPicked && record ? atTrip(tripPicked.index) : open());
+  const openPicked = () => (onPad() && !embedded ? open() : tripPicked && record ? atTrip(tripPicked.index) : open());
   const underButton = (e: MouseEvent, items: MenuEntry[]) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     openContextMenu(r.right, r.bottom, items);
@@ -819,7 +826,7 @@
     <div class="bar top">
       <label class="find"><Search size={16} /><input type="search" placeholder="Search caves" bind:value={search} aria-label="Search caves" disabled={!!lockTo} /></label>
       <select bind:value={look.sort} aria-label="Order" title="Order">{#each SORTS as [id, label]}<option value={id}>{label}</option>{/each}</select>
-      <button class="sq" class:on={look.view === 'pictures'} aria-pressed={look.view === 'pictures'} aria-label="Pictures" title="Pictures" onclick={() => (look.view = 'pictures')}><LayoutGrid size={16} /></button>
+      <button class="sq" class:on={look.view === 'pictures'} aria-pressed={look.view === 'pictures'} aria-label="Pictures" title="Pictures" onclick={pictures}><LayoutGrid size={16} /></button>
       <button class="sq last" class:on={look.view === 'list'} aria-pressed={look.view === 'list'} aria-label="List" title="List" onclick={() => (look.view = 'list')}><List size={16} /></button>
       <span class="grow"></span>
       {#if page === 'all' && cards.length}<button onclick={() => (naming = addGroup())} disabled={!!lockTo}><FolderPlus size={16} />New group</button>{/if}
@@ -915,7 +922,7 @@
 <!-- Caves as pictures or a list; `into`: the group a cave started here goes in, null for no New cave. -->
 {#snippet caves(list: Card[], into: string | null)}
   {#if look.view === 'pictures'}
-    <div class="tiles">
+    <div class="tiles" class:set={look.columns > 0} style:grid-template-columns={columnsStyle(look.columns)}>
       {#each list as c (c.id)}
         <button class="tl" class:pick={picked === c.id} aria-pressed={picked === c.id} disabled={locked(c.id)} draggable={c.star !== null && caveGroups.now.groups.length > 0} ondragstart={(e) => ((held = c.id), e.dataTransfer?.setData('text/plain', c.name))} ondragend={() => ((held = ''), (over = null))}
           onclick={() => pick(c.id)} ondblclick={lockTo ? undefined : open} oncontextmenu={(e) => rightClick(e, c.id)}>
@@ -985,9 +992,9 @@
     {/if}
     <h2 class="gn">Trips</h2>
     {#if look.view === 'pictures'}
-      <div class="tiles">
+      <div class="tiles" class:set={look.columns > 0} style:grid-template-columns={columnsStyle(look.columns)}>
         {#each tripRows as t (t.id)}
-          <button class="tl" class:pick={openHere ? pickedTrips.has(t.id) : tripAt === t.id} onclick={(e) => pickTrip(e, t.id)} ondblclick={() => (record ? atTrip(t.index) : open())} oncontextmenu={(e) => tripClick(e, t.index, t.name)}>
+          <button class="tl" class:pick={openHere ? pickedTrips.has(t.id) : tripAt === t.id} onclick={(e) => pickTrip(e, t.id)} ondblclick={() => (onPad() && !embedded ? goTo('notebook') : record ? atTrip(t.index) : open())} oncontextmenu={(e) => tripClick(e, t.index, t.name)}>
             <span class="p"><CaveLines summary={{ ...c.summary, trips: tripRows }} trip={t.index} w={200} h={112} /></span>
             <b title={t.name}>{t.name || 'Untitled trip'}</b><span class="r">{length(t.length_m)}</span>
             <small class="w" title={t.team || undefined}>{[t.date, count(t.shots, 'shot'), t.start && t.end ? `${t.start} to ${t.end}` : ''].filter(Boolean).join(', ')}</small>
@@ -1001,7 +1008,7 @@
           <thead><tr><th class="lt"></th><th>Trip</th><th>Date</th>{#if hasDecl}<th class="num">Decl.</th>{/if}{#if hasTeam}<th>Team</th>{/if}<th class="num">Shots</th><th class="num">Length</th><th>From</th><th>To</th><th>Ends at</th></tr></thead>
           <tbody>
             {#each tripRows as t (t.id)}
-              <tr tabindex="0" class:pick={openHere ? pickedTrips.has(t.id) : tripAt === t.id} onclick={(e) => pickTrip(e, t.id)} onkeydown={(e) => e.key === ' ' && (e.preventDefault(), (tripAt = t.id))} ondblclick={() => (record ? atTrip(t.index) : open())} oncontextmenu={(e) => tripClick(e, t.index, t.name)}>
+              <tr tabindex="0" class:pick={openHere ? pickedTrips.has(t.id) : tripAt === t.id} onclick={(e) => pickTrip(e, t.id)} onkeydown={(e) => e.key === ' ' && (e.preventDefault(), (tripAt = t.id))} ondblclick={() => (onPad() && !embedded ? goTo('notebook') : record ? atTrip(t.index) : open())} oncontextmenu={(e) => tripClick(e, t.index, t.name)}>
                 <td class="lt"><CaveLines summary={{ ...c.summary, trips: tripRows }} trip={t.index} w={46} h={26} thick={0.7} /></td><td><b>{t.name || 'Untitled trip'}</b></td><td>{t.date}</td>{#if hasDecl}<td class="num">{t.declination === null ? '' : `${t.declination > 0 ? '+' : ''}${t.declination}°`}</td>{/if}{#if hasTeam}<td class="team" title={t.team}>{t.team}</td>{/if}<td class="num">{t.shots}</td><td class="num">{length(t.length_m)}</td><td>{t.start}</td><td>{t.end}</td><td>{t.ends.join(', ')}</td>
               </tr>
             {/each}
@@ -1025,7 +1032,7 @@
     {#if onPad()}
       {@const busy = !!serverCaves.opening || !!lockTo}
       <button class="job" disabled={busy || bare} onclick={() => goTo('draw')}><PenLine size={20} />Draw</button>
-      <button class="job" disabled={busy} onclick={() => goTo('scans')}><ScanLine size={20} />Scans</button>
+      <button class="job" disabled={busy} onclick={() => goTo('scans')}><ScanLine size={20} />Scans{#if record && pagesLeft[record.id]}<small>{pagesLeft[record.id]}</small>{/if}</button>
       <button class="job" disabled={busy || bare} onclick={() => goTo('notebook')}><BookOpen size={20} />Notebook{#if tripRows.length}<small>{tripRows.length}</small>{/if}</button>
       <button class="job go" disabled={busy} onclick={() => goTo('trip')}><Footprints size={20} />Start Trip</button>
     {:else}<button class="go" data-tour="shelf-open" onclick={openPicked} disabled={!!serverCaves.opening}>{remote && serverCaves.opening === remote.id ? 'Fetching…' : remote && serverCaves.waitingFor === remote.id ? 'Waiting…' : tripPicked && record ? 'Open at this trip' : 'Open'}</button>{/if}

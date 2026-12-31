@@ -119,6 +119,7 @@
     "test:historysummary": "node --experimental-strip-types tests/historysummary.check.ts",
     "test:gimbalik": "node --experimental-strip-types tests/gimbalik.check.ts",
     "test:osmo": "node --experimental-strip-types tests/osmo.check.ts",
+    "test:padkeys": "node --experimental-strip-types tests/padkeys.check.ts",
     "test:numpad": "node --experimental-strip-types tests/numpad.check.ts",
     "test:passagelog": "node --experimental-strip-types tests/passagelog.check.ts",
     "test:handoff": "node --experimental-strip-types tests/handoff.check.ts",

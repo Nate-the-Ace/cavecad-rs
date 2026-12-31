@@ -28,7 +28,10 @@
   const step = $derived<ReadyStep>(caveMode.ready ?? 'cave');
   const steps = $derived(caveMode.primary ? READY_STEPS : READY_STEPS.filter((s) => s.id === 'cave' || s.id === 'phones' || s.id === 'check'));
   const at = $derived(steps.findIndex((s) => s.id === step));
-  const go = (s: ReadyStep) => (caveMode.ready = s);
+  const go = (s: ReadyStep) => {
+    if (s !== 'cave' && s !== 'trip' && !make()) return;
+    caveMode.ready = s;
+  };
 
   // ---- what the engine says, read again whenever the cave changes ----
   let trips = $state<{ id: string; name: string; date: string; shots: number }[]>([]);
@@ -65,7 +68,37 @@
   });
 
   // ---- Trip ----
+  /** A new trip not made yet (the iPad's Start Trip): made on going on from here, so closing leaves nothing behind. */
+  let draft = $state(caveMode.fresh && cave.hasCave ? blank() : null);
+  function blank() {
+    const d = new Date();
+    return { name: `Trip ${engine.notebookTrips().length + 1}`, date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, start: caveMode.from ? (engine.stationRows(false).find((r) => r.station === caveMode.from)?.id ?? '') : '', prefix: '' };
+  }
+  const shown = $derived(draft ? { ...draft, start_label: rows.find((r) => r.id === draft!.start)?.station ?? '' } : page);
+  /** Makes the new trip as it was filled in. */
+  function make(): boolean {
+    if (!draft) return true;
+    const d = $state.snapshot(draft);
+    const made = engine.notebookNewTrip(d.name.trim() || 'Untitled trip');
+    if (made.startsWith('error')) return false;
+    engine.notebookSetTripField(made, 'date', d.date);
+    if (d.start) engine.tripSetStart(made, d.start);
+    if (d.prefix) engine.tripSetPrefix(made, d.prefix);
+    setKept({ trip: made });
+    caveMode.fresh = false;
+    draft = null;
+    changed();
+    return true;
+  }
+  function choose(id: string) {
+    draft = null;
+    setKept({ trip: id, first: '' });
+  }
   function newTrip() {
+    if (pad) {
+      draft ??= blank();
+      return setKept({ first: '' });
+    }
     const made = engine.notebookNewTrip(`Trip ${trips.length + 1}`);
     if (made.startsWith('error')) return;
     engine.notebookSetTripField(made, 'date', new Date().toISOString().slice(0, 10));
@@ -73,15 +106,21 @@
     changed();
   }
   const field = (f: 'name' | 'date', v: string) => {
+    if (draft) return void (draft[f] = v);
     if (!caveMode.trip || (page && page[f] === v)) return;
     engine.notebookSetTripField(caveMode.trip, f, v);
     changed();
   };
   function setStart(id: string) {
+    if (draft) return void (draft.start = id);
     engine.tripSetStart(caveMode.trip, id);
     changed();
   }
   function setPrefix(p: string) {
+    if (draft) {
+      draft.prefix = p.trim();
+      return setKept({ first: '' });
+    }
     engine.tripSetPrefix(caveMode.trip, p.trim());
     setKept({ first: '' });
     changed();
@@ -89,10 +128,11 @@
   // with no prefix, new names follow the start station's letters, or the trip's last station's (D10 gives D11)
   const lastOfTrip = $derived.by(() => {
     void cave.version;
+    if (draft) return '';
     const rows = caveMode.trip ? (engine.notebookPage(caveMode.trip)?.rows ?? []) : [];
     return rows.filter((r) => r.kind === 'station').at(-1)?.label ?? '';
   });
-  const suggested = $derived(nextName(page?.prefix || (prefixOf(page?.start_label || lastOfTrip) || (page?.start || lastOfTrip ? '' : 'A')), labels));
+  const suggested = $derived(nextName(shown?.prefix || (prefixOf(shown?.start_label || lastOfTrip) || (shown?.start || lastOfTrip ? '' : 'A')), labels));
   const first = $derived(caveMode.first || suggested);
   const firstProblem = $derived(caveMode.first ? firstNameProblem(caveMode.first, labels) : '');
 
@@ -192,24 +232,25 @@
       {/if}
     {:else if step === 'trip'}
       <div class="list" role="radiogroup" aria-label="Trip">
+        {#if pad}<button class="opt add" class:on={!!draft} role="radio" aria-checked={!!draft} onclick={newTrip}><Plus size={18} /> New trip</button>{/if}
         {#each [...trips].reverse() as t (t.id)}
-          <button class="opt" role="radio" aria-checked={t.id === caveMode.trip} class:on={t.id === caveMode.trip} onclick={() => setKept({ trip: t.id, first: '' })}>
+          <button class="opt" role="radio" aria-checked={!draft && t.id === caveMode.trip} class:on={!draft && t.id === caveMode.trip} onclick={() => choose(t.id)}>
             <b>{t.name || 'Untitled trip'}</b><span>{t.date || 'no date'} · {t.shots} shots</span>
           </button>
         {/each}
-        <button class="opt add" onclick={newTrip}><Plus size={18} /> New trip</button>
+        {#if !pad}<button class="opt add" onclick={newTrip}><Plus size={18} /> New trip</button>{/if}
       </div>
-      {#if page}
-        <label class="row"><span class="lab">Name</span><input value={page.name} onchange={(e) => field('name', e.currentTarget.value)} /></label>
-        <label class="row"><span class="lab">Date</span><input type="date" value={page.date} onchange={(e) => field('date', e.currentTarget.value)} /></label>
+      {#if shown}
+        <label class="row"><span class="lab">Name</span><input value={shown.name} onchange={(e) => field('name', e.currentTarget.value)} /></label>
+        <label class="row"><span class="lab">Date</span><input type="date" value={shown.date} onchange={(e) => field('date', e.currentTarget.value)} /></label>
         <label class="row"><span class="lab">Start at</span>
-          <select value={page.start ?? ''} onchange={(e) => setStart(e.currentTarget.value)}>
+          <select value={shown.start ?? ''} onchange={(e) => setStart(e.currentTarget.value)}>
             <option value="">—</option>
             {#if leads.leads.length}<optgroup label="Leads">{#each leads.leads as r (r.id)}<option value={r.id}>{r.station}</option>{/each}</optgroup>{/if}
             <optgroup label="Stations">{#each leads.others as r (r.id)}<option value={r.id}>{r.station}</option>{/each}</optgroup>
           </select>
         </label>
-        <label class="row"><span class="lab">Prefix</span><input value={page.prefix} maxlength="8" autocapitalize="characters" onchange={(e) => setPrefix(e.currentTarget.value)} /></label>
+        <label class="row"><span class="lab">Prefix</span><input value={shown.prefix} maxlength="8" autocapitalize="characters" onchange={(e) => setPrefix(e.currentTarget.value)} /></label>
         <label class="row"><span class="lab">First new</span><input value={caveMode.first} placeholder={suggested} maxlength="40" oninput={(e) => setKept({ first: e.currentTarget.value.trim() })} /></label>
         {#if firstProblem}<p class="warn"><TriangleAlert size={16} /> {firstProblem}</p>{/if}
       {/if}
@@ -301,7 +342,7 @@
     {#if step === 'check'}
       <button class="go" onclick={start} disabled={!cave.hasCave || !caveMode.trip}>Start survey</button>
     {:else}
-      <button class="go" onclick={() => go(steps[at + 1].id)} disabled={!cave.hasCave || (step === 'trip' && !caveMode.trip)}>Next <ArrowRight size={18} /></button>
+      <button class="go" onclick={() => go(steps[at + 1].id)} disabled={!cave.hasCave || (step === 'trip' && !caveMode.trip && !draft)}>Next <ArrowRight size={18} /></button>
     {/if}
   </footer>
 </div>

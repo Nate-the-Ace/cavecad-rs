@@ -12,6 +12,9 @@
   import { mapUrl, scans } from '../lib/scans.svelte';
   import { act, addSketch, complete, pageOn, picked, pickSketch, place, removeSketch, setKind, take, trying, turnOf, watching } from '../lib/place.svelte';
   import { area, boxOf, nextName, offers, quarter, sketchTitle, slideWall, snapWall, stateWords } from '../lib/place-words';
+  import { onPad } from '../lib/on-pad';
+  import { pencilInUse } from '../lib/pencil';
+  import NamePad from './NamePad.svelte';
   import PanelUndo from './PanelUndo.svelte';
 
   let {
@@ -29,6 +32,9 @@
     open?: boolean;
   } = $props();
 
+  /** The iPad's Scans screen: the card is always at the bottom, names are given on a pad, and what a finger takes hold of is larger. */
+  const ipad = onPad();
+  const big = ipad ? 1.6 : 1;
   let box = $state<HTMLDivElement>();
   let svg = $state<SVGSVGElement>();
   let w = $state(1);
@@ -198,7 +204,7 @@
     const p = at(e);
     const grab = e.button === 1 || e.shiftKey ? null : grabAt(p, e.pointerType === 'touch');
     const from = grab === null || !k ? p : grab === 'wall' ? [k.wall!.x, k.wall!.y] : [k.names[grab].x, k.names[grab].y];
-    down = { x: e.clientX, y: e.clientY, view: { ...view }, pan: e.button === 1 || e.shiftKey || watching(), grab, off: [from[0] - p[0], from[1] - p[1]], moved: false };
+    down = { x: e.clientX, y: e.clientY, view: { ...view }, pan: e.button === 1 || e.shiftKey || watching() || (ipad && grab === null && e.pointerType === 'touch' && pencilInUse()), grab, off: [from[0] - p[0], from[1] - p[1]], moved: false };
   }
   function move(e: PointerEvent) {
     if (palm(e)) return;
@@ -249,7 +255,7 @@
       loop = null;
       if (o.length > 4 && area(o) > 900 * view.z * view.z) addSketch(o, 1.5 * view.z);
     } else if (drag) drop();
-    else if (!d.moved && !d.pan && d.grab === null) click(at(e));
+    else if (!d.moved && (!d.pan || (ipad && !watching())) && d.grab === null) click(at(e));
   }
   /** Writes a point where it was let go: one undo step, whatever moved with it. */
   function drop() {
@@ -380,8 +386,11 @@
   /** The card is under the page: once it has gone there it stays until another sketch is picked or the page is moved. */
   let under = $state(false);
   const loopOf = (q: ScanSketch): [number, number][] => (q.outline.length || !place.size ? q.outline : [[0, 0], [place.size.w, 0], [place.size.w, place.size.h], [0, place.size.h]]);
+  const atFoot = $derived(under || ipad);
+  /** Kept clear for the card, picked or not on the iPad, so the page does not jump as sketches are picked. */
+  const foot = $derived(ipad ? Math.max(98, k ? cardH : 0) : under && k && !loop ? cardH : 0);
   const card = $derived.by(() => {
-    if (!k || under) return null;
+    if (!k || atFoot) return null;
     const [x0, y0, x1, y1] = boxOf(loopOf(k).length ? loopOf(k).map((q) => toBox(...q)) : [toBox(0, 0)]);
     const [far, low, high] = [w - cardW - 6, h - cardH - 6, barH + 6];
     const [x, y] = [Math.max(6, Math.min(far, x0)), Math.max(high, Math.min(low, y0))];
@@ -417,10 +426,16 @@
     return m ? `${wallTo.side} ${formatLength(m, cave.units, 1)}` : wallTo.side;
   });
   const z = $derived(view.z);
+  /** The iPad: with two stations named, the one farthest from them is the best to name next. */
+  const farthest = $derived.by(() => {
+    if (!ipad || k?.names.length !== 2) return '';
+    const far = (p: [string, string, number, number]) => Math.min(...k.names.map((n) => Math.hypot(n.x - p[2], n.y - p[3])));
+    return [...(trying.now?.predicted ?? [])].sort((a, b) => far(b as never) - far(a as never))[0]?.[0] ?? '';
+  });
 </script>
 
 <div class="page" bind:this={box}>
-  <div class="view" bind:clientWidth={w} bind:clientHeight={h} style:bottom="{under && k && !loop ? cardH : 0}px">
+  <div class="view" bind:clientWidth={w} bind:clientHeight={h} style:bottom="{foot}px">
   {#if scans.kind === 'pdf' && scans.url}
     <embed class="pdf" src={scans.url} type="application/pdf" title={scans.selected} />
   {:else if url}
@@ -441,7 +456,7 @@
         {/each}
         {#if k && !loop}
           {#each trying.now?.predicted ?? [] as [id, n, x, y] (id)}
-            <circle cx={x} cy={y} r={9 * z} class="ghost" style="stroke-width:{1.6 * z}px;stroke-dasharray:{3 * z} {3 * z}" />
+            <circle cx={x} cy={y} r={(id === farthest ? 17 : 9 * big) * z} class="ghost" style="stroke-width:{1.6 * z}px;stroke-dasharray:{3 * z} {3 * z}" />
             <text transform={upright(x, y)} dx={-10 * z} dy={-7 * z} class="ghosttext" style="font-size:{12 * z}px;stroke-width:{3 * z}px">{n}</text>
           {/each}
           {#if wallTo}
@@ -450,7 +465,7 @@
           {/if}
           {#each k.names as n, i (n.station || n.label || i)}
             {#if hot === i || drag?.what === i}<circle cx={n.x} cy={n.y} r={12 * z} class="halo" />{/if}
-            <circle cx={n.x} cy={n.y} r={6 * z} class="pin" class:wait={!n.known} style="stroke-width:{1.8 * z}px" />
+            <circle cx={n.x} cy={n.y} r={6 * big * z} class="pin" class:wait={!n.known} style="stroke-width:{1.8 * z}px" />
             <g transform={upright(n.x, n.y)}>
               <rect x={9 * z} y={5 * z} width={(n.label.length * 8 + 10) * z} height={17 * z} class="pinback" class:wait={!n.known} />
               <text x={14 * z} y={18 * z} class="tagtext" style="font-size:{12.5 * z}px">{n.label}</text>
@@ -458,7 +473,7 @@
           {/each}
           {#if k.wall}
             {#if hot === 'wall' || drag?.what === 'wall'}<circle cx={k.wall.x} cy={k.wall.y} r={12 * z} class="halo" />{/if}
-            <circle cx={k.wall.x} cy={k.wall.y} r={5 * z} class="wallend" style="stroke-width:{2 * z}px" />
+            <circle cx={k.wall.x} cy={k.wall.y} r={5 * big * z} class="wallend" style="stroke-width:{2 * z}px" />
           {/if}
           {#if place.ask}<circle cx={place.ask.x} cy={place.ask.y} r={8 * z} class="ghost" style="stroke-width:{2.5 * z}px" />{/if}
         {/if}
@@ -473,13 +488,13 @@
 
   <div class="strip corner" bind:clientHeight={barH}>
     {#if slim}<button class="pick" aria-expanded={open} onclick={() => (open = !open)} title="Choose a page"><span class="nm">{scans.selected ? scans.selected.split('/').pop() : 'Pages'}</span> <ChevronDown size={14} /></button>{/if}
-    <PanelUndo scope="scans" label="in the scans" />
+    {#if !ipad}<PanelUndo scope="scans" label="in the scans" />{/if}
     <button onclick={fit} disabled={!place.size} title="Fit the page" aria-label="Fit the page"><Maximize size={15} /></button>
     {#if place.message}<span class="msg" role="alert"><AlertTriangle size={14} /> {place.message}</span>{/if}
   </div>
 
   {#if k && words && !loop && !(slim && open)}
-    <div class="card" class:under bind:offsetWidth={cardW} bind:offsetHeight={cardH} style={card ? `left:${card[0]}px;top:${card[1]}px` : ''} class:lifted={drag !== null}>
+    <div class="card" class:under={atFoot} bind:offsetWidth={cardW} bind:offsetHeight={cardH} style={card ? `left:${card[0]}px;top:${card[1]}px` : ''} class:lifted={drag !== null}>
       <div class="r">
         {#each KINDS as [id, name, Icon] (id)}<button class:on={k.kind === id} aria-pressed={k.kind === id} disabled={watching()} onclick={() => setKind(id)}><Icon size={14} /> {name}</button>{/each}
         <button class="sq" disabled={watching()} onclick={removeSketch} title="Delete this sketch" aria-label="Delete this sketch"><Trash2 size={14} /></button>
@@ -510,7 +525,9 @@
     </div>
   {/if}
 
-  {#if place.ask && k}
+  {#if place.ask && k && ipad}
+    <NamePad text={place.ask.text} guess={place.ask.guess} {names} {surveyed} right={toBox(place.ask.x, place.ask.y)[0] < w / 2} bottom={foot} ontext={(text) => (place.ask = { ...place.ask!, text, guess: false })} ontake={take} onclose={() => (place.ask = null)} />
+  {:else if place.ask && k}
     <div class="ask" class:lifts use:lift style="left:{askAt[0]}px;top:{askAt[1]}px">
       {#key `${place.ask.x} ${place.ask.y}`}
         <input use:ready value={place.ask.text} oninput={(e) => ((place.ask = { ...place.ask!, text: e.currentTarget.value, guess: false }), (choice = 0))} onkeydown={askKey} placeholder="Station name" aria-label="Station name" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="60" />

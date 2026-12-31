@@ -13,6 +13,8 @@
   import Ribbon from './components/Ribbon.svelte';
   import PadJob from './components/PadJob.svelte';
   import { onPad } from './lib/on-pad';
+  import { followPages } from './lib/pad-pages.svelte';
+  import { watchPencil } from './lib/pencil';
   import { pad } from './lib/pad.svelte';
   import PadCave from './components/PadCave.svelte';
   import PhoneGetReady from './components/PhoneGetReady.svelte';
@@ -412,6 +414,11 @@
       });
   });
 
+  $effect(() => {
+    if (!onPad()) return;
+    const stops = [watchPencil(window), untrack(followPages)];
+    return () => stops.forEach((s) => s());
+  });
   // The iPad app: with no job and no trip on screen, the shelf is.
   $effect(() => {
     if (onPad() && engineReady && !pad.job && !padCave.on && !cave.newDialog && !repair.open) shelf.open = true;

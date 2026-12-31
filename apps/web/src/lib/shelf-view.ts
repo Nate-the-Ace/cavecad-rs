@@ -6,6 +6,8 @@ import type { CaveSummary } from './engine';
 export interface ShelfView {
   view: 'pictures' | 'list';
   sort: 'saved' | 'name' | 'length';
+  /** Pictures across; 0: as many as fit at the usual size. */
+  columns: number;
 }
 export const SORTS: [ShelfView['sort'], string][] = [['saved', 'Last saved'], ['name', 'Name'], ['length', 'Length']];
 
@@ -17,8 +19,15 @@ export function readShelfView(text: string | null): ShelfView {
   } catch {
     /* the usual view */
   }
-  return { view: v?.view === 'list' ? 'list' : 'pictures', sort: SORTS.some(([k]) => k === v?.sort) ? v!.sort! : 'saved' };
+  return { view: v?.view === 'list' ? 'list' : 'pictures', sort: SORTS.some(([k]) => k === v?.sort) ? v!.sort! : 'saved', columns: Number.isInteger(v?.columns) && v!.columns! >= 2 && v!.columns! <= 8 ? v!.columns! : 0 };
 }
+
+/** The narrowest a picture may be. */
+export const TILE_MIN = 150;
+/** One more picture across than the `now` on screen, as far as `width` holds; then round to two. */
+export const nextColumns = (now: number, width: number): number => (now < 2 || now >= Math.min(8, Math.floor(width / TILE_MIN)) ? 2 : now + 1);
+/** The grid's columns; a window too narrow for that many shows fewer. */
+export const columnsStyle = (n: number): string | undefined => (n ? `repeat(auto-fill, minmax(max(${TILE_MIN}px, calc(100% / ${n} - 0.5px)), 1fr))` : undefined);
 
 /** Favourites first, then in the chosen order. */
 export function ordered<T extends { name: string; star: boolean | null; when: number; summary: CaveSummary | null }>(list: T[], sort: ShelfView['sort']): T[] {

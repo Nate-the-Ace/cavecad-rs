@@ -9,6 +9,7 @@ The Caves window lists your caves and the samples; **New** starts a cave; **Surf
 - A cave **on the CaveCAD server, from one of your other devices** is not on this computer yet. Open it to bring it onto this computer; it stays in step with your other devices.
 :::
 - A **sample cave** is there to look around. Your first change makes it your own copy, kept in this browser; the sample stays as it is.
+- **Pictures** at the top shows the caves as pictures; press it again for a different number across. **List** shows them in rows.
 
 ## Starting a new cave
 
