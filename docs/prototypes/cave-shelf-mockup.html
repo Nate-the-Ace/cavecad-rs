@@ -56,7 +56,7 @@ button, input, select { font: inherit; color: inherit; }
 .fold { display: flex; align-items: center; gap: 6px; width: 100%; height: calc(var(--row) + 6px); padding: 0 10px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line) !important; box-shadow: inset -1px 0 0 var(--line); }
 
 /* the page */
-.page { overflow-y: auto; min-width: 0; }
+.leaf { overflow-y: auto; min-width: 0; }
 .head { display: flex; align-items: stretch; min-height: var(--bar); border-bottom: 1px solid var(--line); }
 .head h1 { margin: 0; padding: 0 6px 0 12px; font-size: 22px; line-height: 1; align-self: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .head .star { height: auto; width: var(--bar); }
 .head button:not(.star) { border-left: 1px solid var(--line); padding: 0 12px; display: flex; align-items: center; gap: 6px; font-weight: 600; }
@@ -186,17 +186,17 @@ function foot() {
 }
 function render() {
   if (S.at !== 'all' && !every().some((c) => c.id === S.at)) S.at = 'all';
-  const c = every().find((x) => x.id === S.at), tops = ['.rail', '.page'].map((q) => app.querySelector(q)?.scrollTop || 0), q = document.activeElement?.id === 'q' ? document.activeElement.selectionStart : null, L = order(own().filter((x) => hit(x.name))), open = S.samples || !own().length || S.at.startsWith('s:');
+  const c = every().find((x) => x.id === S.at), tops = ['.rail', '.leaf'].map((q) => app.querySelector(q)?.scrollTop || 0), q = document.activeElement?.id === 'q' ? document.activeElement.selectionStart : null, L = order(own().filter((x) => hit(x.name))), open = S.samples || !own().length || S.at.startsWith('s:');
   app.className = `app t-${S.theme} ${S.look === 'pad' ? 'pad' : ''}`; app.style.colorScheme = S.theme;
   app.innerHTML = `<div class="bar top"><label class="find">${I.search}<input id="q" placeholder="Search" aria-label="Search" value="${esc(S.q)}"></label><select id="sort" aria-label="Sort">${['Last opened', 'Name', 'Length'].map((n) => `<option ${n === S.sort ? 'selected' : ''}>${n}</option>`).join('')}</select><button data-view="pics" class="${S.view === 'pics' ? 'on' : ''}" aria-pressed="${S.view === 'pics'}" aria-label="Pictures" title="Pictures">${I['layout-grid']}</button><button data-view="list" class="${S.view === 'list' ? 'on' : ''}" aria-pressed="${S.view === 'list'}" aria-label="List" title="List">${I.list}</button><i class="move" style="border-left:1px solid var(--line)"></i>${c || !own().length ? '' : `<button data-do="group">${I['folder-plus']}<span class="opt">New group</span></button>`}${c ? `<button data-do="new">${I.plus}New cave</button>` : ''}<button data-do="import">${I.import}Import file</button><button data-do="close" aria-label="Close" title="Back to the open cave">${I.x}</button><span style="border-left:1px solid var(--line);display:grid"><span class="me">DL</span></span></div>
     <div class="mid"><div class="rail" role="tablist" aria-orientation="vertical"><div class="cv ${S.at === 'all' ? 'open' : ''}" role="tab" tabindex="0" data-at="all"><span class="t">${I['layout-grid']}</span><b>All caves</b><small style="padding-right:8px">${own().length || ''}</small></div>${L.map(row).join('')}<button class="fold" data-do="samples" aria-expanded="${open}">${I[open ? 'chevron-down' : 'chevron-right']}Samples</button>${open ? samples.filter((x) => hit(x.name)).map(row).join('') : ''}</div>
-    <div class="page">${c ? cavePage(c) : allPage()}</div></div><div class="bar foot">${foot()}</div>`;
-  app.querySelector('.rail').scrollTop = tops[0]; app.querySelector('.page').scrollTop = tops[1];
+    <div class="leaf">${c ? cavePage(c) : allPage()}</div></div><div class="bar foot">${foot()}</div>`;
+  app.querySelector('.rail').scrollTop = tops[0]; app.querySelector('.leaf').scrollTop = tops[1];
   if (q !== null) { const e = app.querySelector('#q'); e.focus(); e.setSelectionRange(q, q); }
   if (S.naming) { const e = app.querySelector('#name'); if (e) { e.focus(); e.select(); } }
   document.querySelectorAll('.strip [data-k]').forEach((g) => g.querySelectorAll('button').forEach((b) => b.classList.toggle('on', S[g.dataset.k] === b.dataset.v)));
 }
-const turn = (id) => { S.at = id; S.pick = ''; const c = every().find((x) => x.id === id); S.from = c && c.sum.ends[0] ? c.sum.ends[0].station : ''; app.querySelector('.page').scrollTop = 0; render(); };
+const turn = (id) => { S.at = id; S.pick = ''; const c = every().find((x) => x.id === id); S.from = c && c.sum.ends[0] ? c.sum.ends[0].station : ''; app.querySelector('.leaf').scrollTop = 0; render(); };
 app.addEventListener('click', (e) => {
   const g = (k) => e.target.closest(`[data-${k}]`)?.dataset[k]; let v;
   if ((v = g('star'))) { S.stars[v] = !S.stars[v] ? 1 : 0; return render(); }
@@ -208,7 +208,7 @@ app.addEventListener('click', (e) => {
   if (g('do') === 'group') { let n = 'New group'; for (let i = 2; S.groups.includes(n); i++) n = 'New group ' + i; S.groups.push(n); S.naming = n; return render(); }
   if ((v = g('pick'))) { S.pick = v; const c = S.at === 'all' && every().find((x) => x.id === v); if (c) S.from = c.sum.ends[0]?.station || ''; return render(); }
   if (g('do') === 'samples') { S.samples = !S.samples; return render(); }
-  if (!g('do') && S.pick && e.target.closest('.page')) { S.pick = ''; render(); }
+  if (!g('do') && S.pick && e.target.closest('.leaf')) { S.pick = ''; render(); }
 });
 // a double click on a cave's tile goes to its page here (in the app it opens the cave)
 app.addEventListener('dblclick', (e) => { const v = e.target.closest('[data-go]')?.dataset.go; if (v && S.at === 'all') turn(v); });
