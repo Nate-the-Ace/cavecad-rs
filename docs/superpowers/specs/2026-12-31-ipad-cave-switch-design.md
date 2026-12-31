@@ -132,3 +132,12 @@ The cave is entered in the installed app only: the switch is not on the website 
   cave's trip whether or not the Notebook was opened.
 - **Done is the first cell of the tool dock**, always there and lit while a tool is on, so no tool moves; **Undo and Redo are
   in the top bar** (Nathan). The A / B slide test shows lying down only.
+
+## Trip, roles and sync on the iPad (2026-12-31)
+
+Get ready (the phone's, `PhoneGetReady.svelte`) opens in a box when the switch is tapped to go in: at Cave the first time, at
+Check once this iPad was set up for a trip of the open cave. The footprints button in the header opens it again for the trip
+and team, and the sync button beside it is the phone's own sheet. Status lines (sync stop due, apart, who changed a shot)
+stand just above the strip. The iPad opens on the first view its holder draws; the other views stay open and drawable.
+The X1's device says which trip it is on with each ping, and a device getting ready to join takes that trip (`joinTrip`);
+one already on a trip is never moved. Sync is still asked for by hand (the X1's device taps Sync).

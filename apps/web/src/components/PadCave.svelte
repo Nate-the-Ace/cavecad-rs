@@ -1,13 +1,16 @@
 <script lang="ts">
   // The iPad's in-cave screen (lib/pad-cave.svelte.ts): a thin header, the tools, one survey strip, and the live Map in
   // the room they leave. Left-handed: the tools stand on the right. One view at a time: the Plan is
-  // the live Map; the Profile and the Section are laid over it. Test build: no Get ready, and A / B changes how the Map
+  // the live Map; the Profile and the Section are laid over it. Test build: A / B changes how the Map
   // is drawn while it slides.
   import { onDestroy, untrack } from 'svelte';
-  import { Check, ChevronRight, CornerDownLeft, Eraser, Maximize, Minus, Redo2, Route, Shapes, Spline, TriangleAlert, Undo2, Pentagon } from '@lucide/svelte';
+  import { Check, ChevronRight, CornerDownLeft, Eraser, Footprints, Maximize, Minus, Redo2, Route, Shapes, Spline, TriangleAlert, Undo2, Pentagon } from '@lucide/svelte';
   import CaveSwitch from './CaveSwitch.svelte';
   import LinkButton from './LinkButton.svelte';
   import UserMenu from './UserMenu.svelte';
+  import PhonePeerSync from './PhonePeerSync.svelte';
+  import PhoneTripStatus from './PhoneTripStatus.svelte';
+  import { available as peerAvailable } from '../lib/peer-link.svelte';
   import PadShelf from './PadShelf.svelte';
   import ProfilePanel from '../panels/ProfilePanel.svelte';
   import SectionPanel from '../panels/SectionPanel.svelte';
@@ -20,7 +23,7 @@
   import { thumb, visibleSymbols } from '../lib/symbol-palette';
   import { phonePrefs } from '../lib/phone-prefs.svelte';
   import { DANGER } from '../lib/cave-mode';
-  import { notePick } from '../lib/cave-mode.svelte';
+  import { notePick, openReady } from '../lib/cave-mode.svelte';
   import { latest, review, revise, shotAt, tripShots } from '../lib/shot-review.svelte';
   import { reviewBanner } from '../lib/shot-review';
   import { panelCommands } from '../lib/panel-commands.svelte';
@@ -89,8 +92,11 @@
 
   const VIEWS: [PadView, string][] = [['map', 'Plan'], ['profile', 'Profile'], ['section', 'Section']];
   let made = $state({ profile: false, section: false }); // a view once opened keeps its place
-  function show(v: PadView) {
+  $effect(() => {
+    const v = padCave.view;
     if (v !== 'map') made[v] = true;
+  });
+  function show(v: PadView) {
     padCave.view = v;
     menu = '';
   }
@@ -133,6 +139,8 @@
       <button disabled={!history.undo} onclick={undo} aria-label="Undo" title="Undo"><Undo2 size={24} /></button>
       <button disabled={!history.redo} onclick={redo} aria-label="Redo" title="Redo"><Redo2 size={24} /></button>
     </div>
+    {#if peerAvailable()}<PhonePeerSync />{/if}
+    <button class="trip" onclick={() => openReady('trip')} aria-label="Trip and team" title="Trip and team"><Footprints size={20} /></button>
     <CaveSwitch />
     <LinkButton />
     <UserMenu />
@@ -185,6 +193,7 @@
     </div>
   {/if}
 
+  <div class="status"><PhoneTripStatus /></div>
   <div class="strip"><PhoneSurveyCard strip {icons} /></div>
 </div>
 
@@ -211,6 +220,9 @@
   .steps { flex: none; display: flex; margin-left: auto; }
   .steps button { width: 44px; height: 44px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
   .steps button:disabled { opacity: 0.35; }
+  header { --p-row: 40px; --p-gap: 6px; --p-pad: 8px; --p-radius: 8px; --p-font-small: 16px; }
+  .trip { flex: none; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: none; }
+  .status { --p-font-small: 16px; position: absolute; left: 0; right: 0; bottom: calc(var(--strip) + env(safe-area-inset-bottom)); z-index: 1; background: var(--panel); }
   .test { height: 34px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 6px; background: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
   header > :global(.link), header > :global(.user) { flex: none; margin-left: -8px; } /* where the ribbon has them, so they stand still in the slide */
   header :global(.user .win) { top: calc(env(safe-area-inset-top) + 45px); max-height: calc(100vh - env(safe-area-inset-top) - 57px); }

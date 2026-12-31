@@ -4,8 +4,10 @@
 // both phones must hold the same cave (the cave file's id); a phone holding another cave is refused, never replaced.
 // Native app on a phone only (`available`). Spike code: the shipped design is the cave-mode spec, decision 20.
 import { engine } from './engine';
-import { changed } from './cave.svelte';
+import { cave, changed } from './cave.svelte';
 import { isDesktop, peerLink } from './desktop';
+import { isMobile } from './deliver-file';
+import { caveMode, joinTrip } from './cave-mode.svelte';
 import { whoIsHere } from './identity';
 import { PeerExchange, type Meeting } from './peer-spike/exchange';
 import { noteIncoming } from './shot-review.svelte';
@@ -29,8 +31,8 @@ export const peer = $state({
   allSame: false,
 });
 
-/** Only the native phone app has the radio (iOS and Android). */
-export const available = (): boolean => isDesktop() && /iPhone|iPad|Android/i.test(navigator.userAgent);
+/** Only the native app on a phone or tablet has the radio (an iPad calls itself a Mac: `isMobile` knows). */
+export const available = (): boolean => isDesktop() && isMobile();
 
 let ex: PeerExchange | null = null;
 /** Whose message is being taken in now (its ops' changes are flagged under that name). */
@@ -71,6 +73,8 @@ function makeExchange(): PeerExchange {
     onMeeting: meeting,
     onOtherCave: () => (peer.error = 'Another cave is open on that phone: open the same cave on both'),
     changed: () => changed(),
+    trip: () => (caveMode.ready ? caveMode.trip : cave.trip || caveMode.trip),
+    onTrip: joinTrip,
     log: (s) => console.info(`[peer] ${s}`),
   });
 }

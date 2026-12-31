@@ -15,9 +15,14 @@
   import { survey } from '../lib/survey.svelte';
   import { linkLabel } from '../lib/phone-survey';
   import { dangers } from '../lib/danger.svelte';
+  import { phone } from '../lib/phone.svelte';
+  import { padCave, switchCave } from '../lib/pad-cave.svelte';
   import { caveMode, closeReady, crew, READY_STEPS, setKept, startCaveMode, type ReadyStep } from '../lib/cave-mode.svelte';
-  import { prefixOf, checks, doubled, DRAW_NAME, DRAWS, firstNameProblem, guessHolder, joinDraws, nextName, startChoices, toggleDraw, type Draw } from '../lib/cave-mode';
+  import { prefixOf, checks, doubled, DRAW_NAME, DRAW_VIEW, DRAWS, firstNameProblem, guessHolder, joinDraws, nextName, startChoices, toggleDraw, type Draw } from '../lib/cave-mode';
 
+  // an iPad goes into its own in-cave screen (PadCave)
+  const pad = $derived(!phone.on);
+  const here = $derived(pad ? 'This iPad' : 'This phone');
   const step = $derived<ReadyStep>(caveMode.ready ?? 'cave');
   const steps = $derived(caveMode.primary ? READY_STEPS : READY_STEPS.filter((s) => s.id === 'cave' || s.id === 'phones' || s.id === 'check'));
   const at = $derived(steps.findIndex((s) => s.id === step));
@@ -85,7 +90,7 @@
     const rows = caveMode.trip ? (engine.notebookPage(caveMode.trip)?.rows ?? []) : [];
     return rows.filter((r) => r.kind === 'station').at(-1)?.label ?? '';
   });
-  const suggested = $derived(nextName(page?.prefix || prefixOf(page?.start_label || lastOfTrip), labels));
+  const suggested = $derived(nextName(page?.prefix || (prefixOf(page?.start_label || lastOfTrip) || (page?.start || lastOfTrip ? '' : 'A')), labels));
   const first = $derived(caveMode.first || suggested);
   const firstProblem = $derived(caveMode.first ? firstNameProblem(caveMode.first, labels) : '');
 
@@ -140,14 +145,16 @@
 
   function start() {
     setKept({ first: caveMode.primary && !firstProblem ? first : '' });
-    startCaveMode(engine.caveId());
+    startCaveMode(engine.caveId(), pad);
+    if (pad) void switchCave(true).then(() => (padCave.view = DRAW_VIEW[caveMode.view]));
     if (caveMode.primary) {
       live.syncToTrip();
-      // with a start station: start → first new; with none (a fresh trip): first new → the one after it
+      // the names Check showed: from the start station, or the trip's last, to the first new one; a trip with neither
+      // begins at the first new one
       const f = caveMode.first;
-      if (f && page?.start) {
+      if (f && (page?.start || lastOfTrip)) {
         if (survey.state.to !== f) live.setNames(survey.state.from, f);
-      } else if (f && (!survey.state.from || survey.state.from === f || survey.state.to === f)) {
+      } else if (f && survey.state.from !== f) {
         live.setNames(f, nextName(prefixOf(f), [...labels, f]));
       }
     }
@@ -160,7 +167,7 @@
   <header>
     <button class="icon" aria-label="Close" onclick={closeReady}><X size={20} /></button>
     <b>Get ready</b>
-    <span class="who">{caveMode.primary ? 'X1 phone' : 'Joining'}</span>
+    <span class="who">{caveMode.primary ? (pad ? 'Has the X1' : 'X1 phone') : 'Joining'}</span>
   </header>
   <nav class="steps" aria-label="Steps">
     {#each steps as s, i (s.id)}
@@ -170,7 +177,7 @@
 
   <main>
     {#if step === 'cave'}
-      <div class="seg" role="group" aria-label="This phone">
+      <div class="seg" role="group" aria-label={here}>
         <button class:on={caveMode.primary} onclick={() => setKept({ primary: true })}><Bluetooth size={18} /> Has the X1</button>
         <button class:on={!caveMode.primary} onclick={() => setKept({ primary: false })}><Smartphone size={18} /> Joins</button>
       </div>
@@ -228,7 +235,7 @@
       </form>
     {:else if step === 'phones'}
       <div class="card">
-        <span class="lab">This phone</span>
+        <span class="lab">{here}</span>
         <label class="row"><span class="lab">Held by</span>
           <select value={caveMode.holder} onchange={(e) => setKept({ holder: e.currentTarget.value })}>
             <option value="">—</option>
@@ -282,7 +289,7 @@
         </ul>
       {/if}
       <div class="card">
-        <span class="lab">This phone</span>
+        <span class="lab">{here}</span>
         <b>{mine?.name ?? '—'}</b>
         <span class="sub">{draws(mine?.draws ?? [])}</span>
         {#if caveMode.primary && page}<span class="sub">{page.start_label || lastOfTrip || '—'} → {firstProblem ? '—' : first}</span>{/if}

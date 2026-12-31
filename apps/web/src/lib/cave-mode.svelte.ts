@@ -94,11 +94,23 @@ export function showView(d: Draw): void {
   keep();
 }
 
-/** Start survey: the trip becomes the survey's, and the phone goes into cave mode on the first of its views. */
-export function startCaveMode(room: string): void {
+/** The trip the X1's device is on: a device getting ready to join takes it once the sync has brought it. One already on a
+ *  trip is never moved. */
+export function joinTrip(trip: string): void {
+  if (caveMode.ready && !caveMode.primary && trip !== caveMode.trip && engine.notebookTrips().some((t) => t.id === trip)) setKept({ trip });
+}
+
+/** This device was set up for a trip of the open cave, so Get ready can open at its last step. */
+export function wasReady(): boolean {
+  return cave.hasCave && caveMode.room === engine.caveId() && engine.notebookTrips().some((t) => t.id === caveMode.trip);
+}
+
+/** Start survey: the trip becomes the survey's, and the phone goes into cave mode on the first of its views. An iPad has
+ *  its own in-cave screen (`pad`, lib/pad-cave.svelte.ts), so it is never in the phone's. */
+export function startCaveMode(room: string, pad = false): void {
   const views = viewsOf(myDraws());
   const view = views.includes(caveMode.view) ? caveMode.view : views[0];
-  Object.assign(caveMode, { on: true, room, ready: null, view });
+  Object.assign(caveMode, { on: !pad, room, ready: null, view });
   seeAll(); // the Dangers already in the cave were listed at Check; only new ones alert
   cave.trip = caveMode.trip;
   phone.sketch = DRAW_VIEW[view];
