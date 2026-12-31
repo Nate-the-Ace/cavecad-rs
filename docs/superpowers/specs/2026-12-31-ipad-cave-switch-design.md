@@ -1,6 +1,6 @@
 # iPad in-cave / out-of-cave switch: design
 
-Date: 2026-12-31. Status: every mockup question answered by Nathan. Not built.
+Date: 2026-12-31. Status: every question answered by Nathan but the card's size (below). Not built.
 Mockup: `docs/prototypes/ipad-cave-switch-mockup.html`. Starts from phone cave mode
 (`2026-12-23-phone-cave-mode-design.md`), which holds wherever this says nothing else.
 
@@ -39,6 +39,12 @@ they need the regular interface.
 
 Kept from the phone: shots come from the X1's own button (no Shoot), Previous shot removes nothing, Danger, L R U D,
 Photo / Clip / Note, Undo per view, and reopening in cave mode after a restart.
+
+## Open: how big the survey card is
+
+Four layouts side by side in `docs/prototypes/ipad-laser-layouts-mockup.html` (Nathan asked to see them, and may take the
+small one full time). With the laser on the iPad: A, the full card, or B, one strip with every control. With it on a
+phone: C, one strip, or D, only the newest shot floating over the sketch. B and D would replace 12's strip.
 
 ## To settle before building
 

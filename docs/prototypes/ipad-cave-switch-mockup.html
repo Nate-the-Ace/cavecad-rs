@@ -128,6 +128,19 @@
   .strip > span { color: var(--muted); white-space: nowrap; } .strip .shot { font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; padding: 4px 8px; border-radius: 8px; }
   .strip .shot.flash { background: color-mix(in srgb, var(--accent) 35%, var(--panel)); } .strip .big { min-height: 48px; margin-left: auto; }
   .log.pop { position: absolute; right: 6px; bottom: 66px; width: 340px; padding: 4px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgb(0 0 0 / .45); }
+  .card.slim { padding: 8px; gap: 8px; }
+  .slim .r { display: flex; align-items: center; gap: 6px; height: 56px; }
+  .lk { display: grid; justify-items: center; gap: 4px; width: 40px; flex: none; color: var(--muted); font-size: 12px; }
+  .now { display: flex; gap: 12px; padding: 6px 8px; border-radius: 8px; font-size: 20px; font-variant-numeric: tabular-nums; white-space: nowrap; flex: none; } .now span { min-width: 56px; text-align: right; }
+  .now.flash { background: color-mix(in srgb, var(--accent) 35%, var(--panel)); }
+  .slim .lr { flex: 1 1 236px; gap: 4px; } .slim .held { flex: 1; padding: 2px 4px 2px 12px; } .slim .lr div { height: 52px; font-size: 14px; gap: 4px; }
+  .k { width: 56px; height: 56px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 12px; color: var(--muted); border-radius: 10px; }
+  .slim.up .k { flex: 1; } .slim .go { min-height: 56px; flex: none; width: 138px; } .slim.up .go { width: 250px; }
+  .slim .log.pop { bottom: 78px; } .slim.up .log.pop { bottom: 142px; }
+  .card.pill { padding: 0 0 0 14px; gap: 6px; border: 1px solid var(--line); border-radius: 26px; box-shadow: 0 4px 14px rgb(0 0 0 / .35); }
+  .pill .shot { font-size: 16px; } .tap { margin-left: auto; width: 52px; height: 50px; display: grid; place-items: center; } .pill .log.pop { right: 0; bottom: 60px; }
+  body.embed .player, body.embed .opts, body.embed h1, body.embed h2, body.embed .lede, body.embed table.d { display: none; } body.embed .page { padding: 0; max-width: none; } body.embed { overflow: hidden; }
+
   .seg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); }
   .seg2 b { min-height: 48px; display: grid; place-items: center; border-radius: 9px; color: var(--muted); font-size: 16px; font-weight: 600; } .seg2 b.on { background: var(--accent); color: #fff; }
 
@@ -216,6 +229,7 @@
     <label>iPad <select id="size"><option value="1133x744">mini</option><option value="1180x820" selected>11 inch</option><option value="1376x1032">13 inch</option></select></label>
     <label>Which way up <select id="way"><option value="">As the demo turns it</option><option value="0">Landscape</option><option value="1">Portrait</option></select></label>
     <label>Laser <select id="laser"><option value="">On this iPad</option><option value="1">On a phone</option></select></label>
+    <label>Survey card <select id="cardsize"><option value="">Regular</option><option value="1">Small</option></select></label>
     <label>Pen hand <select id="hand"><option value="L">Left</option><option value="R">Right</option></select></label>
   </div>
 
@@ -326,11 +340,17 @@ const TAPS = [[4.4, '#sw'], [10.2, '#goin'], [16.4, '#next'], [22.5, '[data-tool
 const DRAG = [35.7, 37.3];
 
 const size = () => $('size').value.split('x').map(Number);
+// shown inside the side-by-side page: #embed&laser=1&cardsize=1&way=0
+const asked = new URLSearchParams(location.hash.slice(1)), embed = asked.has('embed');
+document.body.classList.toggle('embed', embed);
+for (const id of ['size', 'way', 'hand', 'laser', 'cardsize']) if (asked.has(id)) $(id).value = asked.get(id);
 let T = 0, playing = false, last = 0, laid = '';
 
 const onPhone = () => $('laser').value === '1';
 function state(t) {
-  const s = { ph: onPhone() }, when = (x) => (s.ph ? x.t : x.added ?? x.t);
+  // full: the whole card. slim: one strip with the laser's controls. strip: a phone's shots. pill: only the newest one.
+  const sm = $('cardsize').value === '1', s = { ph: onPhone() }; s.m = s.ph ? (sm ? 'pill' : 'strip') : sm ? 'slim' : 'full';
+  const when = (x) => (s.ph ? x.t : x.added ?? x.t);
   s.e = t < 40 ? ease(seg(t, 10.9, 12.5)) : t < 63 ? 1 - ease(seg(t, 58.4, 60.0)) : ease(seg(t, 71.6, 73.2));
   s.inCave = s.e > 0.5;
   s.turn = t < 55 ? seg(t, 46.2, 47.4) : 1 - seg(t, 62.3, 63.5);
@@ -349,18 +369,19 @@ function state(t) {
   s.again = t > 60; s.linked = t > 7.2;
   s.out = Math.min(seg(t, 56.0, 56.3), 1 - seg(t, 58.2, 58.4)); s.hold = t < 60 ? seg(t, 57.0, 58.2) : 0;
   s.sync = t > 59 && t < 62 ? 1 : t >= 62 && t < 68.3 ? 2 : 0;
-  s.list = s.ph && t > 20.1 && t < 22.3; s.old = t > 69.9;
+  s.list = s.m !== 'full' && t > 20.1 && t < 22.3; s.old = t > 69.9;
   return s;
 }
 
 /* ---- where things sit ---- */
-function rects(W, H, port, left, ph) {
+function rects(W, H, port, left, m) {
   const dw = Math.round(W * 0.6), top = 160 + 35;
   const r = { dock: [0, top, dw, H - top - 24] };
-  if (ph) { // the laser is on a phone: one strip of what it shot, the rest is sketch
-    const ch = 60, rw = 88, rh = 72;
+  if (m !== 'full') {
+    const ch = m === 'slim' ? (port ? 136 : 72) : m === 'strip' ? 60 : 0, rw = 88, rh = 72;
     if (port) { r.card = [0, H - ch, W, ch]; r.rail = [0, H - ch - rh, W, rh]; r.cave = [0, 84, W, H - 84 - ch - rh]; }
     else { const x = left ? 0 : rw; r.rail = [left ? W - rw : 0, 84, rw, H - 84]; r.card = [x, H - ch, W - rw, ch]; r.cave = [x, 84, W - rw, H - 84 - ch]; }
+    if (m === 'pill') { const pw = 330, c = r.cave; r.card = [left ? c[0] + c[2] - pw - 12 : c[0] + 12, c[1] + c[3] - 64, pw, 52]; }
     return r;
   }
   if (port) { const ch = 262, rh = 72; r.card = [0, H - ch, W, ch]; r.rail = [0, H - ch - rh, W, rh]; r.cave = [0, 84, W, H - 84 - ch - rh]; }
@@ -374,13 +395,13 @@ const put = (el, [x, y, w, h]) => { el.style.left = x + 'px'; el.style.top = y +
 const kept = new WeakMap();
 const html = (el, h) => { if (kept.get(el) !== h) { kept.set(el, h); el.innerHTML = h; } };
 
-function layout(W, H, port, left, ph) {
-  const key = [W, H, port, left, ph].join(); if (key === laid) return; laid = key;
-  const r = rects(W, H, port, left, ph), [mx, my, mw, mh] = r.dock;
+function layout(W, H, port, left, m) {
+  const key = [W, H, port, left, m].join(); if (key === laid) return; laid = key;
+  const r = rects(W, H, port, left, m), [mx, my, mw, mh] = r.dock;
   $('frame').style.width = W + 'px'; $('frame').style.height = H + 'px';
   put($('mhead'), [0, 160, mw, 35]); put($('right'), [mw, 160, W - mw, H - 184]);
   put($('card'), r.card); put($('rail'), r.rail);
-  $('card').className = 'card ' + (ph ? 'pt strip' : port ? 'pt' : 'ls') + (left ? ' left' : '');
+  $('card').className = 'card ' + (m === 'slim' ? 'pt slim' + (port ? ' up' : '') : m === 'pill' ? 'strip pill' : m === 'strip' ? 'pt strip' : port ? 'pt' : 'ls') + (left ? ' left' : '');
   $('rail').className = 'rail ' + (port ? 'pt' : 'ls') + (left ? ' left' : '');
   const G = [['Edit', [['undo-2', 'Undo'], ['redo-2', 'Redo']]], ['Passage', [['box', 'Void'], ['cylinder', 'Survey tube']]], ['Look', [['layers', 'Depth shading'], ['mountain', 'Rock halo']]], ['View', [['maximize', 'Fit'], ['magnet', 'Snap']]]];
   const more = ['3D colour', 'Clips'].concat(port ? [] : ['Show', 'Sketches', 'Tools']);
@@ -499,7 +520,15 @@ function words(t, s, port) {
   const held = s.held ? `<div class="held"><span>${s.held} shot waiting</span><div class="big add" id="addheld">Add at ${s.at}</div><div class="big">${ic('x')}</div></div>` : '';
   const nx = `<div class="big go ${s.leg ? '' : 'no'}" id="next">Next station ${s.next}${ic('chevron-right')}</div>`, pv = `<div class="big">${ic('chevron-left')}Previous shot</div>`;
   const row = (q) => `<div><b>${q.from}${q.to ? ' to ' + q.to : ' splay'}</b><span>${f2(q.d)} · ${f1(q.az)}° · ${f1(q.inc)}°</span></div>`, nw = s.shots.at(-1);
-  if (s.ph) html($('card'), `<i class="dot"></i><span>Ari's phone</span><b class="shot ${nw && t - nw.t < 0.45 ? 'flash' : ''}">${nw ? `${nw.from}${nw.to ? ' to ' + nw.to : ' splay'} · ${f2(nw.d)} · ${f1(nw.az)}° · ${f1(nw.inc)}°` : 'No shots yet'}</b><div class="big" id="shots">${ic(s.list ? 'chevron-down' : 'chevron-up')}Shots</div>${s.list ? `<div class="log pop">${s.shots.slice(-7).reverse().map(row).join('')}</div>` : ''}`);
+  const pop = s.list ? `<div class="log pop">${s.shots.slice(-7).reverse().map(row).join('')}</div>` : '';
+  const k = (i, l, id = '') => `<div class="k" ${id}>${ic(i)}<span>${l}</span></div>`;
+  if (s.m === 'slim') {
+    const a = `<div class="lk"><i class="dot"></i>84%</div><b class="now ${s.flash ? 'flash' : ''}">${[L ? f2(L.d) : '–', L ? f1(L.az) + '°' : '–', L ? f1(L.inc) + '°' : '–'].map((v) => `<span>${v}</span>`).join('')}</b>`;
+    const b = k('camera', 'Photo') + k('video', 'Clip') + k('mic', 'Note'), n = `<div class="big go ${s.leg ? '' : 'no'}" id="next">Next ${s.next}${ic('chevron-right')}</div>`;
+    const c = k(s.list ? 'chevron-down' : 'chevron-up', 'Shots', 'id="shots"'), d = k('chevron-left', 'Previous');
+    html($('card'), port ? `<div class="r">${a}${held || lrud}</div><div class="r">${c}${b}${d}${n}</div>${pop}` : `<div class="r">${a}${held || lrud + c + b}${d}${n}</div>${pop}`);
+  } else if (s.m === 'pill') html($('card'), `<i class="dot"></i><b class="shot ${nw && t - nw.t < 0.45 ? 'flash' : ''}">${nw ? `${nw.from}${nw.to ? ' to ' + nw.to : ''} · ${f2(nw.d)} · ${f1(nw.az)}° · ${f1(nw.inc)}°` : 'No shots yet'}</b><div class="tap" id="shots">${ic(s.list ? 'chevron-down' : 'chevron-up')}</div>${pop}`);
+  else if (s.ph) html($('card'), `<i class="dot"></i><span>Ari's phone</span><b class="shot ${nw && t - nw.t < 0.45 ? 'flash' : ''}">${nw ? `${nw.from}${nw.to ? ' to ' + nw.to : ' splay'} · ${f2(nw.d)} · ${f1(nw.az)}° · ${f1(nw.inc)}°` : 'No shots yet'}</b><div class="big" id="shots">${ic(s.list ? 'chevron-down' : 'chevron-up')}Shots</div>${pop}`);
   else if (port) html($('card'), `<div class="two"><div style="display:grid;gap:8px">${x1}${nm}</div>${rd}</div>` + (held || `<div class="two">${lrud}${md}</div>`) + `<div class="dockrow">${pv}${nx}</div>`);
   else {
     const rows = s.shots.slice(-7).reverse().map((q) => `<div><b>${q.from}${q.to ? ' to ' + q.to : ' splay'}</b><span>${f2(q.d)} · ${f1(q.az)}°</span></div>`).join('');
@@ -520,9 +549,9 @@ let fits = null;
 function render() {
   const t = T, s = state(t), [LW, LH] = size(), left = $('hand').value === 'L', way = $('way').value;
   const turn = way === '' ? s.turn : +way, port = turn >= 0.5, W = port ? LH : LW, H = port ? LW : LH;
-  layout(W, H, port, left, s.ph);
+  layout(W, H, port, left, s.m);
   // the frame: fits the window either way up; the two outlines agree at 45 degrees, so the swap is not seen
-  const room = $('stage').clientWidth - 36, high = Math.max(380, Math.min(innerHeight - 190, 1040));
+  const room = $('stage').clientWidth - 36, high = embed ? innerHeight - 44 : Math.max(380, Math.min(innerHeight - 190, 1040));
   const fl = Math.min(1, room / LW, high / LH), fp = Math.min(1, room / LH, high / LW), k = ease(turn), sc = lerp(fl, fp, k);
   const boxH = way === '' ? Math.max(LH * fl, LW * fp) : (port ? LW * fp : LH * fl);
   $('stage').style.height = boxH + 40 + 'px';
@@ -531,12 +560,12 @@ function render() {
   $('dev').style.opacity = 1 - 0.8 * Math.sin(Math.PI * turn);
 
   words(t, s, port);
-  const r = rects(W, H, port, left, s.ph), R = r.dock.map((v, i) => lerp(v, r.cave[i], s.e)); put($('map'), R);
+  const r = rects(W, H, port, left, s.m), R = r.dock.map((v, i) => lerp(v, r.cave[i], s.e)); put($('map'), R);
   const e = s.e, show = (id, on, tr) => { const el = $(id); el.style.visibility = on ? '' : 'hidden'; el.style.transform = tr; };
   show('dhead', e < 1, `translateY(${-160 * e}px)`); show('mhead', e < 1, `translateY(${-200 * e}px)`);
   show('right', e < 1, `translateX(${(W - r.dock[2]) * e}px)`); show('foot', e < 1, `translateY(${24 * e}px)`);
   const o = 1 - e, off = (q) => (port ? `translateY(${(r.card[3] + r.rail[3]) * o}px)` : `translateX(${(left ? 1 : -1) * 392 * o}px)`);
-  show('ctop', e > 0, `translateY(${-84 * o}px)`); show('card', e > 0, s.ph ? `translateY(${132 * o}px)` : off()); show('rail', e > 0, off());
+  show('ctop', e > 0, `translateY(${-84 * o}px)`); show('card', e > 0, s.m === 'full' ? off() : `translateY(${(H - r.card[1]) * o}px)`); show('rail', e > 0, off());
   const fx = left ? r.cave[0] + 14 : r.cave[0] + r.cave[2] - 66; $('fit').style.left = fx + 'px'; $('fit').style.top = r.cave[1] + 14 + 'px'; $('fit').style.opacity = seg(e, 0.8, 1);
   const dn = $('done'); dn.style.left = (left ? fx + 60 : fx - 120) + 'px'; dn.style.top = r.cave[1] + 14 + 'px'; dn.style.visibility = s.tool && e === 1 ? '' : 'hidden';
   $('corner').style.top = lerp(27, 30, e) + 'px'; $('corner').style.gap = 8 * o + 'px';
@@ -559,7 +588,7 @@ function centre(sel) {
   return [x, y];
 }
 function pointers(t, s, P, R, sc, left) {
-  const f = $('finger'), tap = (s.ph ? [[20.1, '#shots'], [22.1, '#shots'], ...TAPS.filter((q) => q[0] !== 69.9 && q[0] !== 22.5)] : TAPS).find(([a, , d = 0.12]) => t > a - 0.6 && t < a + d + 0.35);
+  const f = $('finger'), tap = (s.m !== 'full' ? [[20.1, '#shots'], [22.1, '#shots'], ...TAPS.filter((q) => q[0] !== 22.5 && !(s.ph && q[0] === 69.9))] : TAPS).find(([a, , d = 0.12]) => t > a - 0.6 && t < a + d + 0.35);
   let fp = null, press = 0;
   if (tap) { const [a, sel, d = 0.12] = tap, c = centre(sel), k = ease(seg(t, a - 0.6, a - 0.05)); if (c) { fp = [c[0] + 40 * (1 - k), c[1] + 60 * (1 - k)]; press = t >= a && t <= a + d ? 1 : 0; f.style.opacity = Math.min(seg(t, a - 0.6, a - 0.35), 1 - seg(t, a + d + 0.1, a + d + 0.35)); } }
   else if (t > DRAG[0] - 0.4 && t < DRAG[1] + 0.3) { const k = ease(seg(t, ...DRAG)); fp = [R[0] + R[2] * 0.6 - 4.2 * 30 * k, R[1] + R[3] * 0.68 + 1.8 * 30 * k]; press = t > DRAG[0] && t < DRAG[1]; f.style.opacity = Math.min(seg(t, DRAG[0] - 0.4, DRAG[0]), 1 - seg(t, DRAG[1], DRAG[1] + 0.3)); }
@@ -588,10 +617,10 @@ $('playbtn').onclick = () => setPlay(!playing);
 html($('chips'), SCENES.map(([t, n]) => `<button data-t="${t}">${n}</button>`).join(''));
 $('chips').onclick = (e) => { const b = e.target.closest('button'); if (b) { seek(+b.dataset.t); setPlay(true); } };
 $('sw').onclick = () => { const s = state(T); seek(s.e > 0.5 ? 55.2 : T > 58 ? 67.6 : 3.8); setPlay(true); };
-for (const id of ['size', 'way', 'hand', 'laser']) $(id).onchange = render;
+for (const id of ['size', 'way', 'hand', 'laser', 'cardsize']) $(id).onchange = render;
 addEventListener('resize', render);
 addEventListener('keydown', (e) => { if (e.key === ' ' && e.target === document.body) { e.preventDefault(); setPlay(!playing); } });
-window.demo = { seek: (t) => { setPlay(false); seek(t); } };
+window.demo = { set: (id, v) => { $(id).value = v; render(); }, sketch: () => { const [a, b] = size(), up = $('way').value === '1', W = up ? b : a, H = up ? a : b, c = rects(W, H, up, $('hand').value === 'L', state(T).m).cave; return Math.round(100 * c[2] * c[3] / (W * H)); }, seek: (t) => { setPlay(false); seek(t); } };
 setPlay(false); render();
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !location.hash) setPlay(true);
 </script>
