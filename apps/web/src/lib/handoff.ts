@@ -323,7 +323,7 @@ export type CaveIssue =
   | { kind: 'missingRequired'; entity: string; entityKind: string; field: string };
 
 /** How an object of a kind (`cave_doc::Kind`) is called in a sentence. */
-const KIND_WORDS: Record<string, string> = { Trip: 'trip', Station: 'station', Shot: 'shot', Feature: 'drawn line', Symbol: 'symbol', Text: 'text', Scan: 'scan page', ScanTrim: 'scan outline', Pattern: 'pattern', Photo: 'photo', VoiceNote: 'voice note' };
+const KIND_WORDS: Record<string, string> = { Trip: 'trip', Station: 'station', Shot: 'shot', Feature: 'drawn line', Symbol: 'symbol', Text: 'text', Scan: 'scan page', ScanTrim: 'scan placement', Pattern: 'pattern', Photo: 'photo', VoiceNote: 'voice note' };
 
 /**
  * What a sync left for the person to look at, in plain words: stations that share a name (two teams each made `A8`),

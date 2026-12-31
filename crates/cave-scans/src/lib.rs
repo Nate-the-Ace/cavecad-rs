@@ -10,6 +10,7 @@ mod align;
 mod hidden;
 mod look;
 mod marks;
+mod records;
 mod trim;
 mod trips;
 
@@ -216,21 +217,12 @@ pub fn unlink(doc: &Document, trip: Id, path: &str) -> Result<Vec<Action>, ScanE
     let kept: Vec<String> = now.into_iter().filter(|p| *p != path).collect();
     let mut actions = write(trip, &kept);
     // A scan taken off the trip takes its placements (here) and trims (objects of their own, below), in every view, with it.
-    if let Some(e) = doc.entity(trip) {
-        let mut map = e.map(Field::TripScanAlign);
-        let before = map.len();
-        map.retain(|k, _| {
-            split_key(k).is_none_or(|(_, p)| split_piece(p).0 != path)
-                && !look::is_look_of(k, &path)
-        });
-        if map.len() != before {
-            actions.push(Action::Set {
-                id: trip,
-                field: Field::TripScanAlign,
-                value: Value::Map(map),
-            });
-        }
-    }
+    let have = records::kept_page(doc, trip, &path);
+    let mut map = have.clone();
+    map.retain(|k, _| {
+        split_key(k).is_none_or(|(_, p)| split_piece(p).0 != path) && !look::is_look_of(k, &path)
+    });
+    actions.extend(records::write(doc, trip, &have, &map));
     for id in trim::trims_of(doc, trip, &path) {
         actions.push(Action::Remove {
             id,
