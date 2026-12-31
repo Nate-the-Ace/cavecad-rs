@@ -27,22 +27,27 @@
     }
     return out;
   });
+  const lit = $derived(shots.find((s) => cave.pick.kind === 'leg' && s.id === cave.pick.id));
+  /** The stations named: the lit shot's two, or the one picked. */
+  const names = $derived(lit ? [lit.a, lit.b] : cave.pick.kind === 'station' ? view.stations.filter((s) => s.id === cave.pick.id).map((s) => s.label) : []);
+  /** The lit shot (or the picked station's shots) with a little of what is round it; with nothing picked, the whole trip. */
   const box = $derived.by(() => {
-    const on = shots.flatMap((s) => [at.get(s.a)!, at.get(s.b)!]);
+    const near = lit ? [lit] : shots.filter((s) => names.includes(s.a) || names.includes(s.b));
+    const on = (near.length ? near : shots).flatMap((s) => [at.get(s.a)!, at.get(s.b)!]);
     const pts = on.length ? on : view.stations;
     if (!pts.length) return null;
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    const k = Math.min((w - 70) / Math.max(x1 - x0, 1), (h - 60) / Math.max(y1 - y0, 1));
+    // a pitch is a dot from above: never closer than the trip's usual shot would be
+    const usual = shots.map((s) => Math.hypot(at.get(s.a)!.x - at.get(s.b)!.x, at.get(s.a)!.y - at.get(s.b)!.y)).sort((a, b) => a - b)[shots.length >> 1] ?? 1;
+    const least = near.length ? Math.max(usual, 1) : 1;
+    const part = near.length ? 0.55 : 1;
+    const k = part * Math.min((w - 70) / Math.max(x1 - x0, least), (h - 60) / Math.max(y1 - y0, least));
     return { k, x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
   });
   const X = (x: number) => +(w / 2 + (x - box!.x) * box!.k).toFixed(1);
   const Y = (y: number) => +(h / 2 - (y - box!.y) * box!.k).toFixed(1);
   const line = (a: { x: number; y: number }, b: { x: number; y: number }) => `M${X(a.x)} ${Y(a.y)}L${X(b.x)} ${Y(b.y)}`;
-  const lit = $derived(shots.find((s) => cave.pick.kind === 'leg' && s.id === cave.pick.id));
-  /** The stations named: the lit shot's two, or the one picked. */
-  const names = $derived(lit ? [lit.a, lit.b] : cave.pick.kind === 'station' ? view.stations.filter((s) => s.id === cave.pick.id).map((s) => s.label) : []);
-
   function tap(e: MouseEvent) {
     if (!box) return;
     const r = (e.currentTarget as Element).getBoundingClientRect();

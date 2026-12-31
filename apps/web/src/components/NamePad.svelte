@@ -41,8 +41,9 @@
 
 <div class="pad" class:right style:bottom="{bottom}px" role="group" aria-label="Station name">
   {#if words}
-    <input use:ready value={text} oninput={(e) => ontext(e.currentTarget.value)} onkeydown={(e) => (e.stopPropagation(), e.key === 'Enter' && ontake(e.currentTarget.value))} onblur={() => (words = false)} aria-label="Station name" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="60" />
-  {:else}<div class="buf" class:guess role="status">{text}</div>{/if}
+    <input class="words" use:ready value={text} oninput={(e) => ontext(e.currentTarget.value)} onkeydown={(e) => (e.stopPropagation(), e.key === 'Enter' && ontake(e.currentTarget.value))} onblur={() => (words = false)} aria-label="Station name" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="60" />
+  {/if}
+  <div class="buf" class:guess role="status">{text}</div>
   {#each names.slice(0, 4) as n (n.name)}<button class="name" onclick={() => ontake(n.name)}>{n.name}{#if n.note}<small>{n.note}</small>{/if}</button>{/each}
   <div class="keys">
     {#each keys as k (k)}<button class:ok={k === 'ok'} disabled={k === 'ok' && !text.trim()} aria-label={says[k]} onpointerdown={() => typed(k) && press(k)} onclick={(e) => (!typed(k) || e.detail === 0) && press(k)}>{#if k === 'del'}<Delete size={24} />{:else if k === 'close'}<X size={24} />{:else if k === 'ok'}<Check size={26} />{:else}{k}{/if}</button>{/each}
@@ -50,9 +51,11 @@
 </div>
 
 <style>
+  /* clear of the keyboard, which covers the lower half of the screen */
+  .words { position: fixed; z-index: 70; top: calc(env(safe-area-inset-top, 0px) + 52px); right: 0; width: 380px; height: 56px; box-sizing: border-box; padding: 0 12px; border: 2px solid var(--accent); border-radius: 0; outline: none; background: var(--field, var(--bg)); color: var(--text-strong, var(--text)); font: inherit; font-size: 24px; font-weight: 600; user-select: text; -webkit-user-select: text; }
   .pad { position: absolute; z-index: 3; left: 0; width: 272px; box-sizing: border-box; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 6px 20px #0005; user-select: none; -webkit-user-select: none; }
   .pad.right { left: auto; right: 0; }
-  .buf, input { box-sizing: border-box; width: 100%; height: 48px; padding: 0 12px; display: flex; align-items: center; border: 0; border-radius: 0; outline: none; background: var(--field, var(--bg)); color: var(--text-strong, var(--text)); font: inherit; font-size: 24px; font-weight: 600; }
+  .buf { box-sizing: border-box; width: 100%; height: 48px; padding: 0 12px; display: flex; align-items: center; border: 0; border-radius: 0; outline: none; background: var(--field, var(--bg)); color: var(--text-strong, var(--text)); font: inherit; font-size: 24px; font-weight: 600; }
   .buf.guess { color: var(--muted); }
   button { padding: 0; border: 0; border-radius: 0; background: var(--panel); color: var(--text-strong, var(--text)); font: inherit; font-size: 23px; touch-action: manipulation; }
   button:active:not(:disabled) { background: var(--panel-2); }

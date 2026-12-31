@@ -1,5 +1,6 @@
 <script lang="ts">
   import { numpad } from '../lib/numpad';
+  import { lettersOf } from '../lib/pad-keys';
   // The Survey Notebook: one trip laid out the way a cave survey notes page is. Stations run down the
   // left with their passage dimensions (L R U D) beside them; each shot's tape, compass and clino
   // (foresight and backsight) sit on the line between the two stations. A gap is a chain breaking: the
@@ -267,8 +268,19 @@
   /** The reading being edited. */
   let cell = $state<HTMLInputElement | null>(null);
   const cells = () => [...(root?.querySelectorAll<HTMLInputElement>('table input.num') ?? [])];
+  /** The letters station names use here, for the pad. */
+  const padLetters = $derived(pad ? (void cave.version, lettersOf(engine.stationRows(false).map((r) => r.station))) : []);
   /** The check key: keeps the reading and goes to the next; after the page's last one, on to the next shot. */
   async function nextCell() {
+    if (cell && !cell.matches('.num')) {
+      // a station's name: From goes on to To, and To adds the shot
+      const ends = [...(root?.querySelectorAll<HTMLInputElement>('input.st-in') ?? [])];
+      const end = ends.indexOf(cell);
+      cell.blur();
+      if (end === 0) ends[1]?.focus();
+      else if (end === 1) add(false);
+      return;
+    }
     const i = cell ? cells().indexOf(cell) : -1;
     message = '';
     cell?.blur(); // keeps it (a refused one is said, and the cell stays)
@@ -427,7 +439,7 @@
 <svelte:window onpointerdown={compact ? outside : undefined} />
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the panel takes Ctrl/Cmd+Z for its own undo -->
-<div class="panel" class:compact class:pad bind:this={root} onfocusin={(e) => pad && (cell = (e.target as HTMLElement).matches('table input.num') ? (e.target as HTMLInputElement) : null)} role="region" aria-label="Survey notebook" tabindex="-1" onkeydown={onKey}>
+<div class="panel" class:compact class:pad bind:this={root} onfocusin={(e) => pad && !(e.target as HTMLElement).matches('.words') && (cell = (e.target as HTMLElement).matches('table input.num, td.st input, input.st-in') ? (e.target as HTMLInputElement) : null)} role="region" aria-label="Survey notebook" tabindex="-1" onkeydown={onKey}>
   {#if !compact}
   <div class="bar strip">
     {#if !pad}<PanelUndo scope="notebook" label="in the notebook" />{/if}
@@ -494,12 +506,12 @@
                 <tr id="nb-row-{i}" class="gap"><td colspan={columns}></td></tr>
               {:else if r.kind === 'station'}
                 <tr id="nb-row-{i}" class="station" class:sel={cave.pick.kind === 'station' && cave.pick.id === r.station} onclick={() => pick(r)} onfocusin={() => pad && pick(r)} oncontextmenu={(e) => rowMenu(e, r)}>
-                  <td class="st"><input value={r.label} tabindex="-1" title="Click to rename the station (Tab skips it, so entry flows tape, compass, clino, then L R U D)" aria-label="Station name" maxlength="40" onchange={(e) => rename(r, e.currentTarget.value)} onkeydown={enter} />{#if r.anchor}{#if branchRow(i)}<span class="tag" title="The survey branches here from {r.label}, earlier on this page">branch</span>{:else}<span class="tag" title="Where a chain starts; nothing on this page arrives here">start</span>{/if}{/if}</td>
+                  <td class="st"><input readonly={pad} value={r.label} tabindex="-1" title="Click to rename the station (Tab skips it, so entry flows tape, compass, clino, then L R U D)" aria-label="Station name" maxlength="40" onchange={(e) => rename(r, e.currentTarget.value)} onkeydown={enter} />{#if r.anchor}{#if branchRow(i)}<span class="tag" title="The survey branches here from {r.label}, earlier on this page">branch</span>{:else}<span class="tag" title="Where a chain starts; nothing on this page arrives here">start</span>{/if}{/if}</td>
                   <td colspan={backsights ? 6 : 4}></td>
                   {#each SIDES as s}
                     <td class="lr">
                       {#if r.lrud && r.lrud_editable}
-                        <input class="num" use:numpad={{ keys: ['P', '/'], enter: 'done', own: pad }} value={lrudText(r.lrud[s], r.lrud[`${s}_open`], units, r.lrud[`${s}_near`])} aria-label="{s} of {r.label}" onchange={(e) => side(r, s, e.currentTarget.value)} onkeydown={enter} />
+                        <input class="num" use:numpad={{ keys: ['P', '/'], enter: 'done', own: pad }} readonly={pad} value={lrudText(r.lrud[s], r.lrud[`${s}_open`], units, r.lrud[`${s}_near`])} aria-label="{s} of {r.label}" onchange={(e) => side(r, s, e.currentTarget.value)} onkeydown={enter} />
                       {:else if r.lrud}
                         <span class="ro" title="Recorded on another trip's page">{lrudText(r.lrud[s], r.lrud[`${s}_open`], units, r.lrud[`${s}_near`])}</span>
                       {/if}
@@ -511,11 +523,11 @@
               {:else}
                 <tr id="nb-row-{i}" data-shot={r.shot} class="shot" class:splay={r.kind === 'splay'} class:out={r.excluded} class:bad={r.warn !== ''} class:sel={(cave.pick.kind === 'leg' || cave.pick.kind === 'splay') && cave.pick.id === r.shot} title={r.warn} onclick={() => pick(r)} onfocusin={() => pad && pick(r)} oncontextmenu={(e) => rowMenu(e, r)}>
                   <td class="st">{#if r.kind === 'splay'}<span class="splay-name">{r.label}</span>{/if}</td>
-                  <td><input class="num" use:numpad={{ enter: 'done', own: pad }} value={r.distance === null ? '' : lengthText(r.distance, units)} aria-label="Tape" onchange={(e) => reading(r, 'distance', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
-                  <td><input class="num" use:numpad={{ enter: 'done', own: pad }} value={angleText(r.az_fs)} aria-label="Compass foresight" onchange={(e) => reading(r, 'az_fs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
-                  {#if backsights}<td><input class="num" use:numpad={{ enter: 'done', own: pad }} value={angleText(r.az_bs)} aria-label="Compass backsight" onchange={(e) => reading(r, 'az_bs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>{/if}
-                  <td><input class="num" use:numpad={{ signed: true, enter: 'done', own: pad }} value={angleText(r.inc_fs)} aria-label="Clino foresight" onchange={(e) => reading(r, 'inc_fs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
-                  {#if backsights}<td><input class="num" use:numpad={{ signed: true, enter: 'done', own: pad }} value={angleText(r.inc_bs)} aria-label="Clino backsight" onchange={(e) => reading(r, 'inc_bs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>{/if}
+                  <td><input class="num" use:numpad={{ enter: 'done', own: pad }} readonly={pad} value={r.distance === null ? '' : lengthText(r.distance, units)} aria-label="Tape" onchange={(e) => reading(r, 'distance', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
+                  <td><input class="num" use:numpad={{ enter: 'done', own: pad }} readonly={pad} value={angleText(r.az_fs)} aria-label="Compass foresight" onchange={(e) => reading(r, 'az_fs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
+                  {#if backsights}<td><input class="num" use:numpad={{ enter: 'done', own: pad }} readonly={pad} value={angleText(r.az_bs)} aria-label="Compass backsight" onchange={(e) => reading(r, 'az_bs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>{/if}
+                  <td><input class="num" use:numpad={{ signed: true, enter: 'done', own: pad }} readonly={pad} value={angleText(r.inc_fs)} aria-label="Clino foresight" onchange={(e) => reading(r, 'inc_fs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
+                  {#if backsights}<td><input class="num" use:numpad={{ signed: true, enter: 'done', own: pad }} readonly={pad} value={angleText(r.inc_bs)} aria-label="Clino backsight" onchange={(e) => reading(r, 'inc_bs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>{/if}
                   <td class="num total">{r.total === null ? '' : formatLength(r.total, units, 1)}</td>
                   <td colspan="4"></td>
                   <td class="notes">{#if r.kind === 'splay' && r.note_source}<input value={r.note} maxlength="400" tabindex="-1" title="Click to edit the note (Tab skips it, so entry flows tape, compass, clino, then L R U D)" aria-label="Note on {r.label}" onchange={(e) => note(r, e.currentTarget.value)} onkeydown={enter} />{/if}</td>
@@ -528,8 +540,8 @@
       </table>
     </div>
     <div class="add strip low">
-      <label>From <input class="st-in" bind:value={from} tabindex="-1" maxlength="40" aria-label="Shot starts at" /></label>
-      <label>To <input class="st-in" bind:value={to} oninput={() => (toTyped = true)} maxlength="40" aria-label="Shot ends at" onkeydown={(e) => e.key === 'Enter' && add(false)} /></label>
+      <label>From <input class="st-in" readonly={pad} bind:value={from} tabindex="-1" maxlength="40" aria-label="Shot starts at" /></label>
+      <label>To <input class="st-in" readonly={pad} bind:value={to} oninput={() => (toTyped = true)} maxlength="40" aria-label="Shot ends at" onkeydown={(e) => e.key === 'Enter' && add(false)} /></label>
       <button onclick={() => add(false)} disabled={!from.trim() || !to.trim()}>Add shot</button>
       <button onclick={() => add(true)} disabled={!from.trim()} title="A reading to a wall: no station at the far end">Add splay</button>
     </div>
@@ -542,7 +554,7 @@
         {/each}
       </div>
     {/if}
-    {#if pad}<aside><NotebookPlan {page} onpick={showShot} /><NumberPad {cell} onok={nextCell} /></aside>{/if}
+    {#if pad}<aside><NotebookPlan {page} onpick={showShot} /><NumberPad {cell} letters={padLetters} onok={nextCell} /></aside>{/if}
   {:else if page}
     {#snippet readings(r: NotebookRow, i: number)}
       <!-- svelte-ignore a11y_no_static_element_interactions: Enter in a reading goes on to the next shot -->
@@ -714,7 +726,7 @@
 
   /* the iPad: the plan and the number pad at the right, or under the table when it is held upright */
   .panel.pad { position: relative; box-sizing: border-box; padding-right: 380px; }
-  .pad aside { position: absolute; right: 0; top: 0; bottom: 0; width: 380px; display: grid; grid-template-rows: 1fr 300px; gap: 1px; background: var(--line); border-left: 1px solid var(--line); box-sizing: border-box; }
+  .pad aside { position: absolute; right: 0; top: 0; bottom: 0; width: 380px; display: grid; grid-template-rows: 1fr 304px; gap: 1px; background: var(--line); border-left: 1px solid var(--line); box-sizing: border-box; }
   @media (orientation: portrait) {
     .panel.pad { padding: 0 0 320px; }
     .pad aside { left: 0; top: auto; width: auto; height: 320px; grid-template: 1fr / 1fr 380px; border: 0; border-top: 1px solid var(--line); }
@@ -725,7 +737,7 @@
   .pad .totals, .pad .ro, .pad .total { font-size: 15px; }
   .pad input { font-size: 17px; height: 36px; box-sizing: border-box; border-radius: 0; }
   .pad table input.num { width: 100%; min-width: 3.1em; padding: 0 6px; }
-  .pad table input.num:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-bg); }
+  .pad :is(table input.num, td.st input, input.st-in):focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-bg); }
   .pad :is(.chipbtn, .add button, .closure, button.icon) { min-height: 40px; }
   .pad button.icon { min-width: 40px; }
   .pad .add button { padding: 0 14px; }
