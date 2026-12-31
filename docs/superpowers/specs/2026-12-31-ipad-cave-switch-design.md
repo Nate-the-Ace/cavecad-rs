@@ -79,3 +79,8 @@ Mockup: `docs/prototypes/ipad-symbols-mockup.html`.
   sketching over fresh shots needs live sync while in range (decision 20 of the phone spec asks for it).
 - View > Layout > In-Cave Survey (`surveyLayout`, test builds only) goes away on an iPad once the switch exists.
 - The layout is chosen by screen size only (`lib/phone.svelte.ts`): the switch needs a way to know it is on an iPad.
+
+## No 3D passage in the cave (Nathan, 2026-12-31)
+
+The passage shell (the survey tube) and the cave void are never visible in the cave, and are not built there either: the
+same rule as the phone's (`loadPassage` in `Viewport3D.svelte`). They come back when the iPad leaves the cave.

@@ -117,11 +117,22 @@
   let wallInput = $state<Record<Side, number | null>>({ left: null, right: null, up: null, down: null });
   let shown: Record<Side, number | null> = { left: null, right: null, up: null, down: null };
   let waiting = $state(false);
+  /** The station the fields belong to: what is typed is always written there, whatever has changed since. */
+  let fieldsAt = '';
+  function keepTyped() {
+    for (const sd of SIDES) {
+      if (wallInput[sd] === shown[sd]) continue;
+      shown[sd] = wallInput[sd];
+      setWall(fieldsAt, sd, wallInput[sd]);
+    }
+  }
   $effect(() => {
     void cave.version;
     void pendingWalls.by;
     const label = wallsAt;
     untrack(() => {
+      keepTyped(); // a value typed in the same moment as another change is written before the fields are read again
+      fieldsAt = label;
       flushWalls();
       const w = wallsFor(label);
       shown = { ...w.walls };
@@ -130,14 +141,8 @@
     });
   });
   $effect(() => {
-    const typedW = { ...wallInput };
-    untrack(() => {
-      for (const sd of SIDES) {
-        if (typedW[sd] === shown[sd]) continue;
-        shown[sd] = typedW[sd];
-        setWall(wallsAt, sd, typedW[sd]);
-      }
-    });
+    void Object.values(wallInput);
+    untrack(keepTyped);
   });
 
   const enter = (e: KeyboardEvent) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur();
@@ -185,7 +190,7 @@
   {/if}
   <div class="nums">
     <button class="link" class:ok={survey.status === 'connected'} class:lost={survey.status === 'lost'} title={linkLabel(survey.status, survey.device)} aria-label={linkLabel(survey.status, survey.device)} disabled={linked && survey.status !== 'lost'} onclick={() => live.connect('auto')}><span class="dot"></span>{#if !linked}<span>Connect</span>{/if}</button>
-    <span class="big" class:flash class:typed oninput={markTyped} onfocusin={selectAll}><LengthField id="strip-tape" bind:value={tape} min={0} placeholder="—" name="Tape" /></span>
+    <span class="big" class:flash class:typed oninput={markTyped} onfocusin={selectAll}><LengthField id="strip-tape" live bind:value={tape} min={0} placeholder="—" name="Tape" /></span>
     <label class="big" class:flash class:typed><input bind:value={compass} inputmode="decimal" placeholder="—" oninput={markTyped} onfocus={selectAll} onkeydown={enterAdd} aria-label="Compass" /><i>°</i></label>
     <label class="big" class:flash class:typed><input bind:value={clino} inputmode="decimal" placeholder="—" oninput={markTyped} onfocus={selectAll} onkeydown={enterAdd} aria-label="Clino" /><i>°</i></label>
     {#each SIDES as s (s)}
@@ -228,7 +233,7 @@
     </div>
     {#if survey.status === 'lost'}<p class="amber" role="status">X1 link lost. Shots wait on the X1 until it is back.</p>{/if}
     <div class="reading" class:flash class:typed>
-      <label class="tape" oninput={markTyped} onfocusin={selectAll}><LengthField id="card-tape" bind:value={tape} min={0} placeholder="—" /><span>Tape</span></label>
+      <label class="tape" oninput={markTyped} onfocusin={selectAll}><LengthField id="card-tape" live bind:value={tape} min={0} placeholder="—" /><span>Tape</span></label>
       <label><input bind:value={compass} inputmode="decimal" placeholder="—" oninput={markTyped} onfocus={selectAll} onkeydown={enterAdd} aria-label="Compass" /><span>Compass</span></label>
       <label><input bind:value={clino} inputmode="decimal" placeholder="—" oninput={markTyped} onfocus={selectAll} onkeydown={enterAdd} aria-label="Clino" /><span>Clino</span></label>
     </div>

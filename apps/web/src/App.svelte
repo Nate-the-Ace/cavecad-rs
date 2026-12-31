@@ -47,6 +47,7 @@
   import MovedPage from './components/MovedPage.svelte';
   import { isOldJoinUrl, isOldLiveLink } from './lib/moved-link';
   import { listenForLinks } from './lib/desktop';
+  import { showInstruments } from './lib/features';
   import ClipSyncSelfTest from './components/ClipSyncSelfTest.svelte';
   import { syncDrawing } from './lib/drawing';
   import { autosaveSoon, flush, loadShelf, setShelfViewer, shelf } from './lib/shelf.svelte';
@@ -247,6 +248,10 @@
     listenForLinks((url) => {
       if (url.startsWith('cavecad://selftest/clip-sync')) {
         selfTest = true;
+        return;
+      }
+      if (showInstruments && url.startsWith('cavecad://selftest/in-cave')) {
+        void import('./lib/selftest-cave').then((m) => m.runInCave(new URL(url).searchParams));
         return;
       }
       void handleAuthLink(url).then((signIn) => { if (!signIn && isOldJoinUrl(url)) moved = true; });

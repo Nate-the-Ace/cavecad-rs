@@ -762,8 +762,9 @@
 
   /** The passage surface follows the Passage (void or survey tube), Adjusted and colour settings. */
   function loadPassage() {
-    // the phone computes no 3D passage, survey tube or void (Nathan, 2026-12-23): too heavy for what is needed underground
-    if (phone.on) {
+    // the phone computes no 3D passage, survey tube or void (Nathan, 2026-12-23): too heavy for what is needed underground;
+    // nor does the iPad while it is in the cave (Nathan, 2026-12-31: the shell and the void are never seen there)
+    if (phone.on || padCave.on) {
       stopVoid();
       view?.setGhost(null);
       view?.setPassage(null);
@@ -801,6 +802,7 @@
   // The Passage, 3D colour, Fill gaps and Measured tube settings (Map menu, View tab, another device) redraw at once.
   $effect(() => {
     void phone.on;
+    void padCave.on;
     void option<string>('passage3d', 'void');
     void option<string>('color3d', 'surface');
     void fillGaps;

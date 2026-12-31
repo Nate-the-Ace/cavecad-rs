@@ -6,8 +6,9 @@
   import { lengthText, parseLength, unitName } from '../lib/units';
 
   /** `prefix`: a short label drawn inside the box at the left (`L`, `Tape`), in place of a label beside it; `name` is
-   * then what the field is called aloud (`Left`). */
-  let { value = $bindable<number | null>(null), id, label = '', min, placeholder = '', prefix = '', name = '' }: { value?: number | null; id: string; label?: string; min?: number; placeholder?: string; prefix?: string; name?: string } = $props();
+   * then what the field is called aloud (`Left`). `live`: the value follows the typing, for a field something else waits on
+   * (what is not a length holds nothing); otherwise it is taken when the field is left. */
+  let { value = $bindable<number | null>(null), id, label = '', min, placeholder = '', prefix = '', name = '', live = false }: { value?: number | null; id: string; label?: string; min?: number; placeholder?: string; prefix?: string; name?: string; live?: boolean } = $props();
 
   let text = $state('');
   let bad = $state(false);
@@ -22,6 +23,13 @@
       bad = false;
     }
   });
+
+  function typing() {
+    editing = true;
+    if (!live) return;
+    const m = text.trim() === '' ? null : parseLength(text, cave.units);
+    value = m === null || (min !== undefined && m < min) ? null : m;
+  }
 
   function commit() {
     editing = false;
@@ -42,7 +50,7 @@
 </script>
 
 {#snippet entry()}
-  <input {id} use:numpad={{ signed: min === undefined || min < 0, enter: 'done' }} autocomplete="off" {placeholder} bind:value={text} oninput={() => (editing = true)} onblur={commit} onkeydown={(e) => e.key === 'Enter' && commit()} aria-invalid={bad} aria-label={prefix && !label ? name || prefix : undefined} />
+  <input {id} use:numpad={{ signed: min === undefined || min < 0, enter: 'done' }} autocomplete="off" {placeholder} bind:value={text} oninput={typing} onblur={commit} onkeydown={(e) => e.key === 'Enter' && commit()} aria-invalid={bad} aria-label={prefix && !label ? name || prefix : undefined} />
 {/snippet}
 
 <span class="field" class:bad>
