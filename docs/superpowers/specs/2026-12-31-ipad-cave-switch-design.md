@@ -39,6 +39,12 @@ they need the regular interface.
 14. **The small layouts are used full time** (B and D of `docs/prototypes/ipad-laser-layouts-mockup.html`). With the laser
     on the iPad there is one strip under the Map with every control: the reading, L R U D, Shots, Photo, Clip, Note,
     Previous and Next station (two rows in portrait); waiting shots take the place of L R U D. There is no full card.
+15. **No empty padding: the space goes to the sketch, and words are as large as they can be** (Nathan: "minimize padding,
+    prioritize text size to be as readable as possible"). Controls meet edge to edge with a line between them, never a gap.
+    Header 44 px (it takes in the clock and battery, so the system status bar is hidden in the cave), strip 48 px a row,
+    tools 68 by 52 px each; the readings are 25 px, L R U D 21 px, and no word is under 13 px. These sizes are the same on
+    every iPad, so an 11 or 13 inch gives all of its extra room to the sketch. In landscape the tool column ends after its
+    last tool and the Map runs on beneath it.
 
 Kept from the phone: shots come from the X1's own button (no Shoot), Previous shot removes nothing, Danger, L R U D,
 Photo / Clip / Note, Undo per view, and reopening in cave mode after a restart.
@@ -46,6 +52,7 @@ Photo / Clip / Note, Undo per view, and reopening in cave mode after a restart.
 ## To settle before building
 
 - **Try the strip on a real iPad with gloves**: its numbers and Next station are smaller than the full card's.
+- **The bottom edge.** iPadOS keeps a swipe bar there: check it does not cover the strip or steal its taps.
 - **This changes the phone.** Phone spec decision 15 has the X1's phone alone end the trip for everyone; decision 13 here
   replaces that, so End on a phone should also mean "this phone leaves, and syncs". Not changed in the phone's code yet.
 - **If the device with the laser leaves first**, the others stay on the trip and can draw, but no new shots come until

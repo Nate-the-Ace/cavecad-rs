@@ -74,7 +74,7 @@
   /* the switch, the open trip and the person: one place in both */
   .corner { right: 10px; z-index: 7; display: flex; align-items: center; gap: 8px; }
   #sw { display: flex; padding: 2px; border: 1px solid var(--line); border-radius: 999px; background: var(--field); height: 32px; position: relative; }
-  #sw span { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+  #sw span { display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 999px; color: var(--muted); font-size: inherit; white-space: nowrap; }
   #sw span.on { background: var(--accent); color: #fff; font-weight: 600; }
   .avatar { width: 28px; height: 28px; border-radius: 50%; background: #8e6cef; display: grid; place-items: center; font-size: 11px; font-weight: 600; color: #fff; }
   #trip { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--ok); display: inline-flex; align-items: center; gap: 6px; font-size: 13px; white-space: nowrap; }
@@ -138,7 +138,27 @@
   .slim.up .k { flex: 1; } .slim .go { min-height: 56px; flex: none; width: 138px; } .slim.up .go { width: 250px; }
   .slim .log.pop { bottom: 78px; } .slim.up .log.pop { bottom: 142px; }
   .card.pill { padding: 0 0 0 14px; gap: 6px; border: 1px solid var(--line); border-radius: 26px; box-shadow: 0 4px 14px rgb(0 0 0 / .35); }
-  .pill .shot { font-size: 16px; } .tap { margin-left: auto; width: 52px; height: 50px; display: grid; place-items: center; } .pill .log.pop { right: 0; bottom: 60px; }
+  .pill .shot { font-size: 16px; } .tap { margin-left: auto; width: 52px; height: 50px; display: grid; place-items: center; } .pill .log.pop { right: 0; }
+  /* thin bars, large words: controls meet edge to edge, a line between them instead of a gap */
+  .ctop { top: 0; height: 44px; gap: 10px; padding: 0 0 0 12px; }
+  .ctop .names { font-size: 26px; min-width: 0; gap: 2px; }
+  .views { gap: 0; } .views b { height: 44px; padding: 0 13px; border-radius: 0; font-size: 18px; }
+  .clk { margin-left: auto; margin-right: 256px; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; } .clk i { font-style: normal; color: var(--muted); margin-left: 8px; }
+  .rail { gap: 0; padding: 0; } .rail div { min-height: 0; max-height: 52px; border: 0; border-radius: 0; gap: 0; font-size: 13px; color: var(--text); } .rail div.on { box-shadow: inset 0 0 0 2px var(--accent); }
+  .rail.ls { border-bottom: 1px solid var(--line); }
+  .fit { width: 44px; height: 44px; border-radius: 8px; } .done { width: 96px; font-size: 18px; gap: 4px; }
+  .card { padding: 6px; gap: 6px; }
+  .card.slim { padding: 0; gap: 0; } .slim .r { height: 48px; gap: 0; } .slim.up .r + .r { border-top: 1px solid var(--line); }
+  .lk { width: 42px; gap: 2px; font-size: 13px; }
+  .now { font-size: 25px; font-weight: 700; gap: 16px; padding: 0 10px 0 4px; height: 100%; align-items: center; border-radius: 0; } .now span { min-width: 54px; }
+  .slim .lr { gap: 0; height: 100%; flex: 1 1 300px; } .slim .lr div { height: 100%; border: 0; border-left: 1px solid var(--line); border-radius: 0; font-size: 21px; font-weight: 600; gap: 5px; background: none; }
+  .k { width: 62px; height: 100%; gap: 0; font-size: 13px; color: var(--text); border-left: 1px solid var(--line); border-radius: 0; }
+  .slim .go { min-height: 0; height: 100%; width: 142px; border: 0; border-radius: 0; font-size: 21px; gap: 2px; padding: 0 6px; }
+  .slim .held { height: 100%; border-radius: 0; padding: 0 0 0 10px; font-size: 18px; } .slim .held .big { min-height: 0; height: 100%; border-radius: 0; border-width: 0 0 0 1px; font-size: 18px; }
+  .slim .log.pop { bottom: 54px; right: 6px; } .slim.up .log.pop { bottom: 154px; } .log.pop { width: 372px; padding: 0 10px; border-radius: 8px; font-size: 17px; } .log.pop div { padding: 6px 0; } .log.pop span { color: var(--text); }
+  .card.strip { padding: 0 0 0 12px; gap: 8px; } .strip > span { font-size: 16px; } .strip .shot { font-size: 22px; } .strip .big { min-height: 0; height: 100%; border-radius: 0; border-width: 0 0 0 1px; font-size: 17px; } .strip .log.pop { bottom: 54px; }
+  .slim.left:not(.up) .log.pop, .strip.left.side:not(.pill) .log.pop { right: 74px; }
+  .card.pill { padding: 0 0 0 10px; gap: 2px; border-radius: 8px; } .pill .shot { font-size: 20px; padding: 2px 6px; } .tap { width: 44px; height: 42px; } .pill .log.pop { bottom: 48px; }
   body.embed .player, body.embed .opts, body.embed h1, body.embed h2, body.embed .lede, body.embed table.d { display: none; } body.embed .page { padding: 0; max-width: none; } body.embed { overflow: hidden; }
 
   .seg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 12px; background: var(--field); }
@@ -234,7 +254,7 @@
   </div>
 
   <div class="stage" id="stage"><div class="frame" id="frame"><div class="turn" id="turn"><div class="dev" id="dev">
-    <div class="status"><span id="clock"></span><span id="batt"></span></div>
+    <div class="status" id="status"><span id="clock"></span><span id="batt"></span></div>
     <canvas id="map"></canvas>
     <div class="dhead" id="dhead"><div class="dtabs"><span>Home</span><span>Draw</span><span>View</span><span class="ctx on">Map</span></div><div class="bar" id="bar"></div></div>
     <div class="ptab" id="mhead"><span class="on act">Map</span></div>
@@ -243,7 +263,7 @@
       <div class="pane"><div class="ptab"><span class="on">Notebook</span><span>Scans</span><span>Stations</span></div><div id="nb"></div></div>
     </div>
     <div class="foot" id="foot">CaveCAD</div>
-    <div class="ctop" id="ctop"><span class="names" id="names"></span><div class="views" id="views"></div></div>
+    <div class="ctop" id="ctop"><span class="names" id="names"></span><div class="views" id="views"></div><span class="clk" id="clk"></span></div>
     <div class="card" id="card"></div>
     <div class="rail" id="rail"></div>
     <div class="fit" id="fit"></div>
@@ -374,21 +394,15 @@ function state(t) {
 }
 
 /* ---- where things sit ---- */
+// The bars are the same size on every iPad, so a larger one gives all of its extra room to the sketch.
+const TOP = 44, RAIL = 68, ROW = 48, TOOL = 52;
 function rects(W, H, port, left, m) {
-  const dw = Math.round(W * 0.6), top = 160 + 35;
-  const r = { dock: [0, top, dw, H - top - 24] };
-  if (m !== 'full') {
-    const ch = m === 'slim' ? (port ? 136 : 72) : m === 'strip' ? 60 : 0, rw = 88, rh = 72;
-    if (port) { r.card = [0, H - ch, W, ch]; r.rail = [0, H - ch - rh, W, rh]; r.cave = [0, 84, W, H - 84 - ch - rh]; }
-    else { const x = left ? 0 : rw; r.rail = [left ? W - rw : 0, 84, rw, H - 84]; r.card = [x, H - ch, W - rw, ch]; r.cave = [x, 84, W - rw, H - 84 - ch]; }
-    if (m === 'pill') { const pw = 330, c = r.cave; r.card = [left ? c[0] + c[2] - pw - 12 : c[0] + 12, c[1] + c[3] - 64, pw, 52]; }
-    return r;
-  }
-  if (port) { const ch = 262, rh = 72; r.card = [0, H - ch, W, ch]; r.rail = [0, H - ch - rh, W, rh]; r.cave = [0, 84, W, H - 84 - ch - rh]; }
-  else {
-    const cw = 304, rw = 88, h = H - 84;
-    r.card = [left ? W - cw : 0, 84, cw, h]; r.rail = [left ? W - cw - rw : cw, 84, rw, h]; r.cave = [left ? 0 : cw + rw, 84, W - cw - rw, h];
-  }
+  const dw = Math.round(W * 0.6), top = 160 + 35, r = { dock: [0, top, dw, H - top - 24] };
+  const ch = m === 'full' ? (port ? 250 : 0) : m === 'slim' ? (port ? 2 * ROW : ROW) : m === 'strip' ? ROW : 0;
+  if (port) { r.card = [0, H - ch, W, ch]; r.rail = [0, H - ch - TOOL, W, TOOL]; r.cave = [0, TOP, W, H - TOP - ch - TOOL]; }
+  else if (m === 'full') { const cw = 292, h = H - TOP; r.card = [left ? W - cw : 0, TOP, cw, h]; r.rail = [left ? W - cw - RAIL : cw, TOP, RAIL, h]; r.cave = [left ? 0 : cw + RAIL, TOP, W - cw - RAIL, h]; }
+  else { r.card = [0, H - ch, W, ch]; r.cave = [0, TOP, W, H - TOP - ch]; r.rail = [left ? W - RAIL : 0, TOP, RAIL, 9 * TOOL]; } // the tools stop where they stop: the map fills the rest
+  if (m === 'pill') { const pw = 362, c = r.cave; const in_ = port ? 6 : RAIL + 6; r.card = [left ? W - pw - in_ : in_, c[1] + c[3] - 50, pw, 44]; }
   return r;
 }
 const put = (el, [x, y, w, h]) => { el.style.left = x + 'px'; el.style.top = y + 'px'; el.style.width = w + 'px'; el.style.height = h + 'px'; };
@@ -401,7 +415,7 @@ function layout(W, H, port, left, m) {
   $('frame').style.width = W + 'px'; $('frame').style.height = H + 'px';
   put($('mhead'), [0, 160, mw, 35]); put($('right'), [mw, 160, W - mw, H - 184]);
   put($('card'), r.card); put($('rail'), r.rail);
-  $('card').className = 'card ' + (m === 'slim' ? 'pt slim' + (port ? ' up' : '') : m === 'pill' ? 'strip pill' : m === 'strip' ? 'pt strip' : port ? 'pt' : 'ls') + (left ? ' left' : '');
+  $('card').className = 'card ' + (m === 'slim' ? 'pt slim' + (port ? ' up' : '') : m === 'pill' ? 'strip pill' : m === 'strip' ? 'pt strip' : port ? 'pt' : 'ls') + (left ? ' left' : '') + (port ? '' : ' side');
   $('rail').className = 'rail ' + (port ? 'pt' : 'ls') + (left ? ' left' : '');
   const G = [['Edit', [['undo-2', 'Undo'], ['redo-2', 'Redo']]], ['Passage', [['box', 'Void'], ['cylinder', 'Survey tube']]], ['Look', [['layers', 'Depth shading'], ['mountain', 'Rock halo']]], ['View', [['maximize', 'Fit'], ['magnet', 'Snap']]]];
   const more = ['3D colour', 'Clips'].concat(port ? [] : ['Show', 'Sketches', 'Tools']);
@@ -541,7 +555,7 @@ function words(t, s, port) {
   const n = s.shots.length, legs = s.shots.filter((q) => q.to).length;
   html($('out'), `<b>${s.at}, Trip 5</b><div class="sum">${legs} ${legs === 1 ? 'leg' : 'legs'} · ${n - legs} splays · X1 connected</div><div class="big hold end" id="holdout"><i style="width:${(s.hold * 100).toFixed(0)}%"></i><span>${ic('log-out')}Hold to leave trip and go out</span></div><div class="big">Stay in the cave</div>`);
   const mins = t < 11 ? 9 * 60 + 12 : t < 59 ? 11 * 60 + 40 + Math.floor(t - 11) : t < 67.6 ? 13 * 60 + 5 : 14 * 60 + 2;
-  html($('clock'), `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`); html($('batt'), `${t < 11 ? 96 : t < 59 ? 81 : 74}%`);
+  html($('clock'), `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`); html($('batt'), `${t < 11 ? 96 : t < 59 ? 81 : 74}%`); html($('clk'), $('clock').textContent + '<i>' + $('batt').textContent + '</i>');
 }
 
 /* ---- one frame, from the time alone ---- */
@@ -565,11 +579,11 @@ function render() {
   show('dhead', e < 1, `translateY(${-160 * e}px)`); show('mhead', e < 1, `translateY(${-200 * e}px)`);
   show('right', e < 1, `translateX(${(W - r.dock[2]) * e}px)`); show('foot', e < 1, `translateY(${24 * e}px)`);
   const o = 1 - e, off = (q) => (port ? `translateY(${(r.card[3] + r.rail[3]) * o}px)` : `translateX(${(left ? 1 : -1) * 392 * o}px)`);
-  show('ctop', e > 0, `translateY(${-84 * o}px)`); show('card', e > 0, s.m === 'full' || (port && s.m !== 'pill') ? off() : `translateY(${(H - r.card[1]) * o}px)`); show('rail', e > 0, off());
-  const fx = left ? r.cave[0] + 14 : r.cave[0] + r.cave[2] - 66; $('fit').style.left = fx + 'px'; $('fit').style.top = r.cave[1] + 14 + 'px'; $('fit').style.opacity = seg(e, 0.8, 1);
-  const dn = $('done'); dn.style.left = (left ? fx + 60 : fx - 120) + 'px'; dn.style.top = r.cave[1] + 14 + 'px'; dn.style.visibility = s.tool && e === 1 ? '' : 'hidden';
-  $('corner').style.top = lerp(27, 30, e) + 'px'; $('corner').style.gap = 8 * o + 'px';
-  $('sw').style.height = lerp(32, 48, e) + 'px'; $('avatar').style.width = 28 * o + 'px'; $('avatar').style.opacity = o; $('avatar').style.overflow = 'hidden';
+  show('ctop', e > 0, `translateY(${-TOP * o}px)`); show('status', e < 1, `translateY(${-24 * e}px)`); show('card', e > 0, s.m === 'full' || (port && s.m !== 'pill') ? off() : `translateY(${(H - r.card[1]) * o}px)`); show('rail', e > 0, off());
+  const fx = left ? r.cave[0] + 6 : r.cave[0] + r.cave[2] - 50; $('fit').style.left = fx + 'px'; $('fit').style.top = r.cave[1] + 6 + 'px'; $('fit').style.opacity = seg(e, 0.8, 1);
+  const dn = $('done'); dn.style.left = (left ? fx + 48 : fx - 100) + 'px'; dn.style.top = r.cave[1] + 6 + 'px'; dn.style.visibility = s.tool && e === 1 ? '' : 'hidden';
+  $('corner').style.top = lerp(27, 2, e) + 'px'; $('corner').style.right = lerp(10, 4, e) + 'px'; $('corner').style.gap = 8 * o + 'px';
+  $('sw').style.height = lerp(32, 40, e) + 'px'; $('sw').style.fontSize = lerp(13, 15, e) + 'px'; $('avatar').style.width = 28 * o + 'px'; $('avatar').style.opacity = o; $('avatar').style.overflow = 'hidden';
   const pop = Math.max(s.ready, s.out); $('veil').style.opacity = pop; $('veil').style.visibility = pop ? '' : 'hidden';
   for (const [id, v] of [['ready', s.ready], ['out', s.out]]) { const el = $(id); el.style.visibility = v ? '' : 'hidden'; el.style.opacity = v; el.style.transform = `translate(-50%, -50%) translateY(${(1 - v) * 24}px)`; }
   const P = drawMap(t, s, R); if (e < 1) drawProfile(s);
@@ -620,7 +634,7 @@ $('sw').onclick = () => { const s = state(T); seek(s.e > 0.5 ? 55.2 : T > 58 ? 6
 for (const id of ['size', 'way', 'hand', 'laser', 'cardsize']) $(id).onchange = render;
 addEventListener('resize', render);
 addEventListener('keydown', (e) => { if (e.key === ' ' && e.target === document.body) { e.preventDefault(); setPlay(!playing); } });
-window.demo = { set: (id, v) => { $(id).value = v; render(); }, sketch: () => { const [a, b] = size(), up = $('way').value === '1', W = up ? b : a, H = up ? a : b, c = rects(W, H, up, $('hand').value === 'L', state(T).m).cave; return Math.round(100 * c[2] * c[3] / (W * H)); }, seek: (t) => { setPlay(false); seek(t); } };
+window.demo = { set: (id, v) => { $(id).value = v; render(); }, sketch: () => { const [a, b] = size(), up = $('way').value === '1', W = up ? b : a, H = up ? a : b, c = rects(W, H, up, $('hand').value === 'L', state(T).m).cave; return Math.round(100 * (c[2] * c[3] - (up || state(T).m === 'full' ? 0 : RAIL * 9 * TOOL)) / (W * H)); }, seek: (t) => { setPlay(false); seek(t); } };
 setPlay(false); render();
 if (!matchMedia('(prefers-reduced-motion: reduce)').matches && !location.hash) setPlay(true);
 </script>
