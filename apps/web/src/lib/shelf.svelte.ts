@@ -1238,17 +1238,29 @@ export async function shelfRoomIds(): Promise<Set<string>> {
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** An edit is stored after this long a pause... */
+const QUIET_MS = 1200;
+/** ...and never later than this, however busy it stays (an X1's scan sends shots faster than any pause). */
+const LATEST_MS = 5000;
+/** When the oldest edit still waiting must be stored (0: none waits). */
+let dueBy = 0;
 
-/** After an edit, stores the open cave once things have been quiet for a moment (call when `cave.version` changes). */
+/** After an edit, stores the open cave once things have been quiet for a moment, or have been busy for a while (call when `cave.version` changes). */
 export function autosaveSoon() {
   if (!cave.hasCave || !(shelf.currentId || shelf.sample) || !unsaved() || shelf.full) return;
   clearTimeout(timer);
-  timer = setTimeout(() => void storeOpenCave(), 1200);
+  const now = Date.now();
+  dueBy ||= now + LATEST_MS;
+  timer = setTimeout(() => {
+    dueBy = 0;
+    void storeOpenCave();
+  }, Math.max(0, Math.min(QUIET_MS, dueBy - now)));
 }
 
 /** Stores the open cave now (before the page closes or another cave opens). */
 export async function flush() {
   clearTimeout(timer);
+  dueBy = 0;
   if (cave.hasCave && (shelf.currentId || shelf.sample) && unsaved()) await storeOpenCave();
   else await saving; // a save already on its way finishes first
 }
