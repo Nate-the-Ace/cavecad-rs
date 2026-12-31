@@ -1,7 +1,8 @@
 <script lang="ts">
   // The harness's desktop page (`?work`): the app's real ribbon and dock on a test cave, opened straight in the engine,
   // without the app's sign-in and policy screens. `?work=plumb` opens Plumbline Pit, `&panel=place` a panel. A drawn
-  // field-book page can be made from the survey for Trim & Place: `window.__page(kind, stations)`.
+  // field-book page can be made from the survey for Trim & Place: `window.__page(name, view, stations)`; `&pages` starts
+  // with a plan and a profile of the two longest runs.
   import { onMount, untrack } from 'svelte';
   import Ribbon from '../src/components/Ribbon.svelte';
   import { cave, changed } from '../src/lib/cave.svelte';
@@ -48,6 +49,15 @@
     return Object.fromEntries(px.map((p, i) => [stations[i], p.map(Math.round)]));
   }
 
+  async function samples() {
+    const runs = engine.profileRuns(cave.adjusted).sort((a, b) => b.stations - a.stations).slice(0, 2);
+    for (const r of runs) {
+      const names = engine.sketchView(`profile:${r.key}`, cave.adjusted).stations.map((s) => s.label).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).slice(0, 7);
+      await page(`${r.key} plan.png`, 'map', names);
+      await page(`${r.key} profile.png`, `profile:${r.key}`, names, { w: 2000, h: 1400, turn: 0, wobble: 0.05 });
+    }
+  }
+
   onMount(async () => {
     await loadEngine();
     const want = q.get('work') || 'pitfall';
@@ -60,6 +70,7 @@
     changed();
     ready = true;
     Object.assign(window, { __page: page, __engine: engine, __cave: cave, __changed: changed });
+    if (q.has('pages')) await samples();
   });
   $effect(() => {
     if (!ready || !host) return;

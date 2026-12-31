@@ -112,7 +112,7 @@ drawing `lib/place-draw.ts`, page `components/PlacePage.svelte`, small view `com
 from `scan_placements` / `scan_profile_placements`; `placedRef` (`lib/scan-ref.ts`) names either. A sketch's settings are
 registry subjects `sketch` (`lib/sketch-props.ts`). Checks: `npm run test:place`, `npm run test:placetwo` (two engines
 through the real server; `OLD_WASM=<folder>` adds an older app). Try it by hand: `npm run harness`, then
-`?work=pitfall&panel=place` or `?work=plumbline&panel=place`; `__page()` in the console draws a test page.
+`?work=pitfall&panel=place&pages` or `?work=plumbline&panel=place&pages` (`&pages` draws sample pages).
 
 ## In-cave survey and sketchpad
 
