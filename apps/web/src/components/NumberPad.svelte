@@ -2,6 +2,7 @@
   // The iPad Notebook's number pad: types into the reading being edited (the last one that had the cursor),
   // or the station name. Those boxes are read-only, so iPadOS never raises its keyboard; abc lets it, for a name.
   import { Check, Delete } from '@lucide/svelte';
+  import LetterKeys from './LetterKeys.svelte';
   import { NUMBER_KEYS, typeKey, type NumberKey } from '../lib/pad-keys';
 
   let { cell, letters, onok }: { /** The reading or name being edited. */ cell: HTMLInputElement | null; letters: string[]; onok: () => void } = $props();
@@ -81,7 +82,7 @@
 
 {#if words && cell}<input class="words" use:ready value={cell.value} onkeydown={(e) => (e.stopPropagation(), e.key === 'Enter' ? take(e.currentTarget.value) : e.key === 'Escape' && (words = false))} onblur={(e) => take(e.currentTarget.value)} aria-label="Station name" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" />{/if}
 <div class="keys" role="group" aria-label="Number pad">
-  {#if kind === 'name'}{#each letters as l (l)}<button onpointerdown={(e) => (e.preventDefault(), put(cell!.value, l))} onmousedown={(e) => e.preventDefault()} onclick={(e) => e.detail === 0 && put(cell!.value, l)}>{l}</button>{/each}{/if}
+  {#if kind === 'name'}<LetterKeys {letters} ontype={(l) => put(cell!.value, l)} />{/if}
   {#each NUMBER_KEYS as k (k)}
     {@const lift = shown(k) === 'abc'}
     <button class:ok={k === 'ok'} disabled={off(k)} aria-label={lift ? 'Keyboard' : shown(k) === '-' ? 'Dash' : says[k]} onpointerdown={(e) => (e.preventDefault(), lift || press(k))} onmousedown={(e) => e.preventDefault()} onclick={(e) => (lift || e.detail === 0) && press(k)}>{#if k === 'del'}<Delete size={26} />{:else if k === 'ok'}<Check size={28} />{:else}{shown(k)}{/if}</button>
@@ -91,7 +92,7 @@
 <style>
   /* clear of the keyboard, which covers the lower half of the screen */
   .words { position: fixed; z-index: 70; top: calc(env(safe-area-inset-top, 0px) + 52px); right: 0; width: 380px; height: 56px; box-sizing: border-box; padding: 0 12px; border: 2px solid var(--accent); border-radius: 0; outline: none; background: var(--field, var(--bg)); color: var(--text-strong, var(--text)); font: inherit; font-size: 24px; font-weight: 600; user-select: text; -webkit-user-select: text; }
-  .keys { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; gap: 1px; background: var(--line); }
+  .keys { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; gap: 1px; background: var(--line); }
   button { min-height: 60px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 0; background: var(--panel); color: var(--text-strong, var(--text)); font: inherit; font-size: 26px; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
   button:active:not(:disabled) { background: var(--panel-2); }
   button:disabled { color: var(--muted); opacity: 1; }

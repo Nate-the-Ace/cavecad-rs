@@ -29,3 +29,12 @@ export function lettersOf(names: readonly string[]): string[] {
   for (const c of 'ABCD') if (out.length < 4 && !out.includes(c)) out.push(c);
   return out.sort();
 }
+
+/** The letters with `letter` on the `i`th key; one already on another key changes places with it. */
+export function swapLetter(now: readonly string[], i: number, letter: string): string[] {
+  const out = [...now];
+  const was = out.indexOf(letter);
+  if (was >= 0) out[was] = out[i];
+  out[i] = letter;
+  return out;
+}

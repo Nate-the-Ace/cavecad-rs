@@ -1,6 +1,6 @@
 <script lang="ts">
   import { numpad } from '../lib/numpad';
-  import { lettersOf } from '../lib/pad-keys';
+  import { padLetters } from '../lib/pad-letters.svelte';
   // The Survey Notebook: one trip laid out the way a cave survey notes page is. Stations run down the
   // left with their passage dimensions (L R U D) beside them; each shot's tape, compass and clino
   // (foresight and backsight) sit on the line between the two stations. A gap is a chain breaking: the
@@ -269,7 +269,7 @@
   let cell = $state<HTMLInputElement | null>(null);
   const cells = () => [...(root?.querySelectorAll<HTMLInputElement>('table input.num') ?? [])];
   /** The letters station names use here, for the pad. */
-  const padLetters = $derived(pad ? (void cave.version, lettersOf(engine.stationRows(false).map((r) => r.station))) : []);
+  const letters = $derived(pad ? (void cave.version, padLetters(engine.stationRows(false).map((r) => r.station))) : []);
   /** The check key: keeps the reading and goes to the next; after the page's last one, on to the next shot. */
   async function nextCell() {
     if (cell && !cell.matches('.num')) {
@@ -554,7 +554,7 @@
         {/each}
       </div>
     {/if}
-    {#if pad}<aside><NotebookPlan {page} onpick={showShot} /><NumberPad {cell} letters={padLetters} onok={nextCell} /></aside>{/if}
+    {#if pad}<aside><NotebookPlan {page} onpick={showShot} /><NumberPad {cell} {letters} onok={nextCell} /></aside>{/if}
   {:else if page}
     {#snippet readings(r: NotebookRow, i: number)}
       <!-- svelte-ignore a11y_no_static_element_interactions: Enter in a reading goes on to the next shot -->

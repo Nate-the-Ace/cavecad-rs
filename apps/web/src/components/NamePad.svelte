@@ -2,7 +2,8 @@
   // The iPad's station name pad (spec 2026-12-31-ipad-app-scope-design): beside the page, away from the spot that was
   // tapped. Likely names first, then the letters this cave uses and the numbers; abc brings the system keyboard.
   import { Check, Delete, X } from '@lucide/svelte';
-  import { lettersOf } from '../lib/pad-keys';
+  import LetterKeys from './LetterKeys.svelte';
+  import { padLetters } from '../lib/pad-letters.svelte';
   import type { Offer } from '../lib/place-words';
 
   let { text, guess, names, surveyed, right, bottom, ontext, ontake, onclose }: {
@@ -20,7 +21,8 @@
     onclose: () => void;
   } = $props();
 
-  const keys = $derived([...lettersOf(surveyed), '7', '8', '9', 'del', '4', '5', '6', 'abc', '1', '2', '3', '-', 'close', '0', '.', 'ok']);
+  const keys = ['7', '8', '9', 'del', '4', '5', '6', 'abc', '1', '2', '3', '-', 'close', '0', '.', 'ok'];
+  const letters = $derived(padLetters(surveyed));
   const says: Record<string, string> = { del: 'Delete', abc: 'Keyboard', close: 'Close', ok: 'Use this name' };
   let words = $state(false);
   /** Keys that act on the way down, so quick typing loses none. The rest wait for the lift: abc must, to bring the
@@ -46,6 +48,7 @@
   <div class="buf" class:guess role="status">{text}</div>
   {#each names.slice(0, 4) as n (n.name)}<button class="name" onclick={() => ontake(n.name)}>{n.name}{#if n.note}<small>{n.note}</small>{/if}</button>{/each}
   <div class="keys">
+    <LetterKeys {letters} ontype={press} />
     {#each keys as k (k)}<button class:ok={k === 'ok'} disabled={k === 'ok' && !text.trim()} aria-label={says[k]} onpointerdown={() => typed(k) && press(k)} onclick={(e) => (!typed(k) || e.detail === 0) && press(k)}>{#if k === 'del'}<Delete size={24} />{:else if k === 'close'}<X size={24} />{:else if k === 'ok'}<Check size={26} />{:else}{k}{/if}</button>{/each}
   </div>
 </div>
@@ -61,7 +64,8 @@
   button:active:not(:disabled) { background: var(--panel-2); }
   .name { display: flex; align-items: center; justify-content: space-between; height: 48px; padding: 0 12px; border-top: 1px solid var(--line); font-size: 21px; font-weight: 600; }
   small { font-size: 14px; font-weight: 400; color: var(--warn); }
-  .keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border-top: 1px solid var(--line); }
+  .keys { position: relative; display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: var(--line); border-top: 1px solid var(--line); }
+  .keys > :global(.letter) { height: 56px; }
   .keys button { height: 56px; display: grid; place-items: center; }
   .keys button:disabled { color: var(--muted); }
   .keys .ok:not(:disabled) { background: var(--accent); color: var(--on-accent, #fff); }

@@ -1,5 +1,6 @@
 // The iPad's own pads (src/lib/pad-keys.ts) and the Pencil rule (src/lib/pencil.ts).
-import { lettersOf, typeKey } from '../src/lib/pad-keys.ts';
+import assert from 'node:assert/strict';
+import { lettersOf, swapLetter, typeKey } from '../src/lib/pad-keys.ts';
 import { PENCIL_MS, pencilInUse, sawPointer } from '../src/lib/pencil.ts';
 
 let bad = 0;
@@ -33,4 +34,6 @@ is(pencilInUse(100 + PENCIL_MS - 1), true, 'the Pencil draws and a finger moves 
 is(pencilInUse(100 + PENCIL_MS), false, 'put down for a while, a finger draws again');
 
 if (bad) process.exit(1);
+assert.deepEqual(swapLetter(['A', 'B', 'C', 'D'], 1, 'M'), ['A', 'M', 'C', 'D']);
+assert.deepEqual(swapLetter(['A', 'B', 'C', 'D'], 0, 'D'), ['D', 'B', 'C', 'A'], 'a letter already there changes places');
 console.log('pad keys: ok');
