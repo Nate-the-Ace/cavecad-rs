@@ -3,6 +3,7 @@
   import { drawGrips } from '../lib/grips';
   import { paneGripHover } from '../lib/grip-menu.svelte';
   import { phone } from '../lib/phone.svelte';
+  import { padCave } from '../lib/pad-cave.svelte';
   import { CAPTURE } from '../lib/capture-build';
   // Cross Section: the passage cut across at a station, drawn from the walls measured there (the
   // same ring the 3D tube is built from), with a pen or mouse to sketch the real shape on top.
@@ -914,7 +915,7 @@ import { planFrame } from '../lib/snap-types';
       // a click (not a drag) on stacked lines lists them (selection cycling); the topmost is already selected
       const lines = editor.takeStack();
       // a click during Copy or Paste is a point for that command: it picks nothing under it (picking would end the Copy)
-      if (cave.tool || copyOp.on || pasteOp.on || Math.hypot(e.clientX - clickFrom[0], e.clientY - clickFrom[1]) > 4) return;
+      if (cave.tool || copyOp.on || pasteOp.on || Math.hypot(e.clientX - clickFrom[0], e.clientY - clickFrom[1]) > ((e as unknown as PointerEvent).pointerType === 'touch' ? 10 : 4)) return;
       if (lines.length) return offerLineStack(e.clientX, e.clientY, lines, editor.display());
       // a placed scan lies under everything: picked when no line is there (Shift, or a tap on the phone, adds)
       const r = canvas.getBoundingClientRect();
@@ -958,7 +959,7 @@ import { planFrame } from '../lib/snap-types';
     }}
   ></canvas>
   <!-- cave mode: the At chip (PhoneSectionAt) picks the station; the map keeps only that -->
-  <div class="bar" class:gone={caveMode.on && phone.on} bind:clientHeight={barH}>
+  <div class="bar" class:gone={(caveMode.on && phone.on) || padCave.on} bind:clientHeight={barH}>
     <button title="Previous station" disabled={index <= 0} onclick={() => step(-1)}><ChevronLeft size={15} /></button>
     <select bind:value={cave.station} aria-label="Station">
       {#each stations as s}<option value={s.id}>{s.label}{s.outlined ? '' : ' (no walls)'}{s.sketches ? ` · ${s.sketches} sketch${s.sketches === 1 ? '' : 'es'}` : ''}</option>{/each}
@@ -975,7 +976,7 @@ import { planFrame } from '../lib/snap-types';
     <div class="empty">No surveyed legs</div>
   {:else if message}
     <div class="note warn" role="status">{message}</div>
-  {:else if caption && !(caveMode.on && !section?.note)}
+  {:else if caption && !((caveMode.on || padCave.on) && !section?.note)}
     <div class="note" class:warn={!!section?.note} role="status">{caption}</div>
   {/if}
 </div>

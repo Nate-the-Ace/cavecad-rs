@@ -14,12 +14,13 @@ let registry = $state.raw<Record<string, Commands>>({});
 /** Registers a panel's actions; returns the function that removes them (call it in onDestroy / effect cleanup). */
 export function offerCommands(panel: string, c: Commands): () => void {
   // read without tracking: a panel registers from an effect, which must not re-run when the registry changes
+  const was = untrack(() => registry[panel]); // the dock's own panel, while the in-cave screen has another
   untrack(() => (registry = { ...registry, [panel]: c }));
   return () =>
     untrack(() => {
       if (registry[panel] !== c) return;
       const { [panel]: _gone, ...rest } = registry;
-      registry = rest;
+      registry = was ? { ...rest, [panel]: was } : rest;
     });
 }
 /** A panel's registered actions ({} when it has none or is closed). */

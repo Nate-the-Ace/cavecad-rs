@@ -1,15 +1,19 @@
 <script lang="ts">
   // The iPad's in-cave screen (lib/pad-cave.svelte.ts): a thin header, the tools, one survey strip, and the live Map in
-  // the room they leave. Left-handed: the tools stand on the right. Test build: only the Plan, no Get ready, and a
-  // readout of how smoothly the Map slid (tap it to change how it is drawn while it slides).
-  import { untrack } from 'svelte';
+  // the room they leave. Left-handed: the tools stand on the right. One view at a time: the Plan is
+  // the live Map; the Profile and the Section are laid over it. Test build: no Get ready, and A / B changes how the Map
+  // is drawn while it slides.
+  import { onDestroy, untrack } from 'svelte';
   import { Check, ChevronRight, CornerDownLeft, Eraser, Maximize, Minus, Redo2, Route, Shapes, Spline, TriangleAlert, Undo2, Pentagon } from '@lucide/svelte';
   import CaveSwitch from './CaveSwitch.svelte';
   import LinkButton from './LinkButton.svelte';
   import UserMenu from './UserMenu.svelte';
   import PadShelf from './PadShelf.svelte';
+  import ProfilePanel from '../panels/ProfilePanel.svelte';
+  import SectionPanel from '../panels/SectionPanel.svelte';
+  import PhoneSectionAt from './PhoneSectionAt.svelte';
   import PhoneSurveyCard from './PhoneSurveyCard.svelte';
-  import { SLIDE_MS, offerSlot, padCave } from '../lib/pad-cave.svelte';
+  import { SLIDE_MS, offerSlot, padCave, type PadView } from '../lib/pad-cave.svelte';
   import { armTool, cave, changed, option } from '../lib/cave.svelte';
   import { engine, loadEngine } from '../lib/engine';
   import type { SymbolDef } from '../lib/symbols';
@@ -19,6 +23,7 @@
   import { notePick } from '../lib/cave-mode.svelte';
   import { latest, review, revise, shotAt, tripShots } from '../lib/shot-review.svelte';
   import { reviewBanner } from '../lib/shot-review';
+  import { panelCommands } from '../lib/panel-commands.svelte';
   import { mapCommands } from '../lib/map-commands';
   import * as live from '../lib/survey.svelte';
   import { survey } from '../lib/survey.svelte';
@@ -47,10 +52,10 @@
 
   const history = $derived.by(() => {
     void cave.version;
-    return ready ? engine.editState('map') : { undo: false, redo: false };
+    return ready ? engine.editState(padCave.view) : { undo: false, redo: false };
   });
-  const undo = () => engine.undo('map') && changed();
-  const redo = () => engine.redo('map') && changed();
+  const undo = () => engine.undo(padCave.view) && changed();
+  const redo = () => engine.redo(padCave.view) && changed();
 
   /** Settings > Display > Button text in the cave: off, every bar closes up around icons of the same size. */
   const icons = $derived(!option('inCaveText', true));
@@ -82,6 +87,21 @@
     if (name !== was && !revise(end === 'from' ? name : past.from, end === 'from' ? pastTo : name)) el.value = was;
   }
 
+  const VIEWS: [PadView, string][] = [['map', 'Plan'], ['profile', 'Profile'], ['section', 'Section']];
+  let made = $state({ profile: false, section: false }); // a view once opened keeps its place
+  function show(v: PadView) {
+    if (v !== 'map') made[v] = true;
+    padCave.view = v;
+    menu = '';
+  }
+  const fit = () => (padCave.view === 'map' ? mapCommands.fit?.() : panelCommands(padCave.view).fit?.());
+  const runs = $derived.by(() => {
+    void cave.version;
+    return ready && padCave.view === 'profile' ? engine.profileRuns(cave.adjusted) : [];
+  });
+  // a section drawn ahead of the survey is this screen's only: the dock's panel goes back to a station it has
+  onDestroy(() => cave.station.startsWith('ahead:') && (cave.station = ''));
+
   let slot: HTMLDivElement;
   $effect(() => offerSlot(slot));
   $effect(() => () => untrack(() => armTool('')));
@@ -104,24 +124,37 @@
       <ChevronRight size={18} />
       <input value={survey.state.to} placeholder="splay" oninput={(e) => live.setNames(survey.state.from, e.currentTarget.value)} onkeydown={enter} disabled={survey.state.awaiting !== null} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Next station" />
     </span>
-    <span class="view">Plan</span>
-    <button class="test" onclick={() => (padCave.way = padCave.way === 'once' ? 'each' : 'once')}>Test {padCave.way === 'once' ? 'A' : 'B'}{padCave.measured && ` · ${padCave.measured}`}</button>
+    <div class="views" role="tablist" aria-label="View">
+      {#each VIEWS as [v, name] (v)}<button role="tab" aria-selected={padCave.view === v} class:on={padCave.view === v} onclick={() => show(v)}>{name}</button>{/each}
+    </div>
+    <button class="test" onclick={() => (padCave.way = padCave.way === 'once' ? 'each' : 'once')} title={padCave.measured} aria-label="Test {padCave.way === 'once' ? 'A' : 'B'}">{padCave.way === 'once' ? 'A' : 'B'}</button>
     {/if}
     <CaveSwitch />
     <LinkButton />
     <UserMenu />
   </header>
 
-  <div class="slot" bind:this={slot}></div>
+  <div class="slot" bind:this={slot}>
+    {#if made.profile}<div class="pane" class:on={padCave.view === 'profile'}><ProfilePanel /></div>{/if}
+    {#if made.section}<div class="pane" class:on={padCave.view === 'section'}><SectionPanel /></div>{/if}
+  </div>
 
   <div class="over">
-    <button onclick={() => mapCommands.fit?.()} aria-label="Fit to cave" title="Fit to cave"><Maximize size={20} /></button>
+    <button onclick={fit} aria-label="Fit to cave" title="Fit to cave"><Maximize size={20} /></button>
+    {#if padCave.view === 'profile'}
+    <select bind:value={cave.run} aria-label="Run">
+      {#each runs as r (r.key)}<option value={r.key}>{r.key}{r.tie ? ` from ${r.tie}` : ''}</option>{/each}
+    </select>
+    {:else if padCave.view === 'section'}
+    <PhoneSectionAt />
+    {:else}
     <button class="compass" onclick={() => mapCommands.faceNorth?.()} aria-label="North up" title="North up">
       <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" style="transform: rotate({padCave.north}rad)">
         <text x="16" y="9">N</text>
         <path class="n" d="M16 11 L20.5 21 L16 19 Z M16 11 L11.5 21 L16 19 Z" /><path class="s" d="M16 21.5 V30" />
       </svg>
     </button>
+    {/if}
     {#if cave.tool}<button class="go" aria-label="Done" onclick={() => arm('')}><Check size={20} />{#if !icons} Done{:else if line} {line.label}{/if}</button>{/if}
   </div>
 
@@ -168,17 +201,29 @@
   .names .at { font-weight: 700; color: var(--text); }
   .names.past input { color: var(--warn); }
   .back-to { margin-right: auto; height: 36px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--warn); border-radius: 6px; background: none; color: var(--warn); font-size: 18px; font-weight: 600; white-space: nowrap; }
-  .view { font-size: 18px; font-weight: 600; color: var(--accent); }
+  .views { display: flex; height: 36px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+  .views button { padding: 0 8px; border: 0; background: none; font-size: 17px; font-weight: 600; color: var(--muted); }
+  .views button + button { border-left: 1px solid var(--line); }
+  .views .on { color: var(--accent); background: var(--accent-bg); }
   .test { margin-left: auto; height: 34px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 6px; background: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
   header > :global(.link), header > :global(.user) { flex: none; margin-left: -8px; } /* where the ribbon has them, so they stand still in the slide */
   header :global(.user .win) { top: calc(env(safe-area-inset-top) + 45px); max-height: calc(100vh - env(safe-area-inset-top) - 57px); }
-  .slot { flex: 1; min-height: 0; order: 1; }
+  .slot { flex: 1; min-height: 0; order: 1; position: relative; z-index: 0; }
+  header { position: relative; z-index: 3; }
+  .over, .tools, .menu, .scrim { z-index: 1; } /* over a laid-on view: `order` would put the slot on top */
+  .pane { position: absolute; inset: 0; visibility: hidden; }
+  .pane.on { visibility: visible; pointer-events: auto; }
   .strip { flex: none; order: 3; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); transform: translateY(100%); transition: transform var(--slide) cubic-bezier(0.65, 0, 0.35, 1); }
 
   .over, .tools, .menu { opacity: 0; transition: opacity calc(var(--slide) / 2); }
   .open .over, .open .tools, .open .menu { opacity: 1; }
   .over { position: absolute; left: 6px; top: calc(env(safe-area-inset-top) + 50px); display: flex; gap: 6px; }
   .over button { height: 44px; min-width: 44px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 18px; font-weight: 600; }
+  .over { --p-row: 44px; --p-gap: 0px; --p-radius: 8px; font-size: 18px; }
+  .over select { height: 44px; max-width: 220px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; font-weight: 600; }
+  .over :global(.at) { position: relative; }
+  .over :global(.at .chip) { border-radius: 8px; }
+  .over :global(.scrim) { position: fixed; }
   .over .compass { padding: 0; }
   .compass text { font-size: 10.5px; font-weight: 700; text-anchor: middle; fill: currentColor; }
   .compass .n { fill: var(--danger); }

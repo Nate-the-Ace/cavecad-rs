@@ -3,6 +3,7 @@
   import { drawGrips } from '../lib/grips';
   import { paneGripHover } from '../lib/grip-menu.svelte';
   import { phone } from '../lib/phone.svelte';
+  import { padCave } from '../lib/pad-cave.svelte';
   import { drawHalo, type HaloLine } from '../lib/halo';
   import { onMount, untrack } from 'svelte';
   import { onTheme } from '../lib/theme';
@@ -772,7 +773,7 @@ import { planFrame } from '../lib/snap-types';
   function pickStation(e: MouseEvent) {
     const lines = editor.takeStack();
     // a click during Copy or Paste is a point for that command: it picks nothing under it (picking would end the Copy)
-    if (cave.tool || copyOp.on || pasteOp.on || !band || Math.hypot(e.clientX - pressedAt[0], e.clientY - pressedAt[1]) > 4) return;
+    if (cave.tool || copyOp.on || pasteOp.on || !band || Math.hypot(e.clientX - pressedAt[0], e.clientY - pressedAt[1]) > ((e as unknown as PointerEvent).pointerType === 'touch' ? 10 : 4)) return;
     const r = canvas.getBoundingClientRect();
     let best: { label: string } | null = null;
     let bestD = 11;
@@ -1051,7 +1052,8 @@ import { planFrame } from '../lib/snap-types';
       openContextMenu(e.clientX, e.clientY, lineItems('profile', similar, editWords));
     }}
   ></canvas>
-  <div class="bar" bind:clientHeight={barH}>
+  <!-- in the cave the iPad has the run, undo and fit in its own bars (PadCave) -->
+  <div class="bar" class:gone={padCave.on} bind:clientHeight={barH}>
     <select bind:value={cave.run} aria-label="Run">
       {#each runs as r}<option value={r.key}>{r.key} · {r.stations} stations · {formatLength(r.length, cave.units)}{r.tie ? ` · from ${r.tie}` : ''}</option>{/each}
     </select>
@@ -1079,5 +1081,6 @@ import { planFrame } from '../lib/snap-types';
   select { max-width: 260px; }
   .show { display: flex; gap: 4px; align-items: center; color: var(--muted); }
   button:disabled { opacity: 0.4; cursor: default; }
+  .bar.gone { display: none; }
   .note { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 </style>

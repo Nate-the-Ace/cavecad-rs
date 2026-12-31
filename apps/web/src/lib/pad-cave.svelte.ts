@@ -10,6 +10,9 @@ import { panelState, showPanel } from './workspace.svelte';
 /** How the Map follows its box while it slides: drawn once at the larger size and uncovered, or redrawn every frame. */
 export type SlideWay = 'once' | 'each';
 
+/** What the in-cave screen shows, one at a time. */
+export type PadView = 'map' | 'profile' | 'section';
+
 /** The cave is entered in the app only, never on the website (Nathan, 2026-12-31); a developer's own page may. */
 export const inCaveHere = showInstruments && (isDesktop() || import.meta.env.DEV);
 
@@ -20,6 +23,7 @@ export const padCave = $state({
   open: false,
   /** The Map is sliding. */
   moving: false,
+  view: 'map' as PadView,
   way: 'once' as SlideWay,
   /** Where north is on the Map's screen, radians clockwise from up (its compass). */
   north: 0,
@@ -88,6 +92,7 @@ export async function switchCave(into: boolean): Promise<void> {
   const home = dock.parentElement;
   if (!home) return;
   padCave.moving = true;
+  padCave.view = 'map'; // the Map is what slides, both ways
   if (into) {
     padCave.on = true;
     await tick(); // the bars are on the page, still out of sight: the room they leave can be measured

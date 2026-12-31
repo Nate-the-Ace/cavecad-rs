@@ -119,3 +119,14 @@ The user icon stays at the top right in the cave, and the switch stands to its l
 Button text can be switched there, in Options > Display, without leaving the cave.
 
 The cave is entered in the installed app only: the switch is not on the website (Nathan, 2026-12-31).
+
+## After the first test in hand (Nathan, 2026-12-31)
+
+- **Views**: Plan | Profile | Section in the header, one at a time. Profile and Section are the dock's own panels laid over
+  the Map, with their own Undo and Redo through the tool dock. Beside Fit stands the run (Profile) or the At chip
+  (Section, following the standing station, or a station ahead). Sliding in and out always shows the Map.
+- **The pen never locks fingers out**: a contact's size says palm only for 1.5 s after the pen was last near, and a pen
+  silent for 1 s is not down (its lift was lost).
+- **A second finger is always a pinch**: it never picks up a cross section drawn on the Map.
+- **A shot with no trip open is held**, never dropped, and is accepted once a trip is open. The in-cave screen picks up the
+  cave's trip whether or not the Notebook was opened.

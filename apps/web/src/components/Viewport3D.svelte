@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { dlog } from '../lib/native-bluetooth';
   import { ask } from '../lib/ask';
   import { caveMode } from '../lib/cave-mode.svelte';
   import { HOLDS, setViewHold, viewHold } from '../lib/view-hold';
@@ -1031,6 +1032,7 @@
       if (Date.now() - palmLogged < 10_000) return;
       palmLogged = Date.now();
       engine.log('warn', 'touch', `A touch was ignored: ${why}.`);
+      dlog(`touch ignored: ${why}`);
     };
     v.onProjection = (p) => (projection = p);
     v.setUnits(cave.units);

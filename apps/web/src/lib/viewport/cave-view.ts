@@ -439,6 +439,12 @@ export class CaveView {
         this.fingerAt.set(e.pointerId, { x: e.pageX, y: e.pageY });
         this.twistAngle = null; // a finger more or less: the twist starts again from here
         if (this.fingers.size >= 2) {
+          if (this.dragging) {
+            // the first finger had picked a section up: it goes back where it was
+            this.liveOffsets.delete(this.dragging.id);
+            this.dragging = null;
+            this.requestRender();
+          }
           if (this.liveLine || this.lineEdit || this.eraser.active) {
             // A second finger: that was the start of a pinch or pan, not a line. The gesture goes to the orbit controls.
             this.liveLine = null;
@@ -613,7 +619,8 @@ export class CaveView {
           this.requestRender();
           return;
         }
-        const id = this.dragSections ? this.sectionAt(e.clientX, e.clientY) : null;
+        // a second finger is a pinch, wherever it lands: it never picks a section up
+        const id = this.dragSections && this.fingers.size < 2 ? this.sectionAt(e.clientX, e.clientY) : null;
         if (!id) {
           this.pressLine(e);
           return;

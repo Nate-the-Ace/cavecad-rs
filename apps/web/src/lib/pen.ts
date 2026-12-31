@@ -18,6 +18,10 @@ export interface PenEvent {
 export const PALM_HOLD_MS = 600;
 /** A touch bigger than this (CSS pixels) across is a palm or a fist, not a fingertip. Some tablets report a fingertip as quite large, so this is generous: a palm is far bigger. */
 export const PALM_SIZE = 80;
+/** Size says palm only while the pen is in use: this long after its last event. An iPad reports a pinching thumb well past PALM_SIZE, so a rule that outlived the pen left the fingers dead (2026-12-31). */
+export const PALM_SIZE_MS = 1500;
+/** A pen on the glass never stops reporting. Silent this long, its lift was lost: it is not down any more. */
+export const PEN_SILENT_MS = 1000;
 
 /** Line weight for a pen pressure: light touch thin, hard press thick, 1 at about half pressure. */
 export function widthFor(pressure: number): number {
@@ -61,7 +65,7 @@ export class SideButtonMenu {
 
 /**
  * Palm rejection. Feed it every pen event on a canvas; ask it about every touch. A touch is
- * ignored while the pen is touching the screen or was near it a moment ago, or, once a pen has been used,
+ * ignored while the pen is touching the screen or was near it a moment ago, or, for a little longer,
  * when the contact is too big to be a fingertip. Mouse and pen are never ignored.
  */
 export class PenGuard {
@@ -103,11 +107,13 @@ export class PenGuard {
 
   /** Should this touch be treated as a finger? False means ignore it completely. */
   allowTouch(e: Pick<PenEvent, 'timeStamp' | 'width' | 'height'>): boolean {
+    const since = e.timeStamp - this.lastPen;
+    if (since > PEN_SILENT_MS) this.penDown = false;
     if (this.penDown) return (this.lastRejected = 'a pen is touching the screen'), false;
-    if (e.timeStamp - this.lastPen < PALM_HOLD_MS) return (this.lastRejected = 'just after a pen was lifted'), false;
+    if (since < PALM_HOLD_MS) return (this.lastRejected = 'just after a pen was lifted'), false;
     // Size only means palm once a pen is in use: fingers-only, an iPad reports a pinching thumb well past PALM_SIZE.
     const size = Math.max(e.width ?? 0, e.height ?? 0);
-    if (this.lastPen > -Infinity && size > PALM_SIZE) return (this.lastRejected = `the contact is ${Math.round(size)} px across, too big for a fingertip`), false;
+    if (since < PALM_SIZE_MS && size > PALM_SIZE) return (this.lastRejected = `the contact is ${Math.round(size)} px across, too big for a fingertip`), false;
     return true;
   }
 }

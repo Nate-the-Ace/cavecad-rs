@@ -397,6 +397,16 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
       await wait(450);
       if (Math.abs(padCave.north) > 0.01) problem('north up', `left at ${padCave.north} rad`);
     }],
+    ['view', 5, async () => {
+      const tabs = [...document.querySelectorAll('.pad .views button')];
+      const tab = tabs[int(0, tabs.length - 1)];
+      if (!tap(tab)) return;
+      await tick();
+      const pane = $('.pad .pane.on');
+      if ((padCave.view === 'map') !== !pane) problem('view', `${padCave.view} chosen, ${pane ? 'a pane' : 'the Map'} shown`);
+      // back to the Map most times: the other steps draw and pinch there
+      if (rnd() < 0.7) tap(tabs[0]);
+    }],
     ['button text', 2, async () => {
       setOption('inCaveText', !option('inCaveText', true));
       // the Map takes its new room when the page is next laid out, however long that frame takes

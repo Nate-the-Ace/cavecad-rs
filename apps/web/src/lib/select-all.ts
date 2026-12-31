@@ -6,9 +6,12 @@ let last = '';
 
 /** Registers what Select All does in a view; returns the call that takes it away. */
 export function registerSelectAll(view: string, run: () => void): () => void {
+  const was = handlers.get(view); // the dock's own panel, while the in-cave screen has another
   handlers.set(view, run);
   return () => {
-    handlers.delete(view);
+    if (handlers.get(view) !== run) return;
+    if (was) handlers.set(view, was);
+    else handlers.delete(view);
   };
 }
 
