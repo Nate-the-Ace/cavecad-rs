@@ -1,5 +1,6 @@
 <script lang="ts">
   // The phone's settings, all of them, on one sheet (spec 2026-12-31-phone-simple-design).
+  import { shade, up } from '../lib/motion';
   import UserMenu from './UserMenu.svelte';
   import { cave, option, setOption, setUnits } from '../lib/cave.svelte';
   import * as live from '../lib/survey.svelte';
@@ -12,8 +13,8 @@
   const linked = $derived(isLinked(survey.status));
 </script>
 
-<button class="veil" aria-label="Close" onclick={onclose}></button>
-<div class="sheet" role="dialog" aria-modal="true" aria-label="Settings">
+<button class="veil" transition:shade|global aria-label="Close" onclick={onclose}></button>
+<div class="sheet" transition:up|global role="dialog" aria-modal="true" aria-label="Settings">
   <h2>Settings</h2>
   <div class="ln"><span>Units</span><div class="seg"><button class:on={cave.units !== 'imperial'} aria-pressed={cave.units !== 'imperial'} onclick={() => setUnits('metric')}>Metres</button><button class:on={cave.units === 'imperial'} aria-pressed={cave.units === 'imperial'} onclick={() => setUnits('imperial')}>Feet</button></div></div>
   <div class="ln"><span>Tools on the</span><div class="seg"><button class:on={left} aria-pressed={left} onclick={() => setOption('toolsLeft', true)}>Left</button><button class:on={!left} aria-pressed={!left} onclick={() => setOption('toolsLeft', false)}>Right</button></div></div>

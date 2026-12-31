@@ -13,6 +13,17 @@ export const mapCommands: {
   drawingSection?: () => number[] | null;
   /** Re-reads the scene after what shows changed (the Map tab's Show list). */
   refresh?: () => void;
+  /** Where a point of the cave's little picture (`TripSummary.lines`: decimetres from the stations' lowest corner) is on
+   *  the page (pixels), as the Map shows it now; null when it is not on it. */
+  where?: (p: number[]) => [number, number] | null;
+  /** The Map's room on the page. */
+  room?: () => DOMRect;
+  /** Closes in on a station, by its name; nothing when the Map is already that close. */
+  closeIn?: (station: string) => void;
+  /** Moves the Map so this station is in the middle, as large as it is. False when the Map has no such station yet. */
+  follow?: (station: string) => boolean;
+  /** Draws a leg out from one station to the other, over the survey's own line. False when it is not on the Map yet. */
+  drawLeg?: (from: string, to: string) => boolean;
 } = {};
 
 /** Where each named direction looks from (z is up, y is north). */

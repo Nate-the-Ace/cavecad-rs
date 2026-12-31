@@ -4,6 +4,7 @@
   // note already has text (growing while the phone makes it, then editable), the note-by slot, Re-record (after a
   // recording) and Done; Remove when opened from Notes. Language and Transcribe again are folded under Transcript options. Title, station and text are written as edits in `scope`: the
   // same settings the property registry edits (lib/property-defs.ts), so nothing here is a setting of its own.
+  import { shade, up } from '../lib/motion';
   import { centered } from '../lib/centered';
   import { phone } from '../lib/phone.svelte';
   import { ChevronRight, Play, Square } from '@lucide/svelte';
@@ -76,12 +77,14 @@
     changed();
     onremove?.();
   }
+
+  const sheet = (n: Element) => (phone.on ? up(n) : shade(n)); // on the computer it stands in the middle
 </script>
 
 {#if n}
   <div class:mid={!phone.on} use:centered>
-  <div class="veil" role="presentation" onclick={() => leave(onclose)}></div>
-  <div class="sheet" role="dialog" aria-label="Voice note at {n.station_label}">
+  <div class="veil" transition:shade|global role="presentation" onclick={() => leave(onclose)}></div>
+  <div class="sheet" transition:sheet|global role="dialog" aria-label="Voice note at {n.station_label}">
     <header>
       {#if onrerecord}<button class="ghost" onclick={() => leave(onrerecord)}>Re-record</button>{:else}<span></span>{/if}
       <b>Voice note at {n.station_label || 'no station'}</b>

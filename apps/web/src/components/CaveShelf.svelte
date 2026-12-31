@@ -38,6 +38,9 @@
   import CaveHistory from './CaveHistory.svelte';
   import { tour } from '../lib/tour.svelte';
   import CaveLines from './CaveLines.svelte';
+  import { blank, fly, flying, frames, soon } from '../lib/flight';
+  import { inApp, shade, up } from '../lib/motion';
+  import { mapCommands } from '../lib/map-commands';
   import UserMenu from './UserMenu.svelte';
   import { addGroup, caveGroups, removeGroup, renameGroup, setGroup } from '../lib/cave-groups.svelte';
   import { groupOf, type CaveKeys } from '../lib/cave-groups';
@@ -301,7 +304,25 @@
   /** Fetches a cave from the server; one with no key here yet waits, and opens by itself when the key arrives. */
   const openRemote = async (id: string) => ((info = false), (message = await openServerCave(id)));
 
-  const open = () => (record ? run(openKept(record.id)) : sample ? run(openSample(sample.id)) : remote ? openRemote(remote.id) : undefined);
+  /** Opens the picked cave. On the iPad its picture on the shelf grows into the Map (lib/flight.ts). */
+  async function open() {
+    const flies = inApp() && !embedded && !!record;
+    const from = flies ? [...document.querySelectorAll(`[data-picture="${CSS.escape(record!.id)}"]`)].map((n) => n.getBoundingClientRect()).sort((a, b) => b.width - a.width)[0] : undefined;
+    const seen = record?.summary ?? null;
+    if (!from) return openIt();
+    const lift = blank();
+    await flying(async () => {
+      await openIt();
+      if (shelf.open || message) return;
+      await soon(() => mapCommands.where?.([0, 0, 0]));
+      await frames(2);
+      const room = mapCommands.room?.();
+      const flight = room && fly(seen, from, room, true);
+      lift();
+      await flight;
+    }).finally(lift);
+  }
+  const openIt = () => (record ? run(openKept(record.id)) : sample ? run(openSample(sample.id)) : remote ? openRemote(remote.id) : undefined);
   const newTrip = () => (record ? run(newTripOn(record.id, from)) : sample ? run(newTripOnSample(sample.id, from)) : remote ? newTripOnRemote(remote.id) : undefined);
 
   /** A cave on the server but not on this computer yet: fetch it, then start the trip on it. One whose key has not
@@ -788,7 +809,7 @@
 {#snippet tab(c: Card)}
   <div class="cv" class:open={page === c.id}>
     <button class="hit" role="tab" aria-selected={page === c.id} data-tour={c.id.startsWith('sample:') ? `shelf-sample-${c.id.slice(7)}` : undefined} disabled={locked(c.id)} onclick={() => turn(c.id)} ondblclick={lockTo ? undefined : open} oncontextmenu={(e) => rightClick(e, c.id)}>
-      <span class="t"><CaveLines summary={c.summary} w={46} h={38} thick={0.7} /></span>
+      <span class="t" data-picture={c.id}><CaveLines summary={c.summary} w={46} h={38} thick={0.7} /></span>
       <span class="w"><b title={c.name}>{c.name}</b><small title={c.note || undefined}>{[about(c), c.id === shelf.currentId ? 'open now' : '', c.note].filter(Boolean).join(', ')}</small></span>
     </button>
     {@render signs(c)}
@@ -851,7 +872,7 @@
       {#each list as c (c.id)}
         <button class="tl" class:pick={picked === c.id} aria-pressed={picked === c.id} disabled={locked(c.id)} draggable={c.star !== null && caveGroups.now.groups.length > 0} ondragstart={(e) => ((held = c.id), e.dataTransfer?.setData('text/plain', c.name))} ondragend={() => ((held = ''), (over = null))}
           onclick={() => pick(c.id)} ondblclick={lockTo ? undefined : open} oncontextmenu={(e) => rightClick(e, c.id)}>
-          <span class="p"><CaveLines summary={c.summary} w={200} h={112} /></span>
+          <span class="p" data-picture={c.id}><CaveLines summary={c.summary} w={200} h={112} /></span>
           <b title={c.name}>{c.name}</b><span class="r">{c.summary && !c.summary.empty ? length(c.summary.length_m) : ''}</span>
           <small class="w">{[c.summary ? (c.summary.empty ? 'Nothing surveyed yet' : `${count(c.summary.trips.length, 'trip')}${c.summary.depth_m ? `, ${length(c.summary.depth_m)} deep` : ''}`) : '', c.note].filter(Boolean).join(', ')}</small>
           {#if c.damage || c.sign || c.star}<span class="mark">{@render signs(c)}{#if c.star}<span class="sg lit" title="Favourite"><Star size={16} fill="currentColor" /></span>{/if}</span>{/if}
@@ -868,7 +889,7 @@
           {#each list as c (c.id)}
             <tr tabindex="0" class:pick={picked === c.id} aria-selected={picked === c.id} draggable={c.star !== null && caveGroups.now.groups.length > 0} ondragstart={(e) => ((held = c.id), e.dataTransfer?.setData('text/plain', c.name))} ondragend={() => ((held = ''), (over = null))}
               onclick={() => !locked(c.id) && pick(c.id)} onfocus={() => !locked(c.id) && pick(c.id)} ondblclick={lockTo ? undefined : open} oncontextmenu={(e) => rightClick(e, c.id)}>
-              <td class="lt"><CaveLines summary={c.summary} w={46} h={26} thick={0.7} /></td><td><b>{c.name}</b>{@render signs(c)}{#if c.star}<span class="sg lit" title="Favourite"><Star size={14} fill="currentColor" /></span>{/if}</td>
+              <td class="lt" data-picture={c.id}><CaveLines summary={c.summary} w={46} h={26} thick={0.7} /></td><td><b>{c.name}</b>{@render signs(c)}{#if c.star}<span class="sg lit" title="Favourite"><Star size={14} fill="currentColor" /></span>{/if}</td>
               <td class="num">{c.summary && !c.summary.empty ? length(c.summary.length_m) : ''}</td><td class="num">{c.summary?.depth_m ? length(c.summary.depth_m) : ''}</td><td class="num">{c.summary?.trips.length ?? ''}</td><td class="opt">{c.note || (c.when ? when(c.when) : '')}</td>
             </tr>
           {/each}
@@ -1011,7 +1032,7 @@
     {#if message && !info}<p class="say" role="alert">{message}</p>{/if}
     {#if shelf.problem}<p class="say" role="alert">{shelf.problem}{#if shelf.full}<button onclick={() => void retryStorage()}>Try again</button>{/if}</p>{/if}
     {#each recent as c (c.id)}
-      <div class="pkrow">
+      <div class="pkrow" data-cave={c.id}>
         <button class="pkgo" onclick={() => pick(c.id)}>
           <span class="pkpic"><CaveLines summary={c.summary} w={62} h={62} thick={0.4} /></span>
           <span class="pktx"><b>{shownName(c)}</b><small>{c.summary && !c.summary.empty ? `${c.summary.trips.length} trip${c.summary.trips.length === 1 ? '' : 's'} · ${length(c.summary.length_m)}` : 'Nothing surveyed yet'}</small>
@@ -1032,8 +1053,8 @@
   </div>
 
   {#if info && record}
-    <button class="pkveil" aria-label="Close" onclick={() => (info = false)}></button>
-    <div class="pksheet" role="dialog" aria-modal="true" aria-label="About {shownName(record)}">
+    <button class="pkveil" transition:shade aria-label="Close" onclick={() => (info = false)}></button>
+    <div class="pksheet" transition:up role="dialog" aria-modal="true" aria-label="About {shownName(record)}">
       <h2>{shownName(record)}</h2>
       {#if dropping}
         <p class="pkask">{onlyPhone(record) ? `It is only on this phone${record.summary && !record.summary.empty ? `: ${record.summary.trips.length} trip${record.summary.trips.length === 1 ? '' : 's'}, ${length(record.summary.length_m)}` : ''}. Removing it loses it for good.` : 'It is kept elsewhere too. Only this phone\'s copy goes.'}</p>
@@ -1050,7 +1071,7 @@
       {#each backups as b (b.id)}<div class="pkln"><span>Damaged original</span><button onclick={() => void sendCopy(b)}>Send</button></div>{/each}
       {#if message}<p class="say" role="alert">{message}</p>{/if}
       <div class="pkact"><button onclick={() => void sendCopy(record!)}><Share size={20} />Send a copy</button><button class="bad" onclick={() => (dropping = true)}><Trash2 size={20} />Remove</button></div>
-      <button class="pkin" onclick={() => ((info = false), pick(record!.id))}>Go in</button>
+      <button class="pkin" onclick={() => ((info = false), pick(record!.id))}>Start</button>
       {/if}
     </div>
   {/if}

@@ -6,6 +6,7 @@
   // registry edits (lib/property-defs.ts), so nothing here is a setting of its own. For a clip: Poster frame makes the
   // frame shown in the sheet's player the poster (the registry's Poster), and Trim (when the viewer offers `ontrim`)
   // closes the sheet and shows the trim handles under the viewer's picture.
+  import { shade, up } from '../lib/motion';
   import { centered } from '../lib/centered';
   import { phone } from '../lib/phone.svelte';
   import { Image as ImageIcon, Scissors } from '@lucide/svelte';
@@ -69,12 +70,14 @@
     saveCaption();
     onclose();
   }
+
+  const sheet = (n: Element) => (phone.on ? up(n) : shade(n)); // on the computer it stands in the middle
 </script>
 
 {#if p}
   <div class:mid={!phone.on} use:centered>
-  <div class="veil" role="presentation" onclick={done}></div>
-  <div class="sheet" role="dialog" aria-label="{clip ? 'Clip' : 'Photo'} at {p.station_label}">
+  <div class="veil" transition:shade|global role="presentation" onclick={done}></div>
+  <div class="sheet" transition:sheet|global role="dialog" aria-label="{clip ? 'Clip' : 'Photo'} at {p.station_label}">
     <header>
       {#if onretake}<button class="ghost" onclick={onretake}>Retake</button>{:else}<span></span>{/if}
       <b>{clip ? 'Clip' : 'Photo'} at {p.station_label || 'no station'}</b>

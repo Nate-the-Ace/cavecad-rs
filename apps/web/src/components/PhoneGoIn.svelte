@@ -1,6 +1,7 @@
 <script lang="ts">
   // The one sheet between the phone's Cave Shelf and the cave (spec 2026-12-31-phone-simple-design): the trip, where a new
   // one starts, who holds this phone, what they draw, and which device has the X1. The iPad keeps Get ready's steps.
+  import { shade, up } from '../lib/motion';
   import { untrack } from 'svelte';
   import { TriangleAlert } from '@lucide/svelte';
   import { engine } from '../lib/engine';
@@ -9,7 +10,6 @@
   import { available, peer, startPeer } from '../lib/peer-link.svelte';
   import * as live from '../lib/survey.svelte';
   import { survey } from '../lib/survey.svelte';
-  import { isLinked } from '../lib/phone-survey';
   import { dangers } from '../lib/danger.svelte';
   import { caveMode, closeReady, crew, setKept, startCaveMode, wasReady } from '../lib/cave-mode.svelte';
   import { DRAW_NAME, DRAWS, joinDraws, nextName, prefixOf, startChoices, toggleDraw, type Draw } from '../lib/cave-mode';
@@ -21,7 +21,7 @@
   const marks = $derived((void cave.version, dangers()));
   const joining = peer.mode === 'client';
 
-  /** The trip gone on with; '' a new one, made on Go in. */
+  /** The trip gone on with; '' a new one, made on Start. */
   let trip = $state(untrack(() => (joining || wasReady() ? caveMode.trip : '')));
   $effect(() => {
     const t = caveMode.trip;
@@ -40,7 +40,7 @@
   let me = $state(untrack(() => crew(caveMode.trip).find((m) => m.caver === caveMode.holder)?.name ?? whoIsHere() ?? ''));
   let draws = $state<Draw[]>(untrack(() => crew(caveMode.trip).find((m) => m.caver === caveMode.holder)?.draws ?? ['plan']));
   let problem = $state('');
-  const linked = $derived(isLinked(survey.status));
+  const linked = $derived(survey.status === 'connected');
 
   /** The trip gone on with, or the new one with its start. */
   function theTrip(): string {
@@ -79,8 +79,8 @@
   }
 </script>
 
-<button class="veil" aria-label="Close" onclick={closeReady}></button>
-<div class="sheet" role="dialog" aria-modal="true" aria-label="Go in">
+<button class="veil" transition:shade|global aria-label="Close" onclick={closeReady}></button>
+<div class="sheet" transition:up|global role="dialog" aria-modal="true" aria-label="Start">
   <h2><span>{cave.name}</span>{#if marks.length}<b class="danger"><TriangleAlert size={20} />{marks.length === 1 ? '1 Danger' : `${marks.length} Dangers`}</b>{/if}</h2>
   <div class="ln"><span>Trip</span>
     <select bind:value={trip} disabled={joining} aria-label="Trip">
@@ -101,7 +101,7 @@
     <div class="ln"><span>X1</span><div class="seg" role="radiogroup" aria-label="X1"><button role="radio" aria-checked={caveMode.primary} class:on={caveMode.primary} onclick={() => setKept({ primary: true })}>This phone</button><button role="radio" aria-checked={!caveMode.primary} class:on={!caveMode.primary} onclick={() => setKept({ primary: false })}>Another</button></div>{#if caveMode.primary}{#if linked}<b class="ok">Connected</b>{:else}<button class="con" onclick={() => void live.connect('auto')} disabled={survey.status === 'connecting'}>{survey.status === 'connecting' ? 'Connecting' : 'Connect'}</button>{/if}{/if}</div>
   {/if}
   {#if problem}<p role="alert">{problem}</p>{/if}
-  <button class="go" onclick={goIn}>Go in</button>
+  <button class="go" onclick={goIn}>Start</button>
 </div>
 
 <style>

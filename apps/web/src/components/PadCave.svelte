@@ -3,6 +3,8 @@
   // the room they leave. Left-handed: the tools stand on the right. One view at a time: the Plan is
   // the live Map; the Profile and the Section are laid over it. Test build: A / B changes how the Map
   // is drawn while it slides.
+  import { down, shade, stepNames } from '../lib/motion';
+  import { followSurvey } from '../lib/survey-motion.svelte';
   import { onDestroy, untrack } from 'svelte';
   import { Check, ChevronRight, CornerDownLeft, Eraser, Footprints, Maximize, Minus, Redo2, Route, Shapes, Spline, TriangleAlert, Undo2, Pentagon, X } from '@lucide/svelte';
   import CaveSwitch from './CaveSwitch.svelte';
@@ -34,6 +36,15 @@
   import { mapCommands } from '../lib/map-commands';
   import * as live from '../lib/survey.svelte';
   import { showWalls, survey } from '../lib/survey.svelte';
+
+  followSurvey(() => padCave.view === 'map');
+  // once in, the Map closes in on the station stood at
+  let near = false;
+  $effect(() => {
+    if (near || !padCave.open || padCave.moving) return;
+    near = true;
+    untrack(() => mapCommands.closeIn?.(survey.standing || survey.state.from));
+  });
 
   let ready = $state(false);
   let symbols = $state<SymbolDef[]>([]);
@@ -135,7 +146,7 @@
     </span>
     <button class="back-to" onclick={latest} title="Back to the latest shot" aria-label="{banner?.text}, back to the latest shot"><CornerDownLeft size={18} />{banner?.text}{banner?.fresh ? ` · ${banner.fresh} new` : ''}</button>
     {:else}
-    <span class="names">
+    <span class="names" use:stepNames={{ from: survey.state.from, to: survey.state.to }}>
       <input class="at" value={survey.state.from} oninput={(e) => live.setNames(e.currentTarget.value, survey.state.to)} onkeydown={enter} disabled={survey.state.awaiting !== null} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="At station" />
       <ChevronRight size={18} />
       <input value={survey.state.to} placeholder="splay" oninput={(e) => live.setNames(survey.state.from, e.currentTarget.value)} onkeydown={enter} disabled={survey.state.awaiting !== null} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="Next station" />
@@ -194,9 +205,9 @@
     <button class:on={cave.tool === 'eraser'} aria-pressed={cave.tool === 'eraser'} onclick={() => arm('eraser')}><Eraser size={24} /><span>Eraser</span></button>
   </div>
   {#if menu === 'symbols'}
-    <div class="menu shelf"><PadShelf symbols={shelf} onpick={arm} /></div>
+    <div class="menu shelf" transition:down><PadShelf symbols={shelf} onpick={arm} /></div>
   {:else if menu === 'lines'}
-    <div class="menu lines" role="menu" aria-label="Lines">
+    <div class="menu lines" transition:down role="menu" aria-label="Lines">
       {#each lines.filter((t) => !FIXED.includes(t.key)) as t (t.key)}
         <button role="menuitemradio" aria-checked={cave.tool === t.key} class:on={cave.tool === t.key} onclick={() => arm(t.key)}>{t.label}</button>
       {/each}
@@ -207,8 +218,8 @@
 
   {#if padCave.media}
     {@const Media = MEDIA[padCave.media].panel}
-    <button class="scrim dim" aria-label="Close" onclick={() => (padCave.media = '')}></button>
-    <section class="media" aria-label={MEDIA[padCave.media].name}>
+    <button class="scrim dim" transition:shade aria-label="Close" onclick={() => (padCave.media = '')}></button>
+    <section class="media" transition:shade aria-label={MEDIA[padCave.media].name}>
       <div class="bar"><b>{MEDIA[padCave.media].name}{at ? ` at ${at}` : ''}</b><button onclick={() => (padCave.media = '')} aria-label="Close {MEDIA[padCave.media].name}"><X size={24} /></button></div>
       <div class="body"><Media /></div>
     </section>
@@ -259,8 +270,8 @@
   /* the properties window's room: clear of the header, the view's buttons, the tools and the strip */
   .pad > .props { position: absolute; left: 6px; right: calc(var(--rail) + 6px); top: calc(env(safe-area-inset-top) + 51px); bottom: calc(var(--strip) + env(safe-area-inset-bottom) + 6px); z-index: 1; pointer-events: none; opacity: 0; transition: opacity calc(var(--slide) / 2); }
   .open > .props { opacity: 1; }
-  .pane { position: absolute; inset: 0; visibility: hidden; }
-  .pane.on { visibility: visible; pointer-events: auto; }
+  .pane { position: absolute; inset: 0; visibility: hidden; opacity: 0; transition: opacity 0.18s, visibility 0s 0.18s; }
+  .pane.on { visibility: visible; opacity: 1; pointer-events: auto; transition: opacity 0.18s; }
   .strip { flex: none; order: 3; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); transform: translateY(100%); transition: transform var(--slide) cubic-bezier(0.65, 0, 0.35, 1); }
 
   .over, .tools, .menu { opacity: 0; transition: opacity calc(var(--slide) / 2); }

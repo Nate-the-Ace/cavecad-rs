@@ -16,7 +16,6 @@ import ConsolePanel from '../components/Console.svelte';
 import ProfilePanel from '../panels/ProfilePanel.svelte';
 import SectionPanel from '../panels/SectionPanel.svelte';
 import SymbolsPanel from '../panels/SymbolsPanel.svelte';
-import StationsPanel from '../panels/StationsPanel.svelte';
 import SheetPanel from '../panels/SheetPanel.svelte';
 import { sheetTab } from '../components/tabs/sheet-tab';
 import { notebookTab } from '../components/tabs/notebook-tab';
@@ -69,7 +68,6 @@ export const PANELS: Record<string, PanelDef> = {
   // in two (the tutorial's grid leaves the Cross Section out, and its select step must keep the Map whole and zoomed)
   section: { title: 'Cross Section', component: SectionPanel, width: 460, tab: sectionTab, openWithin: 'profile' },
   symbols: { title: 'Symbols', component: SymbolsPanel, width: 300 },
-  stations: { title: 'Stations', component: StationsPanel, height: 260 },
   notebook: { title: 'Notebook', component: NotebookPanel, height: 320, tab: notebookTab },
   // instrument work is not ready yet: a saved layout that holds the Survey panel is dropped for the default
   ...(showInstruments ? { survey: { title: 'Device Capture', component: SurveyPanel, width: 380 } } : {}),
@@ -77,7 +75,7 @@ export const PANELS: Record<string, PanelDef> = {
   photos: { title: 'Photos', component: PhotosPanel, width: 420, openWithin: 'scans' },
   videos: { title: 'Videos', component: VideosPanel, width: 420, openWithin: 'photos' },
   notes: { title: 'Notes', component: NotesPanel, width: 380, openWithin: 'scans' },
-  cavers: { title: 'Cavers', component: CaversPanel, width: 380, openWithin: 'stations' },
+  cavers: { title: 'Cavers', component: CaversPanel, width: 380, openWithin: 'notebook' },
   sheet: { title: 'Sheet', component: SheetPanel, width: 520, tab: sheetTab },
   patterns: { title: 'Patterns', component: PatternsPanel, width: 560 },
   console: { title: 'Console', component: ConsolePanel, height: 260 },
@@ -116,8 +114,8 @@ function refreshOpen() {
 /**
  * The grid every new person starts with, and the one the tutorial lays out (Nathan, 2026-12-23): the Map on the left at
  * full height and 60% of the width; on the right, the Profile above (Cross Section and Symbols as tabs behind it) and
- * the Notebook below (Scans and Stations behind it). Three panes only; a panel opened later joins a cell as a tab.
- * `extras` adds the tabs behind the Profile and the Notebook that the tutorial leaves out (Cross Section, Stations).
+ * the Notebook below (Scans behind it). Three panes only; a panel opened later joins a cell as a tab.
+ * `extras` adds the tab behind the Profile that the tutorial leaves out (Cross Section).
  */
 function gridLayout(a: DockviewApi, extras: boolean) {
   a.clear();
@@ -130,7 +128,6 @@ function gridLayout(a: DockviewApi, extras: boolean) {
   add('symbols', { referencePanel: 'profile', direction: 'within' });
   add('notebook', { referencePanel: 'profile', direction: 'below' });
   add('scans', { referencePanel: 'notebook', direction: 'within' });
-  if (extras) add('stations', { referencePanel: 'notebook', direction: 'within' });
   a.getPanel('profile')?.api.setActive();
   a.getPanel('notebook')?.api.setActive();
   a.getPanel('map')?.api.setActive();
@@ -551,7 +548,7 @@ export function endTutorialLayout() {
  * The In-Cave Survey arrangement, made for an iPad (mini, Air or the plain iPad) held landscape. Front and centre,
  * side by side: the live Map on the left and the Device Capture panel (the instrument, its controls and sweeps) on
  * the right, full height so its buttons never scroll away. Under the map, smaller: the Cross Section (where a
- * sweep's ring shows), with the Profile, Notebook and Stations behind it as tabs. The map is locked so it cannot
+ * sweep's ring shows), with the Profile and Notebook behind it as tabs. The map is locked so it cannot
  * turn under a gloved finger.
  */
 export function surveyLayout() {
@@ -563,7 +560,7 @@ export function surveyLayout() {
   a.addPanel({ id: 'map', component: 'map', title: PANELS.map.title });
   a.addPanel({ id: 'survey', component: 'survey', title: PANELS.survey.title, position: { referencePanel: 'map', direction: 'right' } });
   a.addPanel({ id: 'section', component: 'section', title: PANELS.section.title, position: { referencePanel: 'map', direction: 'below' } });
-  for (const id of ['profile', 'notebook', 'stations']) a.addPanel({ id, component: id, title: PANELS[id].title, position: { referencePanel: 'section', direction: 'within' } });
+  for (const id of ['profile', 'notebook']) a.addPanel({ id, component: id, title: PANELS[id].title, position: { referencePanel: 'section', direction: 'within' } });
   a.getPanel('section')?.api.setActive();
   a.getPanel('map')?.api.setActive();
   a.getPanel('survey')?.api.setActive();

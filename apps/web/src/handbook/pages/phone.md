@@ -16,12 +16,12 @@ A cave is started on a computer. It reaches a phone in one of two ways:
 - **Join a trip.** With the trip leader's device nearby, the trip shows at the top of **Caves** by itself. Press **Join**.
 - **Sync to phone…** on the computer's Home tab sends the cave as a file.
 
-### Go in
+### Start a trip
 
 1. Tap the cave.
 2. Choose the **Trip**, or leave it at **New trip** and choose where to **Start at**.
 3. Say who you are, what you draw, and whether the X1 is with **This phone** or **Another**.
-4. Press **Go in**.
+4. Press **Start**.
 
 ### In the cave
 

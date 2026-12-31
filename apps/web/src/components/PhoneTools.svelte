@@ -1,6 +1,7 @@
 <script lang="ts">
   // The phone's four drawing tools in the cave (spec 2026-12-31-phone-simple-design): Wall, Other lines, Symbols (Danger
   // leads them) and the Eraser, down one side. A lit tool tapped again is put down.
+  import { shade, up } from '../lib/motion';
   import { Eraser, Route, Shapes, Spline, X } from '@lucide/svelte';
   import PadShelf from './PadShelf.svelte';
   import { armTool, cave } from '../lib/cave.svelte';
@@ -41,8 +42,8 @@
 {#if line || symbol}<span class="armed" class:left>{line?.label ?? symbol?.name}</span>{/if}
 
 {#if menu}
-  <button class="scrim" aria-label="Close" onclick={() => (menu = '')}></button>
-  <div class="menu">
+  <button class="scrim" transition:shade aria-label="Close" onclick={() => (menu = '')}></button>
+  <div class="menu" transition:up>
     <div class="bar"><b>{menu === 'lines' ? 'Other lines' : 'Symbols'}</b><button aria-label="Close" onclick={() => (menu = '')}><X size={24} /></button></div>
     {#if menu === 'symbols'}<PadShelf symbols={shelf} onpick={arm} />
     {:else}<div class="lines">{#each lines as t (t.key)}<button onclick={() => arm(t.key)}>{t.label}</button>{/each}</div>{/if}

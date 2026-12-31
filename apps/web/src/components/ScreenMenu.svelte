@@ -44,7 +44,6 @@
     };
     counts = {
       shots: safe(() => (cave.trip ? engine.notebookPage(cave.trip)?.totals.shots : undefined)),
-      stations: safe(() => engine.shelfSummary()?.stations),
       photos: safe(() => engine.photoList().filter(isStill).length),
       videos: safe(() => engine.photoList().filter(isClipInfo).length),
       notes: safe(() => engine.noteList().length),

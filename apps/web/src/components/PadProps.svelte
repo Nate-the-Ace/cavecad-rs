@@ -3,6 +3,7 @@
   // selected and the few settings changed often, the dots for all of them. It opens by itself with a selection, stays where
   // it was last put (dragged by its bar), and once folded stays folded. The settings are the property registry's
   // (CommonProps), as everywhere; it stands in the room between the header, the tools and the strip.
+  import { shade, up } from '../lib/motion';
   import { Camera, ChevronDown, ChevronUp, Ellipsis, GripVertical, Mic, Trash2, Video, X } from '@lucide/svelte';
   import CameraButton from './CameraButton.svelte';
   import CommonProps from './CommonProps.svelte';
@@ -60,6 +61,7 @@
   $effect(() => {
     aim = station;
   });
+  const card = (n: Element) => (docked ? up(n) : shade(n));
   let looking = $state('');
   const drawn = $derived(subjects.length > 0 && subjects.every((s) => s.type === 'drawn'));
 
@@ -114,7 +116,7 @@
 
 <div class="room" bind:this={box} bind:clientWidth={null, (w) => (room = [w ?? 0, room[1]])} bind:clientHeight={null, (h) => (room = [room[0], h ?? 0])}>
   {#if subjects.length}
-    <div class="win" class:docked class:bare role="group" aria-label="Properties" style={docked ? `bottom: ${covered}px; max-height: ${free[1]}px` : `left: ${pos[0]}px; top: ${pos[1]}px; max-height: ${free[1]}px`} bind:offsetWidth={null, (w) => (size = [w ?? 0, size[1]])} bind:offsetHeight={null, (h) => (size = [size[0], h ?? 0])}>
+    <div class="win" transition:card class:docked class:bare role="group" aria-label="Properties" style={docked ? `bottom: ${covered}px; max-height: ${free[1]}px` : `left: ${pos[0]}px; top: ${pos[1]}px; max-height: ${free[1]}px`} bind:offsetWidth={null, (w) => (size = [w ?? 0, size[1]])} bind:offsetHeight={null, (h) => (size = [size[0], h ?? 0])}>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="bar" onpointerdown={grab} onpointermove={drag} onpointerup={drop} onpointercancel={drop}>
         {#if !docked}<GripVertical size={20} />{/if}<b>{bare && one ? title.replace(/^Station /, '') : title}</b>

@@ -1,6 +1,6 @@
 // The settings of a station that are not its Note, walls or Benchmark (spec 2026-12-14-survey-drawn-registry): its Name
 // (one station at a time; a name another station has is refused), its Lead mark (Status, Who has it, Team note: the
-// Stations panel's columns, each written on its own so a change never writes back another field someone else set) and,
+// team's marks, each written on its own so a change never writes back another field someone else set) and,
 // read-only, where a fixed station is fixed. Engine-free (the engine comes in as `StationIO`), so the rules are testable.
 import type { Prop, Subject } from './properties';
 import { STATUSES } from './station-table.ts';
@@ -25,7 +25,7 @@ export interface StationData {
   fixed: [number, number, number] | null;
 }
 
-/** The Status an unmarked lead reads (it counts as open, as the Stations panel shows it); choosing it clears the mark. */
+/** The Status an unmarked lead reads (it counts as open, as every reading of it shows); choosing it clears the mark. */
 export const UNMARKED_LEAD = '~lead';
 
 /** Name, Status, Who has it, Team note, Fixed E, Fixed N, Fixed elev., in that order. `length` writes metres in the View tab's unit. */

@@ -66,8 +66,7 @@
   {
     "id": "stations",
     "group": "Panels",
-    "title": "Stations",
-    "panel": "stations"
+    "title": "Stations"
   },
   {
     "id": "symbols",

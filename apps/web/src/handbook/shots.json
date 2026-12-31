@@ -15,10 +15,6 @@
     "source": "apps/web/src/panels/NotebookPanel.svelte",
     "hash": "51f34bbd8d8ec306469b9473318321ea7935ffd5a910d00616e8dd9ff4bc7dbf"
   },
-  "stations.png": {
-    "source": "apps/web/src/panels/StationsPanel.svelte",
-    "hash": "3b8ffc5c7e9a31a4595700067453b59376cf11f9eaef2a2648d2b08c1917028e"
-  },
   "symbols.png": {
     "source": "apps/web/src/panels/SymbolsPanel.svelte",
     "hash": "69b87e78732b5824828e9e75f7401f066dab65b2127199f760e176c0b1d88406"

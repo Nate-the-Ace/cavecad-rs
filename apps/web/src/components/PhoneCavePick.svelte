@@ -3,6 +3,7 @@
   // - a Danger picked by a tap: its hazard, note and Delete; tapping them edits. Anything else picked is PadProps' card.
   // - a Danger just placed: what it is (Loose rock, Unstable floor, Bad air, Drop, Flooding, Other) and a note.
   // - Dangers that came from other phones: a red alert each, until dismissed.
+  import { shade, up } from '../lib/motion';
   import { untrack } from 'svelte';
   import { TriangleAlert, Trash2, X } from '@lucide/svelte';
   import { cave } from '../lib/cave.svelte';
@@ -80,8 +81,8 @@
 {/if}
 
 {#if sheetId}
-  <div class="veil" role="presentation" onclick={save}></div>
-  <div class="sheet" role="dialog" aria-label="Danger">
+  <div class="veil" transition:shade role="presentation" onclick={save}></div>
+  <div class="sheet" transition:up role="dialog" aria-label="Danger">
     <div class="row">
       <span class="title"><TriangleAlert size={22} /></span>
       <input bind:value={note} placeholder="Note" aria-label="Note" maxlength="200" />

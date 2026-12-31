@@ -27,6 +27,7 @@
   import { untrack } from 'svelte';
   import { cave, option } from '../lib/cave.svelte';
   import { survey } from '../lib/survey.svelte';
+  import { FADE_MS } from '../lib/motion';
   import { clipsAt, followPhone } from '../lib/clip-walls.svelte';
   import { PHONE_GUIDES, phoneGuideStation } from '../lib/phone-guides';
 
@@ -41,6 +42,18 @@
     { id: 'section', title: 'Section', label: 'in this cross section', panel: SectionPanel },
   ];
   const current = $derived(VIEWS.find((v) => v.id === phone.sketch) ?? VIEWS[0]);
+
+  // the view left stays under the new one while that fades in (lib/motion.ts)
+  let leaving = $state('');
+  let shown = '';
+  $effect.pre(() => {
+    const id = current.id;
+    if (shown && shown !== id) {
+      const was = (leaving = shown);
+      setTimeout(() => leaving === was && (leaving = ''), FADE_MS + 20);
+    }
+    shown = id;
+  });
 
   let picker = $state(false);
   let made = $state<Record<string, boolean>>({});
@@ -68,12 +81,14 @@
   {#if drawing}<PhoneToolStrip onSymbols={() => (picker = true)} />{/if}
   {/if}
   <div class="canvas" style:--p-live-inset={caveBar ? '0px' : live && phonePrefs.liveStrip ? null : '0px'}>
+    <div class="stack">
     {#each VIEWS as v (v.id)}
       {#if made[v.id]}
         {@const P = v.panel}
-        <div class="view" hidden={current.id !== v.id}><P /></div>
+        <div class="view" class:now={current.id === v.id} hidden={current.id !== v.id && leaving !== v.id}><P /></div>
       {/if}
     {/each}
+    </div>
     <div class="overlay"></div>
     {#if drawing && !caveBar}
       <PhoneChips />
@@ -103,6 +118,9 @@
   .canvas { flex: 1; min-height: 0; position: relative; --p-live-inset: 52px; }
   .view { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
   .view[hidden] { display: none; }
+  .view.now { z-index: 1; animation: viewin 0.18s; }
+  .stack { position: absolute; inset: 0; isolation: isolate; }
+  @keyframes viewin { from { opacity: 0; } }
   .view > :global(*) { flex: 1; min-height: 0; }
   /* kept free for a thin live-shot strip later; takes no touches until it has something in it */
   .overlay { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; }

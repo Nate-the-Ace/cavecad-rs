@@ -23,12 +23,12 @@ const base: MenuInput = {
   linked: false,
   device: '',
   sectionStation: 'A7',
-  counts: { shots: 14, stations: 71, photos: 12, videos: 4, notes: 0, cavers: 5 },
+  counts: { shots: 14, photos: 12, videos: 4, notes: 0, cavers: 5 },
 };
 
 const rows = menuRows(base);
-check('order', rows.map((r) => r.id).join(',') === 'caves,survey,map,profile,section,notebook,stations,photos,videos,notes,cavers,settings:connection,settings:survey,settings:about');
-check('groups', rows.filter((r) => r.group === 'Sketch').length === 3 && rows.filter((r) => r.group === 'Notebook').length === 6 && rows.filter((r) => r.group === 'Settings').length === 3);
+check('order', rows.map((r) => r.id).join(',') === 'caves,survey,map,profile,section,notebook,photos,videos,notes,cavers,settings:connection,settings:survey,settings:about');
+check('groups', rows.filter((r) => r.group === 'Sketch').length === 3 && rows.filter((r) => r.group === 'Notebook').length === 5 && rows.filter((r) => r.group === 'Settings').length === 3);
 check('caves and survey have no group', !rows[0].group && !rows[1].group);
 check('the shot list is called Shots', rows.find((r) => r.id === 'notebook')?.label === 'Shots');
 check('one current row: Shots', rows.filter((r) => r.current).map((r) => r.id).join() === 'notebook');
@@ -37,7 +37,7 @@ check('survey detail: no instrument, hollow dot', rows[1].detail === 'no instrum
 const on = menuRows({ ...base, linked: true, device: 'DistoX2' });
 check('survey detail: the device, green dot', on[1].detail === 'DistoX2' && on[1].dot === 'link-on');
 check('section detail: station', rows.find((r) => r.id === 'section')?.detail === 'A7');
-check('counts on notebook views', rows.find((r) => r.id === 'stations')?.detail === '71' && rows.find((r) => r.id === 'notebook')?.detail === '14');
+check('counts on notebook views', rows.find((r) => r.id === 'notebook')?.detail === '14');
 check('a zero count is shown', rows.find((r) => r.id === 'notes')?.detail === '0');
 const noCounts = menuRows({ ...base, counts: {}, sectionStation: '' });
 check('a missing count is blank', noCounts.find((r) => r.id === 'photos')?.detail === undefined);

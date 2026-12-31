@@ -382,6 +382,9 @@ panel holds the line does it (a panel opened later does not redo an old request)
 
 ## 2026-10-12: The Station Table
 
+The panel was removed everywhere on 2026-12-31 (Nathan: redundant). A picked station's settings hold its status, team
+note and who has it; the rows are still worked out in the engine for the lists that ask for a station.
+
 A new **Stations** panel (a tab beside the Console, also on the View tab): one row per station with what
 kind of place it is (lead, open end, junction, control, loop, noted, flagged), its trips, elevation, the
 notes written there and the team's own status, note and who has it, typed straight into the row. Filter by

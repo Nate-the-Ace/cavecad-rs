@@ -48,6 +48,8 @@ export interface Lines {
   box: string;
   /** Drawing units to a pixel. */
   k: number;
+  /** Seen from above (a pit is drawn from the side). */
+  above: boolean;
   rest: string;
   lit: string;
   ends: [number, number][];
@@ -78,6 +80,7 @@ export function drawCave(s: CaveSummary, trip: number | null, w: number, h: numb
   return {
     box: `${(a0 + a1 - w * k) / 2} ${(-b0 - b1 - h * k) / 2} ${w * k} ${h * k}`,
     k,
+    above: !side,
     rest: path(trip === null ? all : s.trips.flatMap((t, i) => (i === trip ? [] : (t.lines ?? [])))),
     lit: trip === null ? '' : path(s.trips[trip]?.lines ?? []),
     ends: trip === null ? [] : s.ends.filter((e) => e.at && s.trips[trip]?.ends.includes(e.station)).map((e) => [e.at![a], -e.at![b]]),

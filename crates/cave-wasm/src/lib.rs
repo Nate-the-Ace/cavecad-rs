@@ -1116,7 +1116,7 @@ pub fn station_rows(adjusted: bool, keyword: &str) -> String {
 }
 
 /// Puts the team's mark on a station: its status, the team's note and who has it (one undoable edit
-/// in the Stations panel's own history). Returns `ok` or `error: ...`.
+/// in the `stations` history). Returns `ok` or `error: ...`.
 #[wasm_bindgen]
 pub fn set_station_mark(id: &str, status: &str, team: &str, who: &str) -> String {
     let Ok(station) = id.parse::<cave_id::Id>() else {

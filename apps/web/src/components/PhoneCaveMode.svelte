@@ -20,6 +20,8 @@
   import { phone } from '../lib/phone.svelte';
   import * as live from '../lib/survey.svelte';
   import { showWalls, survey } from '../lib/survey.svelte';
+  import { down, shade, stepNames } from '../lib/motion';
+  import { followSurvey } from '../lib/survey-motion.svelte';
   import { caveMode, endCaveMode, showView } from '../lib/cave-mode.svelte';
   import { DRAWS, DRAW_NAME, DRAW_VIEW, SWITCH_HOLD_MS } from '../lib/cave-mode';
   import { review, revise, shotAt } from '../lib/shot-review.svelte';
@@ -61,6 +63,10 @@
   }
   onDestroy(holdEnd);
 
+  /** `away`: the bars are out of sight (going in or coming out). */
+  let { away = false }: { away?: boolean } = $props();
+  followSurvey(() => caveMode.view === 'plan');
+
   let choosing = $state(false);
   const left = $derived(option('toolsLeft', false));
   const canUndo = $derived.by(() => {
@@ -87,10 +93,10 @@
   const enter = (e: KeyboardEvent) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur();
 </script>
 
-<div class="cm">
+<div class="cm" class:away>
   <div class="top">
     {#if caveMode.primary}
-      <span class="names" class:past={!!past}>
+      <span class="names" class:past={!!past} use:stepNames={{ from: survey.state.from, to: survey.state.to }}>
         <input class="at" value={past ? past.from : survey.state.from} onchange={(e) => rename(e, 'from')} onkeydown={enter} disabled={!past && survey.state.awaiting !== null} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="From" />
         <ChevronRight size={16} />
         <input value={past ? pastTo : survey.state.to} placeholder="splay" onchange={(e) => rename(e, 'to')} onkeydown={enter} disabled={!past && survey.state.awaiting !== null} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="To" />
@@ -103,13 +109,13 @@
 
   <PhoneTripStatus />
   <div class="sketch">
-    <PhoneSketch live={false} caveBar />
+    <div class="flight-room"><PhoneSketch live={false} caveBar /></div>
     <PhoneTools {left} />
     <div class="props"><PadProps docked bind:aim /></div>
     {#if recorder.on}<div class="rec"><RecordingBar slim /></div>{/if}
     {#if choosing}
-      <button class="scrim" aria-label="Close" onclick={() => (choosing = false)}></button>
-      <div class="views" role="menu">
+      <button class="scrim" transition:shade aria-label="Close" onclick={() => (choosing = false)}></button>
+      <div class="views" role="menu" transition:down>
         {#each DRAWS as v (v)}<button role="menuitemradio" aria-checked={v === view} class:on={v === view} onclick={() => (showView(v), (choosing = false))}>{DRAW_NAME[v]}</button>{/each}
       </div>
     {/if}
@@ -131,7 +137,13 @@
   button { font: inherit; color: var(--text); border-radius: 0; touch-action: manipulation; cursor: pointer; }
   .top { display: flex; flex: none; height: calc(44px + env(safe-area-inset-top)); box-sizing: border-box; padding-top: env(safe-area-inset-top); background: var(--panel); border-bottom: 1px solid var(--line); }
   .top > button { border: 0; border-left: 1px solid var(--line); }
-  .names { flex: 1; min-width: 0; display: flex; align-items: center; color: var(--muted); }
+  .top, .foot, .sketch > :global(.tools) { transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.18s; }
+  .away .top { transform: translateY(-100%); }
+  .away .foot { transform: translateY(calc(100% + env(safe-area-inset-bottom))); }
+  .away .sketch > :global(.tools), .away .props { opacity: 0; }
+  .flight-room { height: 100%; }
+  @media (prefers-reduced-motion: reduce) { .top, .foot, .sketch > :global(.tools) { transition: none; } }
+  .names { flex: 1; overflow: hidden; min-width: 0; display: flex; align-items: center; color: var(--muted); }
   .names input { flex: 1; width: 0; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; background: none; font: inherit; font-size: 21px; text-align: center; color: var(--muted); }
   .names .at { font-weight: 700; color: var(--text); }
   .names.past input { color: var(--warn); }

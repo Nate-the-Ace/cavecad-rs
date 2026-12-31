@@ -17,7 +17,7 @@ export function capabilitiesFor(phase: string, role: string | undefined): Readon
 }
 
 /** Panels everyone gets (keys of PANELS in workspace.svelte.ts). */
-export const FREE_PANELS: string[] = ['map', 'profile', 'section', 'symbols', 'stations', 'notebook', 'survey', 'scans', 'sheet', 'console', 'handbook', 'patterns', 'photos', 'videos', 'notes', 'cavers', 'layers'];
+export const FREE_PANELS: string[] = ['map', 'profile', 'section', 'symbols', 'notebook', 'survey', 'scans', 'sheet', 'console', 'handbook', 'patterns', 'photos', 'videos', 'notes', 'cavers', 'layers'];
 /** Panels only members get. */
 export const MEMBER_ONLY_PANELS: string[] = ['rooms', 'chat'];
 /** Handbook pages (file names without .md) everyone reads. */

@@ -406,7 +406,7 @@
     });
   });
 
-  // The Stations panel asks the Map to centre on a station.
+  // Something asks the Map to centre on a station (a right-click's Show on the map, the survey).
   let handledFocus = cave.focus.seq;
   $effect(() => {
     const f = cave.focus;
@@ -1099,6 +1099,15 @@
     mapCommands.frame = (box, opts) => v.frame(box, opts);
     mapCommands.drawingSection = () => v.drawingSection();
     mapCommands.refresh = refresh;
+    mapCommands.where = (p) => {
+      if (!scene?.stations.length) return null; // no cave in it yet
+      const at = v.project(p.map((n, i) => n / 10 + Math.min(...scene!.stations.map((s) => s.at[i])))), r = wrap.getBoundingClientRect();
+      return at && r.width ? [at[0] + r.left, at[1] + r.top] : null;
+    };
+    mapCommands.room = () => wrap.getBoundingClientRect();
+    mapCommands.closeIn = (station) => v.closeIn(station);
+    mapCommands.follow = (station) => v.follow(station);
+    mapCommands.drawLeg = (from, to) => v.drawLeg(from, to);
     // the Map tab's View group (components/tabs/MapTab.svelte) switches the projection through the view
     const offCommands = offerCommands('map', { projection: () => projection, setProjection: (p) => v.setProjection(p) }); // Fit is mapCommands.fit
 
@@ -1133,7 +1142,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="vp" role="application" aria-label="Map" bind:this={wrap} bind:clientHeight={vpHeight} tabindex="-1" onkeydown={onKey} onpointerdowncapture={() => (markViewUsed('map'), (pressBase = { lines: selectedIds(), picks: cave.picks.map((p) => ({ ...p })) }))}>
+<div class="vp flight-room" role="application" aria-label="Map" bind:this={wrap} bind:clientHeight={vpHeight} tabindex="-1" onkeydown={onKey} onpointerdowncapture={() => (markViewUsed('map'), (pressBase = { lines: selectedIds(), picks: cave.picks.map((p) => ({ ...p })) }))}>
   <canvas bind:this={gl} onpointerdown={onDown} onpointerup={onUp}></canvas>
   <canvas bind:this={overlay} class="overlay"></canvas>
   <SketchTurn view={drawnView} stations={scene?.stations ?? []} frame={frames} />

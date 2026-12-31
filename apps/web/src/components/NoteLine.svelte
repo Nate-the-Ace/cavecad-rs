@@ -1,9 +1,11 @@
 <script lang="ts">
   // A note on the phone (Nathan, 2026-12-31): one line on the card; a tap opens a text box at the top, clear of the
   // keyboard. The words are kept when the box closes, however it closes.
+  import { outOf, shade } from '../lib/motion';
   let { label, value, various, onwrite }: { label: string; value: string; various: boolean; onwrite: (text: string) => void } = $props();
   let open = $state(false);
   let words = $state('');
+  let line = $state<HTMLElement>();
   let box = $state<HTMLTextAreaElement>();
   function edit() {
     words = value;
@@ -18,10 +20,10 @@
   }
 </script>
 
-<button type="button" class="line" onclick={edit} aria-label="{label}{value ? `: ${value}` : ''}"><span>{label}</span><b>{various ? 'VARIOUS' : value.replace(/\s+/g, ' ')}</b></button>
+<button type="button" class="line" bind:this={line} onclick={edit} aria-label="{label}{value ? `: ${value}` : ''}"><span>{label}</span><b>{various ? 'VARIOUS' : value.replace(/\s+/g, ' ')}</b></button>
 {#if open}
-  <button type="button" class="veil" aria-label="Close" onclick={done}></button>
-  <div class="box" role="dialog" aria-modal="true" aria-label={label}>
+  <button type="button" class="veil" transition:shade aria-label="Close" onclick={done}></button>
+  <div class="box" in:outOf={() => line} out:outOf={() => line} role="dialog" aria-modal="true" aria-label={label}>
     <div class="head"><b>{label}</b><button type="button" onclick={done}>Done</button></div>
     <textarea bind:this={box} bind:value={words} rows="5" placeholder={various ? 'VARIOUS' : ''} aria-label={label}></textarea>
   </div>

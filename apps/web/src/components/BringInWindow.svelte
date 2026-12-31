@@ -228,9 +228,9 @@
                   {#if win.prefix.trim().toUpperCase() === p.next_prefix}<span class="cd">(next free trip prefix)</span>{/if}
                 </label>
                 {#if !win.keepBoth && prefixCheck && !prefixCheck.ok}<p class="err">{prefixCheck.why}</p>{/if}
-                <label class="opt"><input type="radio" name="names" checked={win.keepBoth} onchange={() => setKeepBoth(true)} /> Keep both names (marked in the Stations table)</label>
+                <label class="opt"><input type="radio" name="names" checked={win.keepBoth} onchange={() => setKeepBoth(true)} /> Keep both names</label>
               {/if}
-              {#if names.left.length && !win.keepBoth}<div class="cd">{listAnd(names.left)} {names.left.length === 1 ? 'stays a shared name' : 'stay shared names'} (not letters then a number), marked in the Stations table.</div>{/if}
+              {#if names.left.length && !win.keepBoth}<div class="cd">{listAnd(names.left)} {names.left.length === 1 ? 'stays a shared name' : 'stay shared names'} (not letters then a number).</div>{/if}
             </div>
           {/if}
           {#each of('setting-differs') as s}

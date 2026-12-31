@@ -1350,7 +1350,7 @@ const rawEngine = {
   symbols: (): SymbolDef[] => JSON.parse(symbols()),
   /** One row per station: what kind of place it is, its notes, elevation and the team's mark. */
   stationRows: (adjusted: boolean, keyword = ''): StationRow[] => JSON.parse(station_rows(adjusted, keyword)),
-  /** Puts the team's mark on a station (one undoable edit in the Stations panel's history). */
+  /** Puts the team's mark on a station (one undoable edit in the `stations` history). */
   /** Everything the station tab shows about one station, or null. */
   stationDetail: (id: string, adjusted: boolean): StationDetail | null => JSON.parse(station_detail(id, adjusted)),
   /** Everything the shot tab shows about one leg or splay, or null. */

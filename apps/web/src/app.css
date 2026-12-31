@@ -83,3 +83,6 @@ select option { background: var(--panel); color: var(--text); }
   -webkit-user-select: text;
   user-select: text;
 }
+
+/* the cave's picture is growing into the drawing (lib/flight.ts): the live one shows when it has landed */
+.flying .flight-room { opacity: 0; }

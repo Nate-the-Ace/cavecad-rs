@@ -14,7 +14,7 @@ The Photos panel shows the photos taken at stations: a squeeze, a formation, a l
 
 1. On the [phone](phone), press the camera at the bottom, or tap another station first to take it there. Take the picture with the phone's camera, or choose one from the library. The photo is saved to the station you stand at, and a sheet opens: type a caption if you like, change the station if it is wrong, press **Retake** for a better picture, or **Done** to go back to surveying.
 2. To see photos on the phone, tap their station: its pictures are on the card.
-3. On the desktop, open **Photos** from the View tab. Pick a station on the [Map](map) or in [Stations](stations) to see its photos large, with a strip of the others below.
+3. On the desktop, open **Photos** from the View tab. Pick a station on the [Map](map) to see its photos large, with a strip of the others below.
 4. To add pictures on the desktop, pick a station, then choose **Add photos…** or drop pictures on the panel.
 5. Open a photo for the full view. Swipe (or use the arrow keys) to go through the station's photos. **Edit** changes the caption and the **Station** (to move it to another station), **Share** sends it, and **More** › **Remove** takes it out of the cave. **Undo** in the panel brings it back.
 6. A picked photo or clip has its settings on the ribbon: **Station**, **Note** (the caption), **Trip**, **Time**, **Heading** and **Tilt**, and **By**. Pick several to change them together: **Time** then reads **Shift all by** (type `+1 h 05 min`, and each moves by that, keeping their spacing) and **Heading** reads **Turn all by**. A time is typed in the zone the photo was taken in. When a time no longer falls on its trip's date, a note says so and offers **Move to** the trip that fits.

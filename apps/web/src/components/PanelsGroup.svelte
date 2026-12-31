@@ -13,7 +13,7 @@
   const MAIN: [string, Component<any>][] = [['map', MapIcon], ['profile', Activity], ['section', Scissors]];
   const ICONS: Record<string, Component<any>> = { notebook: NotebookPen, scans: ScanLine, stations: Triangle, symbols: Shapes, layers: Layers, sheet: FileImage, patterns: SwatchBook, survey: Compass, rooms: Users, chat: MessageCircle, handbook: BookOpenText, console: SquareTerminal };
   // the most used first: the first ones get the buttons
-  const others = $derived(['notebook', 'scans', 'stations', 'symbols', 'layers', 'sheet', 'patterns', ...(showInstruments ? ['survey'] : []), ...(can('rooms') ? ['rooms', 'chat'] : []), 'handbook', 'console'].filter((id) => PANELS[id]));
+  const others = $derived(['notebook', 'scans', 'symbols', 'layers', 'sheet', 'patterns', ...(showInstruments ? ['survey'] : []), ...(can('rooms') ? ['rooms', 'chat'] : []), 'handbook', 'console'].filter((id) => PANELS[id]));
   const GAP = 4; // between buttons, as .tools
   let widths = $state<Record<string, number>>({});
   let moreW = $state(0);

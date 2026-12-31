@@ -1,10 +1,9 @@
 <script lang="ts">
-  // The phone's Notebook tab: the Notebook and the Stations table, each on one screen (its panel's `compact` layout:
+  // The phone's Notebook tab: the Notebook and its views, each on one screen (its panel's `compact` layout:
   // a two-row header, one bounded list). The menu at the top picks which one shows (phone.notebook).
   // Each is made the first time it is picked and then kept.
   import type { Component } from 'svelte';
   import NotebookPanel from '../panels/NotebookPanel.svelte';
-  import StationsPanel from '../panels/StationsPanel.svelte';
   import PhotosPanel from '../panels/PhotosPanel.svelte';
   import VideosPanel from '../panels/VideosPanel.svelte';
   import NotesPanel from '../panels/NotesPanel.svelte';
@@ -13,7 +12,6 @@
 
   const VIEWS: { id: NotebookView; title: string; panel: Component<any> }[] = [
     { id: 'notebook', title: 'Notebook', panel: NotebookPanel },
-    { id: 'stations', title: 'Stations', panel: StationsPanel },
     { id: 'photos', title: 'Photos', panel: PhotosPanel },
     { id: 'videos', title: 'Videos', panel: VideosPanel },
     { id: 'notes', title: 'Notes', panel: NotesPanel },

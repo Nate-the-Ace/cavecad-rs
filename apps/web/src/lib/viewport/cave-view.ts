@@ -14,6 +14,7 @@ import { arrowAt, attachOf, resolveLeaders, withArrow, withoutArrow } from '../l
 import { acquireHover, chosen, clearPick, commit, overrideName, query, snap, snapping } from '../snap.svelte';
 import { drawAperture, drawSnap } from '../snap-draw';
 import { phone } from '../phone.svelte';
+import { still } from '../motion';
 import { sceneThings } from '../snap-scene';
 import { drawingSection } from '../drawing-section';
 import { cameraOf, planFrame, type SnapScene, type SnapThing } from '../snap-types';
@@ -1084,6 +1085,80 @@ export class CaveView {
       if (t < 1) this.anim = requestAnimationFrame(step);
     };
     this.anim = requestAnimationFrame(step);
+  }
+
+  private stationAt(label: string): number[] | null {
+    return this.data?.stations.find((s) => s.label === label)?.at ?? null;
+  }
+
+  /** Glides in on a station until about 30 m of cave fills the view (lib/motion.ts); a closer view stays as close. */
+  closeIn(label: string) {
+    const at = this.stationAt(label);
+    if (at) this.glide(at, Math.min(this.visibleHalfHeight(), 15 / Math.min(1, this.width / this.height)), 500);
+  }
+
+  /** Glides to a station, as large as the cave is shown now. */
+  follow(label: string): boolean {
+    const at = this.stationAt(label);
+    if (at && !this.liveLine && !this.fingers.size) this.glide(at, this.visibleHalfHeight(), 400);
+    return !!at;
+  }
+
+  private glide(at: number[], half: number, ms: number) {
+    cancelAnimationFrame(this.anim);
+    const from = this.controls.target.clone(), to = new THREE.Vector3(at[0], at[1], at[2]);
+    const away = this.camera.position.clone().sub(from);
+    const half0 = Math.max(1e-3, this.visibleHalfHeight());
+    const began = performance.now();
+    const step = (now: number) => {
+      const t = still() ? 1 : Math.min(1, Math.max(0, (now - began) / ms));
+      const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const zoom = Math.exp(Math.log(half / half0) * e);
+      this.controls.target.lerpVectors(from, to, e);
+      if (this.camera === this.persp) this.persp.position.copy(this.controls.target).addScaledVector(away, zoom);
+      else {
+        this.setOrthoHeight(half0 * zoom);
+        this.ortho.position.copy(this.controls.target).add(away);
+      }
+      this.controls.update();
+      this.updateDashes();
+      this.requestRender();
+      if (t < 1) this.anim = requestAnimationFrame(step);
+    };
+    this.anim = requestAnimationFrame(step);
+  }
+
+  /** A leg being drawn out over the survey's own line. */
+  private leg: { from: string; to: string; began: number } | null = null;
+
+  /** Draws a leg out from `from` to `to` in the accent colour, then lets it fade into the survey's own line. */
+  drawLeg(from: string, to: string): boolean {
+    if (still()) return true;
+    if (!this.stationAt(from) || !this.stationAt(to)) return false;
+    this.leg = { from, to, began: performance.now() };
+    this.requestRender();
+    return true;
+  }
+
+  private paintLeg(g: CanvasRenderingContext2D) {
+    if (!this.leg) return;
+    const t = performance.now() - this.leg.began;
+    if (t > 1000) return void (this.leg = null);
+    requestAnimationFrame(() => this.requestRender());
+    const a = this.stationAt(this.leg.from), b = this.stationAt(this.leg.to);
+    const A = a && this.project(a), B = b && this.project(b);
+    if (!A || !B) return;
+    const k = 1 - (1 - Math.min(1, t / 400)) ** 3;
+    g.save();
+    g.globalAlpha = 1 - Math.max(0, (t - 500) / 500);
+    g.strokeStyle = getComputedStyle(this.overlay).getPropertyValue('--accent').trim() || '#188cff';
+    g.lineWidth = 4;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(A[0], A[1]);
+    g.lineTo(A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k);
+    g.stroke();
+    g.restore();
   }
 
   private locked = false;
@@ -3644,6 +3719,7 @@ export class CaveView {
       g.stroke();
       g.fillText(`${length} ${unitName(this.units)}`, 16, base - 6);
     }
+    this.paintLeg(g);
     // Object snap: what a pick here would land on, the guides, the markers and the aperture.
     // A finger that has left the phone points at nothing: no marker or tip stays behind.
     if (this.cursorPx && this.wantsPoint() && snapping() && (!phone.on || this.fingers.size > 0)) {
