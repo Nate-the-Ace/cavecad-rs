@@ -3,7 +3,8 @@
 Nathan, 2026-12-31: "i really like the apps visual language, let's start a branch of the web/desktop app to match it."
 Mockup: `docs/prototypes/desktop-visual-language-mockup.html`. Rules and measurements: `docs/prototypes/desktop-look/LOOK.md`.
 
-Only the look changes. No function, wording, order of controls or stored data changes, except the two device settings below.
+Only the look changes. No function, wording, order of controls or stored data changes, except the two device settings below and the
+Cave Shelf (step 5).
 
 ## Decided (Nathan, 2026-12-31)
 
@@ -53,7 +54,9 @@ Each step is one commit that leaves the app whole.
 2. **Ribbon**: tab strip, groups, tools, lit cells, names, words off. All tabs, contextual ones included.
 3. **Dock**: panel tabs, panel bars, the panel action buttons, the footer, the banners.
 4. **Shared pieces**: menus, windows and dialogs, `LengthField`, segmented choices, snap tiles, the user window and Settings.
-5. **Cave Shelf**: edge to edge, facts as cells (one component shared with `CaveFacts.svelte`), whole screen on an upright iPad.
+5. **Cave Shelf**: laid out as CaveStudio's shelf (`docs/prototypes/cave-shelf-mockup.html`), facts as cells (one component shared with
+   `CaveFacts.svelte`). Layout and flow change here, at Nathan's request. Waits for his review of that mockup. The pictures need each
+   trip's lines in the cave's summary (`crates/cave-shelf`), derived and never stored in the cave file.
 6. **Panels**, one at a time: Notebook, Layers, Profile, Cross Section, Scans, Stations, Symbols, Sheet, then the rest of `PANELS`.
 
 The mockup's stylesheet (`docs/prototypes/tools/desktop-look/restyle.css`) is a sketch laid over the app with `!important`. It is a

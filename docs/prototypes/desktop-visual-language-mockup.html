@@ -24,8 +24,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .view.side { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: #374d62; }
 @media (max-width: 1100px) { .view.side { grid-template-columns: 1fr; } }
 .view img { display: block; width: 100%; }
-.view[data-pad='1'] { max-width: 760px; margin: 0 auto; }
-.view.side[data-pad='1'] { max-width: 1400px; grid-template-columns: 1fr 1fr; }
 .pic { position: relative; }
 .pic b { position: absolute; left: 0; bottom: 0; padding: 3px 10px; background: #000c; font-size: 13px; }
 .pic b.r { left: auto; right: 0; }
@@ -76,7 +74,8 @@ ol li { margin: 4px 0; }
 </head>
 <body>
 <div class="ctl" id="ctl">
-  <div data-k="screen"><button data-v="shelf">Cave Shelf</button><button data-v="pad">Shelf on iPad</button><button data-v="map">Map</button><button data-v="home">Home</button><button data-v="layers">Layers</button><button data-v="menu">Menu</button><button data-v="settings">Settings</button></div>
+  <div><a href="cave-shelf-mockup.html" style="display:grid;place-items:center;padding:0 14px;color:inherit;text-decoration:none;font-weight:600">Cave Shelf</a></div>
+  <div data-k="screen"><button data-v="map">Map</button><button data-v="home">Home</button><button data-v="layers">Layers</button><button data-v="menu">Menu</button><button data-v="settings">Settings</button></div>
   <div data-k="theme"><button data-v="dark">Dark</button><button data-v="light">Light</button></div>
   <div data-k="size"><button data-v="compact">Compact</button><button data-v="roomy">Roomy</button><button data-v="icons">No words</button></div>
   <div data-k="mode"><button data-v="wipe">Slide</button><button data-v="side">Side by side</button><button data-v="today">Today</button><button data-v="new">New</button></div>
@@ -138,7 +137,7 @@ ol li { margin: 4px 0; }
     <li>The Show switches are lit cells.</li>
     <li>Group names stay, with no line above them.</li>
     <li>A setting hides the button words. The buttons shrink to fit the icons and the icons keep their size.</li>
-    <li>The Cave Shelf fills the screen on an iPad held upright.</li>
+    <li>The Cave Shelf has its own mockup, laid out as CaveStudio's shelf.</li>
   </ol>
 
   <div class="item" data-fb="go"><h3>Anything to change before it is built?</h3></div>
@@ -151,8 +150,7 @@ const view = document.getElementById('view');
 let x = 50;
 function draw() {
   document.querySelectorAll('#ctl [data-k]').forEach((g) => g.querySelectorAll('button').forEach((b) => { const on = state[g.dataset.k] === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }));
-  const today = src(state.screen, 'today'), next = src(state.screen, state.screen === 'pad' ? 'full' : state.screen === 'shelf' && state.size === 'icons' ? 'compact' : state.size);
-  view.dataset.pad = state.screen === 'pad' ? '1' : '';
+  const today = src(state.screen, 'today'), next = src(state.screen, state.size);
   view.className = 'view ' + state.mode;
   view.innerHTML = state.mode === 'wipe'
     ? `<div class="pic wipe" style="--x:${x}%"><img src="${next}" alt="New" draggable="false"><img class="top" src="${today}" alt="Today" draggable="false"><i></i><b>Today</b><b class="r">New</b></div>`

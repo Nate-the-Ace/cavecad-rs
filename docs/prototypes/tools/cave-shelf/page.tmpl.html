@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cave Shelf: mockup</title>
+<style>
+/*THEMES*/
+* { box-sizing: border-box; }
+body { margin: 0; background: #10161c; color: #ecf5fe; font: 15px/1.5 system-ui, -apple-system, sans-serif; }
+button, input, select { font: inherit; color: inherit; }
+.strip { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; background: #1b2733; border-bottom: 1px solid #374d62; }
+.strip > div { display: flex; border-right: 1px solid #374d62; }
+.strip button { height: 34px; padding: 0 14px; border: 0; background: none; font-size: 14px; font-weight: 600; cursor: pointer; }
+.strip .on { background: #188cff; color: #fff; }
+.stage { padding: 14px; display: grid; justify-items: center; }
+.doc { max-width: 900px; margin: 0 auto; padding: 8px 20px 60px; }
+.doc h2 { font-size: 20px; margin: 26px 0 8px; } .doc h3 { font-size: 17px; margin: 24px 0 4px; } .doc p { margin: 4px 0 8px; } .doc li { margin: 4px 0; }
+.item { border-top: 1px solid #374d62; margin-top: 18px; }
+.picks { display: flex; gap: 14px; flex-wrap: wrap; margin: 10px 0; } .picks > div { padding: 10px 16px; border: 1px solid #374d62; font-weight: 600; }
+
+/* ---- the shelf ---- */
+.app { --row: 26px; --bar: 38px; --fs: 13px; --big: 21px; --rail: 270px; --tile: 200px; --pic: 132px;
+  width: 100%; max-width: 1440px; height: 800px; display: grid; grid-template-rows: var(--bar) minmax(0, 1fr) var(--bar); overflow: hidden;
+  background: var(--panel); color: var(--text); font-size: var(--fs); line-height: 1.3; border: 1px solid var(--line); }
+.app.pad { --row: 40px; --bar: 46px; --fs: 15px; --big: 23px; --rail: 290px; --tile: 230px; --pic: 158px; width: 834px; height: 1112px; }
+.app button { border: 0; border-radius: 0; background: none; cursor: pointer; }
+.app svg { width: 16px; height: 16px; flex: none; }
+.app small { font-size: 13px; color: var(--muted); }
+.app :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.bar { display: flex; align-items: stretch; background: var(--bg); min-width: 0; }
+.bar.top { border-bottom: 1px solid var(--line); } .bar.foot { border-top: 1px solid var(--line); }
+.bar > button, .bar > select { display: flex; align-items: center; gap: 6px; padding: 0 13px; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none; font-weight: 600; white-space: nowrap; }
+.bar > select { font-weight: 400; outline-offset: -2px; } .bar option { background: var(--panel); }
+.app button:hover:not(.on, .go, :disabled) { background: var(--panel-2); }
+.bar .find { display: flex; align-items: center; gap: 8px; width: var(--rail); padding: 0 12px; color: var(--muted); flex: none; }
+.bar .find input { width: 100%; min-width: 0; height: 100%; border: 0; background: none; color: var(--text); outline: none; }
+.app .on { background: var(--accent); color: #fff; } .app .go { background: var(--accent); color: #fff; }
+.move { flex: 1; min-width: 0; }
+.me { width: 28px; height: 28px; margin: auto 9px; border-radius: 50%; background: #14b8a6; color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 700; flex: none; }
+.pad .bar > button, .pad .bar > select { padding: 0 10px; }
+.pad .me { width: 32px; height: 32px; }
+.mid { display: grid; grid-template-columns: var(--rail) minmax(0, 1fr); min-height: 0; }
+
+/* the caves: tabs on their side, the open one is the page's own colour with no line between */
+.rail { overflow-y: auto; background: var(--bg); box-shadow: inset -1px 0 0 var(--line); }
+.cv { position: relative; display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 9px; align-items: center; min-height: calc(var(--row) + 24px); padding: 3px 4px 3px 9px; border-bottom: 1px solid var(--line); box-shadow: inset -1px 0 0 var(--line); cursor: pointer; }
+.cv:hover { background: var(--hover); }
+.cv.open { background: var(--panel); box-shadow: inset 3px 0 0 var(--accent); }
+.cv .t { width: 46px; height: 38px; display: grid; place-items: center; color: var(--muted); } .cv .t svg.pl { width: 46px; height: 38px; } .cv.open .t { color: var(--accent); }
+.cv b { display: block; font-size: calc(var(--fs) + 2px); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .cv small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sg { display: flex; align-items: center; color: var(--muted); gap: 5px; }
+.star { width: var(--row); height: var(--row); display: grid; place-items: center; padding: 0; color: var(--dim); } .star.lit { color: var(--accent); } .star.lit svg { fill: currentColor; }
+.app .bad { color: var(--danger); } .app .warn { color: var(--warn); }
+.fold { display: flex; align-items: center; gap: 6px; width: 100%; height: calc(var(--row) + 6px); padding: 0 10px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line) !important; box-shadow: inset -1px 0 0 var(--line); }
+
+/* the page */
+.page { overflow-y: auto; min-width: 0; }
+.head { display: flex; align-items: stretch; min-height: var(--bar); border-bottom: 1px solid var(--line); }
+.head h1 { margin: 0; padding: 0 6px 0 12px; font-size: 22px; line-height: 1; align-self: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .head .star { height: auto; width: var(--bar); }
+.head button:not(.star) { border-left: 1px solid var(--line); padding: 0 12px; display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.facts { display: flex; border-bottom: 1px solid var(--line); } .facts div { flex: 1 1 auto; padding: 4px 12px 5px; } .facts div + div { border-left: 1px solid var(--line); }
+.facts b { display: block; font-size: var(--big); line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ends { display: flex; border-bottom: 1px solid var(--line); overflow-x: auto; } .ends span { padding: 0 12px; align-self: center; color: var(--muted); white-space: nowrap; }
+.ends button { height: calc(var(--row) + 4px); padding: 0 14px; border-left: 1px solid var(--line); font-weight: 600; font-size: calc(var(--fs) + 1px); white-space: nowrap; } .ends button:last-child { border-right: 1px solid var(--line); }
+.trouble { display: flex; align-items: center; gap: 8px; padding-left: 12px; height: var(--bar); border-bottom: 1px solid var(--line); color: var(--danger); font-weight: 600; } .trouble button { height: 100%; margin-left: auto; padding: 0 16px; border-left: 1px solid var(--line); font-weight: 600; color: var(--text); }
+.gn { display: flex; align-items: center; height: calc(var(--row) + 4px); padding: 0 12px; margin: 0; font-size: var(--fs); font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); background: var(--bg); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile), 1fr)); }
+.tl { position: relative; display: grid; grid-template: var(--pic) auto auto / minmax(0, 1fr) auto; column-gap: 8px; padding: 0 0 7px; text-align: left; border-right: 1px solid var(--line) !important; border-bottom: 1px solid var(--line) !important; cursor: pointer; }
+.tl:hover { background: var(--panel-2); }
+.tl.pick { background: var(--accent-bg); box-shadow: inset 0 0 0 2px var(--accent); }
+.tl .p { grid-column: 1 / -1; padding: 10px; display: grid; place-items: center; height: var(--pic); overflow: hidden; color: var(--dim); } .tl .p > svg.pl { width: 100%; height: calc(var(--pic) - 20px); }
+.tl b { padding-left: 12px; font-size: calc(var(--fs) + 2px); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tl .r { padding-right: 12px; font-size: calc(var(--fs) + 2px); font-weight: 700; font-variant-numeric: tabular-nums; }
+.tl small { padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tl small.w { grid-column: 1 / -1; }
+.tl.add { grid-template: 1fr / 1fr; place-items: center; padding: 0; min-height: calc(var(--pic) + 48px); font-weight: 600; } .tl.add span { display: grid; justify-items: center; gap: 6px; } .tl.add svg { width: 22px; height: 22px; }
+.sheet svg.pl { width: 100%; height: 100%; min-height: 0; }
+.sheet { height: calc(var(--pic) - 20px); aspect-ratio: 1.4; padding: 8px; background: #fbfaf5; display: grid; place-items: center; color: #333; box-shadow: inset 0 0 0 5px #fbfaf5, inset 0 0 0 6px #999; }
+.app table { width: 100%; border-collapse: collapse; } .app th { text-align: left; font-weight: 400; font-size: 13px; color: var(--muted); background: var(--bg); } .app :is(th, td) { padding: 0 8px; height: calc(var(--row) + 4px); border-bottom: 1px solid var(--line); white-space: nowrap; } .app :is(th, td):first-child { padding-left: 12px; } .app td.n, .app th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.app tbody tr { cursor: pointer; } .app tbody tr:hover { background: var(--panel-2); } .app tbody tr.pick { background: var(--accent-bg); outline: 2px solid var(--accent); outline-offset: -2px; } .app td:first-child { font-weight: 600; }
+.pad td { max-width: 128px; overflow: hidden; text-overflow: ellipsis; } .pad .opt { display: none; }
+.row { display: flex; align-items: center; gap: 6px; width: 100%; height: calc(var(--row) + 4px); padding: 0 12px; font-weight: 600; border-bottom: 1px solid var(--line) !important; }
+.lt { width: 60px; } .lt svg.pl { width: 46px; height: calc(var(--row)); display: block; color: var(--dim); }
+.foot .say { display: flex; align-items: center; gap: 8px; padding: 0 12px; min-width: 0; overflow: hidden; white-space: nowrap; } .foot .say b { font-size: calc(var(--fs) + 2px); }
+.pl .rest { stroke: currentColor; } .pl .it { stroke: var(--accent); } .pl .end { fill: var(--panel); stroke: var(--text); }
+</style>
+</head>
+<body>
+<nav class="strip">
+  <div data-k="look"><button data-v="desk">Desktop</button><button data-v="pad">iPad upright</button></div>
+  <div data-k="theme"><button data-v="dark">Dark</button><button data-v="light">Light</button></div>
+  <div data-k="stock"><button data-v="caves">Your caves</button><button data-v="first">First start</button></div>
+</nav>
+<div class="stage"><div class="app" id="app"></div></div>
+<main class="doc">
+  <h2>What comes from CaveStudio</h2>
+  <ul>
+    <li>The shelf fills the window. It is the page CaveCAD opens on.</li>
+    <li>Caves are tabs down the left, each with a drawing of its passage. The open one runs into the page beside it.</li>
+    <li>A cave's page shows its trips as pictures: the trip in blue, the rest of the cave behind it.</li>
+    <li>Click picks, double-click opens. The bar at the bottom always acts on what is picked, and Open is always in the same corner.</li>
+    <li>New things are made where they will sit: the last tile is New trip, New sheet or New cave.</li>
+    <li>Search, sort, pictures or list along the top. List is today's trip table.</li>
+  </ul>
+  <h2>What stays CaveCAD</h2>
+  <ul>
+    <li>Square corners, one-pixel lines, no gaps, solid blue for what is on, CaveCAD's colours.</li>
+    <li>The facts, the open ends and starting a trip from one, and everything in the cave's menu.</li>
+    <li>A pit is drawn from the side, because from above it is only a dot. See Plumbline Pit.</li>
+  </ul>
+  <h2>Questions</h2>
+  <div class="item" data-fb="sheets"><h3>1. Show the cave's sheets under its trips?</h3><p>Suggested: yes, so a sheet opens in one step. Click an answer to see it above.</p>
+    <div class="picks"><div data-choice="sheets" data-set="sheets:1">Trips and sheets</div><div data-choice="trips" data-set="sheets:">Trips only</div></div></div>
+  <div class="item" data-fb="view"><h3>2. Trips as pictures or as a list, the first time?</h3><p>Suggested: pictures. Your last choice is remembered.</p>
+    <div class="picks"><div data-choice="pictures" data-set="view:pics">Pictures</div><div data-choice="list" data-set="view:list">List</div></div></div>
+  <div class="item" data-fb="first"><h3>3. What is open when the shelf comes up?</h3><p>Suggested: the last cave you had open, because you most often carry on with it.</p>
+    <div class="picks"><div data-choice="last" data-set="at:pitfall">Your last cave</div><div data-choice="all" data-set="at:all">All caves</div></div></div>
+  <div class="item" data-fb="groups"><h3>4. Groups of caves that you name, as in CaveStudio?</h3><p>Suggested: not now. It is a new function, and stars and search do for a short list.</p>
+    <div class="picks"><div data-choice="no" data-set="groups:">Not now</div><div data-choice="yes" data-set="groups:1;at:all">Yes</div></div></div>
+</main>
+<script>
+const CAVES = /*CAVES*/, I = /*ICONS*/;
+const S = { look: 'desk', theme: 'dark', stock: 'caves', at: 'pitfall', pick: '', from: '', view: 'pics', sort: 'Last opened', q: '', samples: false, sheets: '1', groups: '', stars: { stairstep: 1 } };
+const app = document.querySelector('#app'), esc = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`), ft = (m) => Math.round(m / 0.3048).toLocaleString('en-US') + ' ft';
+const sh = (o) => Object.assign({}, CAVES.find((c) => c.id === o.of), o);
+const mine = [
+  sh({ of: 'pitfall', id: 'pitfall', open: true, when: 3, kept: 'In its folder, CaveCAD/Pitfall Cave', saved: 'saved today, 11:12 AM' }),
+  sh({ of: 'plumbline', id: 'plumbline', when: 2, kept: 'In its folder, CaveCAD/Plumbline Pit', saved: 'saved yesterday' }),
+  sh({ of: 'stairstep', id: 'stairstep', when: 1, sign: 'cloud', kept: 'On the CaveCAD server and this computer', saved: 'saved Dec 27' }),
+  sh({ of: 'fingerprint', id: 'fingerprint', when: 0, sign: 'users', by: 'Dana Lee', kept: 'Shared with you by Dana Lee', saved: 'saved Dec 20' }),
+];
+const samples = [...CAVES.map((c) => ({ ...c, id: 's:' + c.id, sample: true, kept: 'A sample cave. Your first change makes your own copy.' })), { ...CAVES[0], id: 's:damaged', name: 'Damaged Cave Test', sample: true, hurt: true, kept: 'A sample cave, damaged on purpose' }];
+const own = () => (S.stock === 'first' ? [] : mine), every = () => [...own(), ...samples];
+/** the cave's lines from above, or from the side when it is deeper than it is wide; trip `t` lit, the rest behind it */
+function draw(c, t, w, h, ends) {
+  const all = c.lines.flat(), span = (i) => { const v = all.flatMap((l) => [l[i], l[i + 3]]); return [Math.min(...v), Math.max(...v)]; };
+  const X = span(0), Y = span(1), Z = span(2), side = Z[1] - Z[0] > Math.max(X[1] - X[0], Y[1] - Y[0]), wide = X[1] - X[0] >= Y[1] - Y[0] ? 0 : 1, a = side ? wide : 0, b = side ? 2 : 1;
+  const [x0, x1] = span(a), [y0, y1] = span(b), k = Math.max((x1 - x0) / w, (y1 - y0) / h, 0.01) * 1.12, path = (L) => L.map((l) => `M${l[a]} ${-l[b]}L${l[a + 3]} ${-l[b + 3]}`).join('');
+  const line = (L, cls, s) => `<path class="${cls}" d="${path(L)}" stroke-width="${s * k}"/>`, box = `${(x0 + x1) / 2 - (w * k) / 2} ${-(y0 + y1) / 2 - (h * k) / 2} ${w * k} ${h * k}`;
+  const inner = t === null ? line(all, 'rest', w > 100 ? 4 : 2.6) : line(c.lines.filter((_, i) => i !== t).flat(), 'rest', 3) + line(c.lines[t], 'it', 5);
+  const dots = (ends || []).filter((e) => c.ends[e]).map((e) => `<circle class="end" cx="${c.ends[e][a]}" cy="${-c.ends[e][b]}" r="${4 * k}" stroke-width="${1.8 * k}"/>`).join('');
+  return `<svg class="pl" viewBox="${box}" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}${dots}</svg>`;
+}
+const len = (c) => ft(c.sum.length_m), hit = (t) => t.toLowerCase().includes(S.q.trim().toLowerCase());
+const order = (L) => [...L].sort((a, b) => (S.stars[b.id] || 0) - (S.stars[a.id] || 0) || (S.sort === 'Name' ? a.name.localeCompare(b.name) : S.sort === 'Length' ? b.sum.length_m - a.sum.length_m : (b.when ?? 0) - (a.when ?? 0)));
+const signs = (c) => (c.hurt ? `<span class="bad" title="Damaged">${I['triangle-alert']}</span>` : '') + (c.sign ? `<span title="${c.by ? 'Shared by ' + c.by : 'On the CaveCAD server'}">${I[c.sign]}</span>` : '');
+const star = (c) => (c.sample ? '' : `<button class="star ${S.stars[c.id] ? 'lit' : ''}" data-star="${c.id}" aria-label="Favourite ${esc(c.name)}" title="Favourite">${I.star}</button>`);
+const trips = (c) => `${c.sum.trips.length} trips`;
+const row = (c) => `<div class="cv ${S.at === c.id ? 'open' : ''}" role="tab" tabindex="0" aria-selected="${S.at === c.id}" data-at="${c.id}"><span class="t">${draw(c, null, 46, 38)}</span><span style="min-width:0"><b>${esc(c.name)}</b><small>${len(c)}, ${trips(c)}${c.open && S.stock !== 'first' ? ', open now' : ''}</small></span><span class="sg">${signs(c)}${star(c)}</span></div>`;
+const caveTile = (c) => `<button class="tl ${S.pick === c.id ? 'pick' : ''}" data-pick="${c.id}" data-go="${c.id}"><span class="p">${draw(c, null, 200, 112)}</span><b>${esc(c.name)}</b><span class="r">${len(c)}</span><small class="w">${trips(c)}, ${ft(c.sum.depth_m || 0)} deep${c.by ? ', ' + c.by : ''}</small></button>`;
+const add = (what, act, icon = 'plus') => `<button class="tl add" data-do="${act}"><span>${I[icon]}${what}</span></button>`;
+const cavesList = (L) => `<table><thead><tr><th></th><th>Cave</th><th class="n">Length</th><th class="n">Depth</th><th class="n">Trips</th><th class="opt">Kept</th></tr></thead><tbody>${L.map((c) => `<tr class="${S.pick === c.id ? 'pick' : ''}" data-pick="${c.id}" data-go="${c.id}"><td class="lt">${draw(c, null, 46, 26)}</td><td><b>${esc(c.name)}</b></td><td class="n">${len(c)}</td><td class="n">${ft(c.sum.depth_m || 0)}</td><td class="n">${c.sum.trips.length}</td><td class="opt">${esc(c.kept.split('.')[0])}</td></tr>`).join('')}</tbody></table>`;
+const group = (name, L, more = '') => (!L.length && !more ? '' : `<h2 class="gn">${name}</h2>` + (S.view === 'list' && L.length ? cavesList(L) : `<div class="tiles">${L.map(caveTile).join('')}${more}</div>`));
+function allPage() {
+  const L = order(own().filter((c) => hit(c.name))), g = S.groups && L.length, first = add('New cave', 'new') + (L.length ? '' : add('Import file', 'import', 'import'));
+  return (g ? group('Kentucky', L.filter((c) => c.id !== 'fingerprint')) + group('Club projects', L.filter((c) => c.id === 'fingerprint'), S.view === 'pics' ? first : '') : group('Your caves', L, S.q ? '' : S.view === 'pics' || !L.length ? first : '')) + (S.samples || !own().length || S.q ? group('Samples', samples.filter((c) => hit(c.name))) : '');
+}
+function cavePage(c) {
+  const f = [['Surveyed', len(c)], ['Stations', c.sum.stations], ['Trips', c.sum.trips.length], ['Depth', ft(c.sum.depth_m || 0)], ['Worst loop', c.sum.worst_percent === null ? 'none' : c.sum.worst_percent.toFixed(1) + '% off']];
+  const T = c.sum.trips, from = S.from || '';
+  const tile = (t) => `<button class="tl ${S.pick === 't' + t.index ? 'pick' : ''}" data-pick="t${t.index}" data-go="t${t.index}"><span class="p">${draw(c, t.index, 200, 112, t.ends)}</span><b>${esc(t.name)}</b><span class="r">${ft(t.length_m)}</span><small class="w">${t.shots} shots, ${esc(t.start)} to ${esc(t.end)}</small></button>`;
+  const list = `<table><thead><tr><th></th><th>Trip</th><th class="n">Shots</th><th class="n">Length</th><th>From</th><th>To</th><th class="opt">Ends at</th></tr></thead><tbody>${T.map((t) => `<tr class="${S.pick === 't' + t.index ? 'pick' : ''}" data-pick="t${t.index}" data-go="t${t.index}"><td class="lt">${draw(c, t.index, 46, 26)}</td><td>${esc(t.name)}</td><td class="n">${t.shots}</td><td class="n">${ft(t.length_m)}</td><td>${esc(t.start)}</td><td>${esc(t.end)}</td><td class="opt">${esc(t.ends.join(', '))}</td></tr>`).join('')}</tbody></table>`;
+  const sheet = (n, i) => `<button class="tl ${S.pick === 'h' + i ? 'pick' : ''}" data-pick="h${i}" data-go="h${i}"><span class="p"><span class="sheet">${draw(i ? { ...c, lines: [c.lines[0]] } : c, null, 170, 100)}</span></span><b>${n}</b><span class="r"></span><small class="w">${i ? 'Letter' : 'Arch D'}</small></button>`;
+  return `<div class="head"><h1>${esc(c.name)}</h1>${star(c)}<span class="sg">${signs(c)}</span><i class="move"></i><button data-do="copy">${I.download}Download a copy</button><button data-do="menu" aria-label="More" title="More">${I.ellipsis}</button></div>
+    ${c.hurt ? `<div class="trouble">${I['triangle-alert']}This cave is damaged<button data-do="repair">Repair</button></div>` : ''}
+    <div class="facts">${f.map(([n, v]) => `<div><small>${n}</small><b>${v}</b></div>`).join('')}</div>
+    ${c.sum.ends.length ? `<div class="ends"><span>Open ends</span>${c.sum.ends.map((e) => `<button class="${from === e.station ? 'on' : ''}" data-from="${esc(e.station)}">${esc(e.station)}</button>`).join('')}</div>` : ''}
+    <h2 class="gn">Trips</h2>${S.view === 'list' ? list + `<button class="row" data-do="trip">${I.plus}New trip${from ? ' from ' + esc(from) : ''}</button>` : `<div class="tiles">${T.map(tile).join('')}${add(from ? 'New trip from ' + esc(from) : 'New trip', 'trip')}</div>`}
+    ${S.sheets && !c.sample ? `<h2 class="gn">Sheets</h2><div class="tiles">${sheet('Whole cave', 0)}${sheet('Entrance area', 1)}${add('New sheet', 'sheet')}</div>` : ''}`;
+}
+function foot() {
+  const c = every().find((x) => x.id === (S.at === 'all' ? S.pick : S.at));
+  if (!c) return own().length ? `<span class="say">${I.folder}<small>Documents/CaveCAD</small></span><i class="move"></i><button data-do="backup">${I.archive}Back up all caves</button>` : `<i class="move"></i>`;
+  const t = /^t\d/.test(S.pick) && c.sum.trips[+S.pick.slice(1)], h = /^h\d/.test(S.pick) && ['Whole cave', 'Entrance area'][+S.pick.slice(1)];
+  if (t) return `<span class="say"><b>${esc(t.name)}</b><small>${esc(c.name)}</small></span><i class="move"></i><button data-do="settings">${I['sliders-horizontal']}Trip settings</button><button class="go" data-do="open">Open at this trip</button>`;
+  if (h) return `<span class="say"><b>${h}</b><small>${esc(c.name)}</small></span><i class="move"></i><button class="go" data-do="open">Open this sheet</button>`;
+  return `<span class="say">${S.at === 'all' ? `<b>${esc(c.name)}</b>` : ''}<small>${esc(c.kept)}${c.saved ? ', ' + c.saved : ''}</small></span><i class="move"></i><button class="go" data-do="open">Open</button>`;
+}
+function render() {
+  if (S.at !== 'all' && !every().some((c) => c.id === S.at)) S.at = 'all';
+  const c = every().find((x) => x.id === S.at), tops = ['.rail', '.page'].map((q) => app.querySelector(q)?.scrollTop || 0), q = document.activeElement?.id === 'q' ? document.activeElement.selectionStart : null, L = order(own().filter((x) => hit(x.name))), open = S.samples || !own().length || S.at.startsWith('s:');
+  app.className = `app t-${S.theme} ${S.look === 'pad' ? 'pad' : ''}`; app.style.colorScheme = S.theme;
+  app.innerHTML = `<div class="bar top"><label class="find">${I.search}<input id="q" placeholder="Search" aria-label="Search" value="${esc(S.q)}"></label><select id="sort" aria-label="Sort">${['Last opened', 'Name', 'Length'].map((n) => `<option ${n === S.sort ? 'selected' : ''}>${n}</option>`).join('')}</select><button data-view="pics" class="${S.view === 'pics' ? 'on' : ''}" aria-pressed="${S.view === 'pics'}" aria-label="Pictures" title="Pictures">${I['layout-grid']}</button><button data-view="list" class="${S.view === 'list' ? 'on' : ''}" aria-pressed="${S.view === 'list'}" aria-label="List" title="List">${I.list}</button><i class="move" style="border-left:1px solid var(--line)"></i><button data-do="new">${I.plus}New cave</button><button data-do="import">${I.import}Import file</button><button data-do="close" aria-label="Close" title="Back to the open cave">${I.x}</button><span style="border-left:1px solid var(--line);display:grid"><span class="me">DL</span></span></div>
+    <div class="mid"><div class="rail" role="tablist" aria-orientation="vertical"><div class="cv ${S.at === 'all' ? 'open' : ''}" role="tab" tabindex="0" data-at="all"><span class="t">${I['layout-grid']}</span><b>All caves</b><small style="padding-right:8px">${own().length || ''}</small></div>${L.map(row).join('')}<button class="fold" data-do="samples" aria-expanded="${open}">${I[open ? 'chevron-down' : 'chevron-right']}Samples</button>${open ? samples.filter((x) => hit(x.name)).map(row).join('') : ''}</div>
+    <div class="page">${c ? cavePage(c) : allPage()}</div></div><div class="bar foot">${foot()}</div>`;
+  app.querySelector('.rail').scrollTop = tops[0]; app.querySelector('.page').scrollTop = tops[1];
+  if (q !== null) { const e = app.querySelector('#q'); e.focus(); e.setSelectionRange(q, q); }
+  document.querySelectorAll('.strip [data-k]').forEach((g) => g.querySelectorAll('button').forEach((b) => b.classList.toggle('on', S[g.dataset.k] === b.dataset.v)));
+}
+const turn = (id) => { S.at = id; S.pick = ''; const c = every().find((x) => x.id === id); S.from = c && c.sum.ends[0] ? c.sum.ends[0].station : ''; app.querySelector('.page').scrollTop = 0; render(); };
+app.addEventListener('click', (e) => {
+  const g = (k) => e.target.closest(`[data-${k}]`)?.dataset[k]; let v;
+  if ((v = g('star'))) { S.stars[v] = !S.stars[v] ? 1 : 0; return render(); }
+  if ((v = g('at'))) return turn(v);
+  if ((v = g('view'))) { S.view = v; return render(); }
+  if ((v = g('from'))) { S.from = S.from === v ? '' : v; return render(); }
+  if ((v = g('pick'))) { S.pick = v; const c = S.at === 'all' && every().find((x) => x.id === v); if (c) S.from = c.sum.ends[0]?.station || ''; return render(); }
+  if (g('do') === 'samples') { S.samples = !S.samples; return render(); }
+  if (!g('do') && S.pick && e.target.closest('.page')) { S.pick = ''; render(); }
+});
+// a double click on a cave's tile goes to its page here (in the app it opens the cave)
+app.addEventListener('dblclick', (e) => { const v = e.target.closest('[data-go]')?.dataset.go; if (v && S.at === 'all') turn(v); });
+app.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.at) turn(e.target.dataset.at); });
+app.addEventListener('input', (e) => { if (e.target.id === 'q') { S.q = e.target.value; render(); } if (e.target.id === 'sort') { S.sort = e.target.value; render(); } });
+document.querySelector('.strip').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { S[b.parentElement.dataset.k] = b.dataset.v; S.pick = ''; if (b.parentElement.dataset.k === 'stock') S.at = b.dataset.v === 'first' ? 'all' : 'pitfall'; render(); } });
+document.querySelectorAll('[data-set]').forEach((d) => d.addEventListener('click', () => { for (const p of d.dataset.set.split(';')) { const [k, v] = p.split(':'); S[k] = v; } S.pick = ''; render(); }));
+S.from = CAVES[0].sum.ends[0].station; render(); window.__S = S; window.__render = render;
+</script>
+<script src="tools/feedback.js" defer></script>
+</body>
+</html>

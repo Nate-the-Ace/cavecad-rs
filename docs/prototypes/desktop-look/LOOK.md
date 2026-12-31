@@ -12,7 +12,7 @@ Nathan, 2026-12-31, in chat (the first) and on the mockup page (the rest):
 - **Group names stay**, with no line above them.
 - **A setting hides the button words**: "when hidden, the buttons shrink to fit the icons, do not grow the icons."
   A control with no icon keeps its word.
-- **The Cave Shelf fills the screen on an iPad held upright.**
+- **The Cave Shelf fills the screen on an iPad held upright**, and by the CaveStudio layout below, everywhere but the phone.
 
 ## What the in-cave screen does
 
@@ -56,14 +56,17 @@ It uses the same colour variables as the desktop, so the desktop needs no colour
    Tabs join what they open: the open tab has the canvas's or panel's own colour, no line under it, and an accent edge on top.
 8. Theme colours stay the ones people choose.
 
-## Cave Shelf (Nathan, 2026-12-31: "needs work to adhere to the updated design paradigm")
+## Cave Shelf
 
-- Search, cave rows, title bar buttons, open ends and trips all run edge to edge; the picked cave and open end are lit as everything else.
-- The facts line becomes a row of cells, name above and large value below, as in `CaveFacts.svelte` (Get ready). Build one shared piece.
-- On touch: bars 46 px, rows 40 px or more, words 15 px and up.
-- Where a cave is kept is worded by `inHere()` and `keeper()` in `apps/web/src/lib/where.ts` ("on this iPad" in the app, "in this browser"
-  on the web), and the "may clear saved caves" line is hidden in the app. Keep those helpers when restyling. The pictures show the web.
-- It is also embedded in the phone's Caves tab (`PhoneShell`) and in Get ready (`PhoneGetReady`): check both, change neither's layout.
+Nathan, 2026-12-31: "i quite liked the shelf interface we made for CaveStudio, can you look at it and redesign the layout and flow to
+match but keep our CaveCAD style". Mockup: `../cave-shelf-mockup.html` (built by `../tools/cave-shelf/`); source looked at:
+`cavestudio/app/ui/shelf.js`. Waiting for his review.
+
+- From CaveStudio: the whole window; caves as tabs down the left with a drawing of each; tiles on the page; click picks, double-click
+  opens; one bar at the bottom that acts on what is picked; New as the last tile; search, sort, pictures or list along the top.
+- A tile is a trip where CaveStudio has a sheet. A cave deeper than it is wide is drawn from the side.
+- Kept from CaveCAD: the facts, the open ends, samples, Repair, favourites, the cave's menu, the words from `lib/where.ts`.
+- The phone's Caves tab (`PhoneShell`) and Get ready (`PhoneGetReady`) embed the same component: neither changes.
 
 ## Proposed tokens
 
