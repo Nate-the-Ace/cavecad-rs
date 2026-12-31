@@ -1,4 +1,4 @@
-import { folderOff, scanFolders, isDerived, isHiddenPage, pageOf, shownPages, countDone, filesUnder, foldersOf, scanKind, treeRows, withoutComplete } from '../src/lib/scan-tree.ts';
+import { folderOff, scanFolders, isDerived, isHiddenPage, pageOf, photoNames, shownPages, countDone, filesUnder, foldersOf, scanKind, treeRows, withoutComplete } from '../src/lib/scan-tree.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m); } };
@@ -46,6 +46,8 @@ ok(said(scanFolders(held, [])) === ':1:1:1/0|s/3:1:5:1/0|s/24:1:2:1/1|s/24/x:1:3
 ok(said(scanFolders(held, ['s/24', 's/24/x', 'empty'])) === ':1:1:1/0|empty:0:0:0/0:off|s/3:1:5:1/0|s/24:2:5:1/2:off', 'a folder out of Scans is one line, and stays listed when empty: ' + said(scanFolders(held, ['s/24', 's/24/x', 'empty'])));
 ok(isHiddenPage('2025\\trip 2\\p2.png', hid) && !isHiddenPage('2025/trip 2/p10.png', hid), 'paths are compared as the cave keeps them');
 ok(paths.length === 6, 'and the list itself is untouched');
+ok(photoNames(['image.jpg', 'IMG_0042.jpeg', 'image.jpg'], []).join() === 'Photo 1.jpg,IMG_0042.jpeg,Photo 2.jpg', 'two photos just taken on an iPad are two pages');
+ok(photoNames(['image.jpg'], ['photo 1.jpg', 'Photo 2.jpg'])[0] === 'Photo 3.jpg', 'and never take the place of one already there');
 
 if (bad) process.exit(1);
 console.log('scan tree ok');

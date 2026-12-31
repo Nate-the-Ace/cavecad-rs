@@ -16,6 +16,7 @@
   import { loadSubjects, writeById } from '../lib/property-defs';
   import { deleteAsked, takeOut } from '../lib/scan-folders.svelte';
   import { fileOrder, listRows, type ListRow } from '../lib/scan-list';
+  import { isMobile } from '../lib/deliver-file';
   import { osOf, revealLabel } from '../lib/scan-location';
   import { filesUnder, foldersOf } from '../lib/scan-tree';
   import { notUploaded, scans, setFolders, toggleFolder, uploadLocal } from '../lib/scans.svelte';
@@ -89,7 +90,7 @@
       if (r.kind === 'folder') items.push({ label: 'Remove folder from list', run: () => takeOut([r.path], true) });
       if (page && touch && !place.several) items.push({ label: 'Pick several', run: () => ((place.several = true), setPicks([{ kind: 'scanpage', id: r.path }])) });
     }
-    if (r.kind !== 'trip' && !(page && n > 1) && (isDesktop() || !pages.list.some((p) => p.path === r.path))) items.push('separator', { label: revealLabel(os), run: () => void where?.reveal(r.path) });
+    if (!isMobile() && r.kind !== 'trip' && !(page && n > 1) && (isDesktop() || !pages.list.some((p) => p.path === r.path))) items.push('separator', { label: revealLabel(os), run: () => void where?.reveal(r.path) });
     if (!page) items.push('separator', { label: 'Expand all', run: () => foldAll(false) }, { label: 'Collapse all', run: () => foldAll(true) });
     if (!watching() && n)
       items.push('separator', {

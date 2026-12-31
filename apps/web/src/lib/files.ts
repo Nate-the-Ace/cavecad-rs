@@ -18,7 +18,7 @@ import { isCaveFile } from './cavedb';
 import { refreshIdentity } from './identity';
 import { unzip } from './unzip';
 import { zip, type ZipEntry } from './zip';
-import { deliverFile, isIOS } from './deliver-file';
+import { deliverFile, isIOS, openPicker } from './deliver-file';
 import { adoptBundled, clearScans, fileOf, localPaths, scans } from './scans.svelte';
 
 
@@ -83,7 +83,7 @@ async function chooseFile(): Promise<{ bytes: Uint8Array; name: string; handle: 
       resolve(file ? { bytes: await read(file), name: file.name, handle: null } : null);
     };
     input.oncancel = () => resolve(null);
-    input.click();
+    openPicker(input);
   });
 }
 
@@ -106,7 +106,7 @@ async function chooseSurveyFiles(): Promise<{ bytes: Uint8Array; name: string }[
     input.accept = [...SURVEY_EXTS, ...SKETCH_EXTS, ...ARCHIVE_EXTS].join(',');
     input.onchange = async () => resolve(input.files?.length ? await Promise.all([...input.files].map(read)) : null);
     input.oncancel = () => resolve(null);
-    input.click();
+    openPicker(input);
   });
 }
 
@@ -504,7 +504,7 @@ async function chooseFolder(): Promise<{ name: string; files: Record<string, str
       resolve({ name: first.split('/')[0] || 'folder', files });
     };
     input.oncancel = () => resolve(null);
-    input.click();
+    openPicker(input);
   });
 }
 

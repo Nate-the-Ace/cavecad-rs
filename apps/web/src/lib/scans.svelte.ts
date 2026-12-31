@@ -9,7 +9,8 @@
 import { keeper } from './where';
 import { untrack } from 'svelte';
 import { baseName, isDesktop, listScansNative, pickFolderNative, readScanNative, revealNative, trashScanNative, typeOf, writeScanNative } from './desktop';
-import { folderOff, isDerived, isHiddenPage, pageKey, type HeldPage, scanKind, shownPages, type ScanKind } from './scan-tree';
+import { folderOff, isDerived, isHiddenPage, pageKey, type HeldPage, photoNames, scanKind, shownPages, type ScanKind } from './scan-tree';
+import { isMobile, openPicker } from './deliver-file';
 import { cleanPixels, inkOf } from './scan-clean';
 import { CleanCache } from './clean-cache';
 import { insidePolygon, scanOutline } from './scan-draw';
@@ -996,6 +997,8 @@ export async function addScans(): Promise<boolean> {
 
 /** Picks a scans folder and reads its picture and PDF files. Returns false if the person cancelled. */
 export async function pickFolder(): Promise<boolean> {
+  // a tablet has no folder dialog, not in the app either: its own sheet offers photos, the camera and Files
+  if (isMobile()) return pickPages();
   if (isDesktop()) {
     const root = await pickFolderNative();
     return root ? openNative(root, false, undefined, adding) : false;
@@ -1018,6 +1021,24 @@ export async function pickFolder(): Promise<boolean> {
     }
   }
   return pickFolderWithInput();
+}
+
+/** Pictures and PDFs picked one by one, on a tablet. Naming the kinds makes an iPad hand over a photo as a JPEG. */
+function pickPages(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.accept = 'image/jpeg,image/png,application/pdf';
+    input.onchange = () => {
+      const list = [...(input.files ?? [])];
+      const names = photoNames(list.map((f) => f.name), scans.paths);
+      if (list.length) void addToCave('', new Map(list.map((f, i) => [names[i], f])));
+      resolve(list.length > 0);
+    };
+    input.oncancel = () => resolve(false);
+    openPicker(input);
+  });
 }
 
 /**
@@ -1048,7 +1069,7 @@ function pickFolderWithInput(): Promise<boolean> {
       resolve(true);
     };
     input.oncancel = () => resolve(false);
-    input.click();
+    openPicker(input);
   });
 }
 

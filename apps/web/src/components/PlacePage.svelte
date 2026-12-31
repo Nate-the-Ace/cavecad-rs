@@ -6,6 +6,7 @@
   import { Activity, AlertTriangle, Check, ChevronDown, CircleDashed, Clock, Map as MapIcon, Maximize, Scissors, Trash2, X } from '@lucide/svelte';
   import { untrack } from 'svelte';
   import { cave } from '../lib/cave.svelte';
+  import { isMobile } from '../lib/deliver-file';
   import { engine, type ScanSketch, type SketchKind } from '../lib/engine';
   import { formatLength } from '../lib/units';
   import { mapUrl, scans } from '../lib/scans.svelte';
@@ -322,6 +323,24 @@
       box?.closest<HTMLElement>('[data-panel]')?.focus({ preventScroll: true });
     }
   }
+  // On a tablet the keyboard covers the bottom of the screen, often the whole of this panel. iOS moves the page up to
+  // show the field being typed in, but not for one inside a panel: there the name box is put on the page itself.
+  const lifts = isMobile();
+  /** Where the name box goes: by the spot clicked, inside the panel; on a tablet the same place on the screen. */
+  const askAt = $derived.by((): [number, number] => {
+    if (!place.ask) return [0, 0];
+    const p = toBox(place.ask.x, place.ask.y);
+    const x = Math.max(4, Math.min(w - 196, p[0] + 14));
+    const y = Math.max(4, Math.min(h - 160, p[1] + 14));
+    if (!lifts || !box) return [x, y];
+    const b = box.getBoundingClientRect();
+    return [b.left + x, b.top + y];
+  });
+  const lift = (el: HTMLElement) => {
+    if (!lifts) return;
+    document.body.append(el);
+    return { destroy: () => el.remove() };
+  };
   const ready = (i: HTMLInputElement) => {
     choice = 0;
     i.focus({ preventScroll: true });
@@ -470,8 +489,7 @@
   {/if}
 
   {#if place.ask && k}
-    {@const p = toBox(place.ask.x, place.ask.y)}
-    <div class="ask" style="left:{Math.max(4, Math.min(w - 196, p[0] + 14))}px;top:{Math.max(4, Math.min(h - 160, p[1] + 14))}px">
+    <div class="ask" class:lifts use:lift style="left:{askAt[0]}px;top:{askAt[1]}px">
       {#key `${place.ask.x} ${place.ask.y}`}
         <input use:ready value={place.ask.text} oninput={(e) => ((place.ask = { ...place.ask!, text: e.currentTarget.value, guess: false }), (choice = 0))} onkeydown={askKey} placeholder="Station name" aria-label="Station name" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="60" />
       {/key}
@@ -541,6 +559,7 @@
   .st.est { color: var(--accent); }
   .st.wait, .st.warn { color: var(--warn); }
   .ask { z-index: 3; width: 192px; }
+  .ask.lifts { position: fixed; z-index: 85; }
   .ask input { width: 100%; height: calc(var(--row) + 6px); box-sizing: border-box; padding: 0 10px; font: inherit; font-size: var(--fs-num); color: var(--text); background: var(--field); border: 0; outline: none; }
   .ask button { display: flex; align-items: center; justify-content: space-between; width: 100%; height: calc(var(--row) + 2px); padding: 0 10px; font: inherit; color: var(--text); background: none; border: 0; border-top: 1px solid var(--line); cursor: pointer; }
   .ask button:hover { background: var(--panel-2); }

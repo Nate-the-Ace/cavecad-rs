@@ -166,7 +166,7 @@
 
 <style>
   .veil { position: fixed; inset: 0; z-index: 90; }
-  .menu { position: fixed; z-index: 91; min-width: 190px; max-height: calc(100vh - 8px); overflow-y: auto; padding: 4px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
+  .menu { -webkit-user-select: none; user-select: none; position: fixed; z-index: 91; min-width: 190px; max-height: calc(100vh - 8px); overflow-y: auto; padding: 4px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
   .menu.sub { z-index: 92; min-width: 160px; }
   .row { display: flex; flex-direction: column; }
   .menu button { display: flex; justify-content: space-between; align-items: center; gap: 18px; font: inherit; font-size: var(--fs, 13px); text-align: left; padding: 6px 10px; border: 0; border-radius: var(--sq, 4px); background: none; color: var(--text); cursor: pointer; flex-shrink: 0; }

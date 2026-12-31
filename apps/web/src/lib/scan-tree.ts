@@ -174,3 +174,20 @@ export function scanFolders(pages: readonly HeldPage[], off: readonly string[]):
 export function shownPages(paths: string[], hidden: ReadonlySet<string>): string[] {
   return hidden.size ? paths.filter((p) => !isHiddenPage(p, hidden)) : paths;
 }
+
+/**
+ * The names pictures picked on a tablet are added under. An iPad calls every photo it has just taken `image.jpg`, so
+ * each of those gets a number of its own (`Photo 1.jpg`); otherwise the second would take the first one's place.
+ * `taken`: the pages already there.
+ */
+export function photoNames(names: readonly string[], taken: readonly string[]): string[] {
+  const used = new Set([...taken, ...names].map((n) => n.toLowerCase()));
+  let n = 0;
+  return names.map((name) => {
+    const ext = /^image\.(jpe?g|png)$/i.exec(name)?.[1];
+    if (!ext) return name;
+    do n += 1;
+    while (used.has(`photo ${n}.${ext}`.toLowerCase()));
+    return `Photo ${n}.${ext}`;
+  });
+}

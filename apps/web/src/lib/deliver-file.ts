@@ -57,3 +57,12 @@ export async function deliverFile(name: string, data: Uint8Array | string, type:
   downloadFile(name, data, type);
   return 'downloaded';
 }
+
+/** Opens a made-on-the-spot file field's own picker. It is in the page while the picker is up: an iPad lets go of a field
+ *  that is not, and what was picked is never heard of. */
+export function openPicker(input: HTMLInputElement): void {
+  input.hidden = true;
+  document.body.append(input);
+  for (const end of ['change', 'cancel']) input.addEventListener(end, () => input.remove());
+  input.click();
+}
