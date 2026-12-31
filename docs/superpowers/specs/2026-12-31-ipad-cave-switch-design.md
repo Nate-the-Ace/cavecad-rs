@@ -141,3 +141,10 @@ and team, and the sync button beside it is the phone's own sheet. Status lines (
 stand just above the strip. The iPad opens on the first view its holder draws; the other views stay open and drawable.
 The X1's device says which trip it is on with each ping, and a device getting ready to join takes that trip (`joinTrip`);
 one already on a trip is never moved. Sync is still asked for by hand (the X1's device taps Sync).
+
+## L R U D is off in the cave unless asked for (Nathan, 2026-12-31)
+
+The X1 shoots legs and splays, and the splays are the walls, so the L R U D fields only took room from the sketch. They are
+off by default on the iPad and the phone; Settings has "L R U D in the cave" (`inCaveWalls`). They show by themselves while
+the survey needs them: the Manual standard, or shots taken as walls (`showWalls`, `lib/survey.svelte.ts`). Without them the
+strip is one row held upright too.

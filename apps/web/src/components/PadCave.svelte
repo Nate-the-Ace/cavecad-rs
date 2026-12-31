@@ -29,7 +29,7 @@
   import { panelCommands } from '../lib/panel-commands.svelte';
   import { mapCommands } from '../lib/map-commands';
   import * as live from '../lib/survey.svelte';
-  import { survey } from '../lib/survey.svelte';
+  import { showWalls, survey } from '../lib/survey.svelte';
 
   let ready = $state(false);
   let symbols = $state<SymbolDef[]>([]);
@@ -62,6 +62,8 @@
 
   /** Settings > Display > Button text in the cave: off, every bar closes up around icons of the same size. */
   const icons = $derived(!option('inCaveText', true));
+
+  const walls = $derived(showWalls());
 
   let menu = $state<'' | 'lines' | 'symbols'>('');
   const FIXED = ['wall', 'ledge', 'stone', 'eraser', DANGER];
@@ -115,7 +117,7 @@
 </script>
 
 <div class="back" class:open={padCave.open} style="--slide: {SLIDE_MS}ms"></div>
-<div class="pad" class:open={padCave.open} class:icons style="--slide: {SLIDE_MS}ms">
+<div class="pad" class:open={padCave.open} class:icons class:one={!walls} style="--slide: {SLIDE_MS}ms">
   <header>
     {#if past}
     <span class="names past">
@@ -194,7 +196,7 @@
   {/if}
 
   <div class="status"><PhoneTripStatus /></div>
-  <div class="strip"><PhoneSurveyCard strip {icons} /></div>
+  <div class="strip"><PhoneSurveyCard strip {icons} {walls} /></div>
 </div>
 
 <style>
@@ -271,10 +273,10 @@
 
   /* held upright the tools stay in the same dock (Nathan, 2026-12-31); only the strip takes a second row */
   @media (orientation: portrait) {
-    .pad { --strip: calc(2 * var(--bar) + 2px); }
+    .pad:not(.one) { --strip: calc(2 * var(--bar) + 2px); }
   }
   @media (max-width: 900px) { .test { display: none; } }
   @media (orientation: portrait) and (min-width: 800px) {
-    .icons { --strip: calc(var(--bar) + 1px); }
+    .pad.icons { --strip: calc(var(--bar) + 1px); }
   }
 </style>

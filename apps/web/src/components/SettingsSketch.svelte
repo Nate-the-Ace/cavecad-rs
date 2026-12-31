@@ -36,6 +36,7 @@
 <div class="set">
   <div class="ticks">
     <label class="chk"><input type="checkbox" checked={phonePrefs.liveStrip} onchange={(e) => setLiveStrip(e.currentTarget.checked)} /> Live shot strip</label>
+    <label class="chk"><input type="checkbox" checked={option('inCaveWalls', false)} onchange={(e) => setOption('inCaveWalls', e.currentTarget.checked)} /> L R U D in the cave</label>
     <label class="chk"><input type="checkbox" checked={option(PHONE_GUIDES, true)} onchange={(e) => setOption(PHONE_GUIDES, e.currentTarget.checked)} /> Wall guides from clips</label>
     {#each toggles as d (d.id)}
       <label class="chk"><input type="checkbox" checked={option(d.id, d.default)} onchange={(e) => setOption(d.id, e.currentTarget.checked)} /> {d.label}</label>

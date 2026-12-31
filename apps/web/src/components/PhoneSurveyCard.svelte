@@ -21,9 +21,9 @@
   import { parseAngle } from '../lib/cave-mode';
   import { flushWalls, pendingWalls, setWall, stationOf, wallsFor } from '../lib/pending-walls.svelte';
 
-  /** `strip`: all of it in one row, for the iPad in the cave (components/PadCave.svelte, which shows the names). `icons`: no
+  /** `walls`: L R U D (Settings > Display; the X1's splays are the walls, so it is off unless asked for). `strip`: all of it in one row, for the iPad in the cave (components/PadCave.svelte, which shows the names). `icons`: no
    *  button text, closed up around the icons. */
-  let { strip = false, icons = false }: { strip?: boolean; icons?: boolean } = $props();
+  let { strip = false, icons = false, walls = true }: { strip?: boolean; icons?: boolean; walls?: boolean } = $props();
 
   let open = $state(true);
   const linked = $derived(isLinked(survey.status));
@@ -192,7 +192,7 @@
 {/snippet}
 
 {#if strip}
-<section class="pad" class:icons aria-label="Survey">
+<section class="pad" class:icons class:one={!walls} aria-label="Survey">
   {#if past}
     {#if review.error}<div class="up"><p class="msg">{review.error}</p></div>{/if}
   {:else if typed || survey.status === 'lost' || survey.sweep || held || survey.stored.length || survey.message}
@@ -211,9 +211,9 @@
     <label class="big" class:flash class:typed><input bind:value={compass} inputmode="decimal" placeholder="—" oninput={markTyped} onfocus={selectAll} onkeydown={enterAdd} aria-label="Compass" /><i>°</i></label>
     <label class="big" class:flash class:typed><input bind:value={clino} inputmode="decimal" placeholder="—" oninput={markTyped} onfocus={selectAll} onkeydown={enterAdd} aria-label="Clino" /><i>°</i></label>
     {/if}
-    {#each SIDES as s (s)}
+    {#if walls}{#each SIDES as s (s)}
       <span class="wall" class:waiting><LengthField id="strip-{s}" bind:value={wallInput[s]} min={0} prefix={SIDE_LETTER[s]} name="{s} wall at {wallsAt}" /></span>
-    {/each}
+    {/each}{/if}
   </div>
   <div class="acts">
     <CameraButton strip station={pastStation} scope="notebook" mode="photo" label="Photo" />
@@ -261,11 +261,11 @@
       <label><input bind:value={clino} inputmode="decimal" placeholder="—" oninput={markTyped} onfocus={selectAll} onkeydown={enterAdd} aria-label="Clino" /><span>Clino</span></label>
     </div>
     {@render alerts()}
-    <div class="lrud" class:waiting role="group" aria-label="Passage at {wallsAt || 'this station'}">
+    {#if walls}<div class="lrud" class:waiting role="group" aria-label="Passage at {wallsAt || 'this station'}">
       {#each SIDES as s (s)}
         <span class="lr"><LengthField id="card-{s}" bind:value={wallInput[s]} min={0} prefix={SIDE_LETTER[s]} name="{s} wall at {wallsAt}" /></span>
       {/each}
-    </div>
+    </div>{/if}
     <div class="media" aria-label="At {survey.standing || survey.state.from}">
       <span class="mb"><CameraButton scope="notebook" mode="photo" label="Photo" /></span>
       <span class="mb"><CameraButton scope="notebook" mode="clip" label="Clip" /></span>
@@ -386,6 +386,14 @@
     .icons .acts > :global(.cam), .icons .acts > :global(.note), .icons .acts > .act { flex: 1 1 44px; }
     .icons .next, .icons .ahead { flex: 2 2 88px; }
     .icons .ahead .next { flex: 1; }
+  }
+  /* with no walls it all fits one row held upright too, on every iPad */
+  @media (orientation: portrait) {
+    .pad.one { flex-direction: row; }
+    .one .nums { flex: 1; border-bottom: 0; }
+    .one .acts > :global(.cam), .one .acts > :global(.note), .one .acts > .act { flex: 0 0 62px; }
+    .one.icons .acts > :global(.cam), .one.icons .acts > :global(.note), .one.icons .acts > .act { flex: 0 0 44px; }
+    .one .next, .one .ahead { flex: none; }
   }
   /* no button text on the 11 and 13 inch held upright: one row. The walls leave their unit to the tape. */
   @media (orientation: portrait) and (min-width: 800px) {

@@ -18,7 +18,7 @@
   import { cave } from '../lib/cave.svelte';
   import { phone } from '../lib/phone.svelte';
   import * as live from '../lib/survey.svelte';
-  import { survey } from '../lib/survey.svelte';
+  import { showWalls, survey } from '../lib/survey.svelte';
     import { caveMode, crew, endCaveMode, showView } from '../lib/cave-mode.svelte';
   import { DRAW_NAME, DRAW_VIEW, HOLD_MS, viewsOf, type Draw } from '../lib/cave-mode';
 
@@ -89,7 +89,7 @@
   <PhoneTripStatus />
   <div class="sketch"><PhoneSketch {drawing} live={false} caveBar /></div>
 
-  {#if caveMode.primary}<PhoneSurveyCard />{:else if !mine.length}
+  {#if caveMode.primary}<PhoneSurveyCard walls={showWalls()} />{:else if !mine.length}
     <!-- a phone that draws nothing: Photo, Clip, Note and Danger at the standing station -->
     <div class="mediabar" aria-label="At {survey.standing || survey.state.from || 'the standing station'}">
       <span class="mb"><CameraButton scope="notebook" mode="photo" label="Photo" /></span>

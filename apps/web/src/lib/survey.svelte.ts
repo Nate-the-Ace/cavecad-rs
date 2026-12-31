@@ -4,7 +4,7 @@
 // transport to write back, and a snapshot of the session. This file keeps the connection (the transport or the
 // simulator), the three timers the engine cannot keep (it has no clock), and a copy of the snapshot for Svelte.
 
-import { cave, changed, focusStation } from './cave.svelte';
+import { cave, changed, focusStation, option } from './cave.svelte';
 import { engine, loadEngine } from './engine';
 import { WebBleInstrument } from './instrument/webble';
 import { followLog, placeFeatures, resetMarks } from './x1-marks.svelte';
@@ -511,6 +511,9 @@ export function reloadSurveyPrefs() {
 
 // ---- what the surveyor does ----
 
+/** L R U D fields in the cave (Nathan, 2026-12-31): the X1's splays are the walls, so they are there only when asked for
+ *  (Settings), or while the survey itself needs them: the Manual standard, or shots taken as walls. */
+export const showWalls = (): boolean => option('inCaveWalls', false) || survey.standard === 'manual' || survey.state.mode === 'lrud';
 export const setMode = (mode: SessionState['mode']) => void apply(engine.surveySetMode(mode));
 export function setBacksights(on: boolean) {
   keep(SURVEY_BACKSIGHTS_KEY, on ? '1' : '0');

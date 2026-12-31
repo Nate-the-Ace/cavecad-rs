@@ -98,6 +98,7 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
   let wide0 = innerWidth;
   let turnedAt = -Infinity;
   const textWas = option('inCaveText', true);
+  const wallsWas = option('inCaveWalls', false);
   const int = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
   const pick = <T,>(list: readonly T[]): T => list[Math.floor(rnd() * list.length)];
 
@@ -410,7 +411,8 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
       if (rnd() < 0.7) tap(tabs[0]);
     }],
     ['button text', 2, async () => {
-      setOption('inCaveText', !option('inCaveText', true));
+      if (rnd() < 0.5) setOption('inCaveText', !option('inCaveText', true));
+      else setOption('inCaveWalls', !option('inCaveWalls', false));
       // the Map takes its new room when the page is next laid out, however long that frame takes
       for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(r));
     }],
@@ -549,6 +551,7 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
     changed();
   }
   setOption('inCaveText', textWas);
+  setOption('inCaveWalls', wallsWas);
   log(`in-cave: DONE ${JSON.stringify(report)}`);
   return report;
 }

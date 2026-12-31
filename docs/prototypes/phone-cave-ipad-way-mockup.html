@@ -24,7 +24,7 @@ button{font:inherit;color:inherit;cursor:pointer}svg.i{width:22px;height:22px;fi
 .shelf{position:absolute;top:0;right:46px;width:260px;background:var(--panel);border:1px solid var(--line);border-top:0;overflow:hidden;transform-origin:right}.words .shelf{right:68px}.R .shelf{right:auto;left:46px}.R.words .shelf{left:68px}
 .shelf div.c{height:44px;padding:0 12px;display:flex;align-items:center;justify-content:space-between;font-size:18px;border-top:1px solid var(--line)}.shelf .g{display:grid;grid-template-columns:repeat(4,1fr);overflow:hidden}.shelf .g i{height:62px;display:grid;place-items:center;font:13px/1 system-ui;border:1px solid transparent}.shelf .g svg{width:28px;height:28px;stroke:currentColor;fill:none;stroke-width:1.8}.shelf .g .on{color:var(--accent);border-color:var(--accent)}
 .strip{flex:none;background:var(--panel);border-top:1px solid var(--line);padding-bottom:26px;z-index:3}.row{display:flex;height:46px;border-top:1px solid var(--line)}.row:first-child{border:0}.row>*{flex:1;border:0;border-left:1px solid var(--line);background:none;display:flex;align-items:center;justify-content:center;gap:5px;font-size:21px;font-weight:700;font-variant-numeric:tabular-nums;padding:0}.row>:first-child{border:0}.row small{color:var(--muted);font-weight:400;font-size:15px}.row.a>*{font-size:25px}.row.b>*{justify-content:space-between;padding:0 8px}
-.row .nx{flex:2;background:var(--accent);font-size:20px}.past .row.a b{color:var(--warn)}.row b{font-weight:700}.flash{background:var(--accent-bg)!important}
+.row.b{display:none}.lrud .row.b{display:flex}.row .nx{flex:2;background:var(--accent);font-size:20px}.past .row.a b{color:var(--warn)}.row b{font-weight:700}.flash{background:var(--accent-bg)!important}
 .chip{display:none;position:absolute;left:8px;bottom:32px;height:44px;padding:0 12px;align-items:center;gap:12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:20px;font-weight:700}.chip small{color:var(--muted);font-weight:400}.nox1 .strip{display:none}.nox1 .chip{display:flex}.nox1 .bt{display:none}
 .tap{position:absolute;width:44px;height:44px;margin:-22px;border-radius:50%;border:3px solid #fff;background:#fff3;pointer-events:none;z-index:9;opacity:0}
 .q{padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);margin:8px 0}
@@ -34,7 +34,8 @@ button{font:inherit;color:inherit;cursor:pointer}svg.i{width:22px;height:22px;fi
 <div class="set" id="jump"><button data-t="0">Leg</button><button data-t="6">Wall</button><button data-t="11.4">Symbol</button><button data-t="17">Look back</button><button data-t="21.4">Compass</button></div>
 <div class="set" id="hand"><button data-c="" class="on">Left-handed</button><button data-c="R">Right-handed</button></div>
 <div class="set" id="txt"><button data-c="" class="on">Icons</button><button data-c="words">Icons and words</button></div>
-<div class="set" id="las"><button data-c="" class="on">X1 on this phone</button><button data-c="nox1">X1 on the iPad</button></div></div>
+<div class="set" id="las"><button data-c="" class="on">X1 on this phone</button><button data-c="nox1">X1 on the iPad</button></div>
+<div class="set" id="lr"><button data-c="" class="on">No L R U D</button><button data-c="lrud">L R U D</button></div></div>
 <div class="two"><figure><figcaption>Now<em id="s0"></em></figcaption><div class="dev" id="now"><img src="phone-cave-now.png" alt="The phone's in-cave screen today"></div></figure>
 <figure><figcaption>New<em id="s1"></em></figcaption><div class="dev"><div class="ph" id="ph">
 <div class="top"><span class="nm" id="nf"></span><svg class="i" style="width:14px"><use href="#chevron-right"/></svg><span class="nm" id="nt"></span><button class="vw">Plan <svg class="i"><use href="#chevron-down"/></svg></button><button class="bk" id="bk"></button><button class="sp" aria-label="Undo"><svg class="i"><use href="#undo-2"/></svg></button><button aria-label="Redo" style="opacity:.35"><svg class="i"><use href="#redo-2"/></svg></button><button class="ok" aria-label="Sync"><svg class="i"><use href="#arrow-left-right"/></svg></button><button class="ok bt" aria-label="X1 connected"><svg class="i"><use href="#bluetooth"/></svg></button><button id="out" aria-label="Out of cave"><svg class="i"><use href="#mountain"/></svg></button></div>
@@ -49,7 +50,8 @@ button{font:inherit;color:inherit;cursor:pointer}svg.i{width:22px;height:22px;fi
 <div class="q">1. Views: one button that opens Plan, Profile, Section (drawn), or three words as today with Undo and Redo moved into the dock?</div>
 <div class="q">2. Phone starts with icons only (drawn), or icons and words like the iPad?</div>
 <div class="q">3. End trip becomes the mountain, Out of cave: tap, then hold; this phone leaves the trip and syncs, and the others carry on. OK?</div>
-<div class="q">4. With the X1 on the iPad, the phone shows only the newest shot in a corner. Enough?</div></div>
+<div class="q">4. L R U D is off (drawn) and comes back with a switch in Settings. Off for everyone, whatever instrument they have?</div>
+<div class="q">5. With the X1 on the iPad, the phone shows only the newest shot in a corner. Enough?</div></div>
 <script>
 const $=i=>document.getElementById(i),ic=n=>`<svg class="i"><use href="#${n}"/></svg>`;
 // A14 stands at 206,340; the new leg goes to 262,236
@@ -82,6 +84,6 @@ function size(){$('s0').textContent='sketch '+Math.round(537/956*100)+'% of scre
 function play(v){on=v;$('go').innerHTML=v?ic('pause')+'Pause':ic('play')+'Play';last=performance.now();if(v)requestAnimationFrame(tick)}
 function tick(n){if(!on)return;T+=Math.min(.1,(n-last)/1000);last=n;if(T>27)T=0;draw();requestAnimationFrame(tick)}
 $('go').onclick=()=>play(!on);$('sc').oninput=e=>{play(false);T=+e.target.value;draw()};$('jump').onclick=e=>{if(e.target.dataset.t){T=+e.target.dataset.t;draw();play(true)}};
-for(const g of['hand','txt','las'])$(g).onclick=e=>{const b=e.target.closest('button');if(!b)return;for(const x of $(g).children){x.classList.toggle('on',x===b);if(x.dataset.c)$('ph').classList.toggle(x.dataset.c,x===b)}size();draw()};
+for(const g of['hand','txt','las','lr'])$(g).onclick=e=>{const b=e.target.closest('button');if(!b)return;for(const x of $(g).children){x.classList.toggle('on',x===b);if(x.dataset.c)$('ph').classList.toggle(x.dataset.c,x===b)}size();draw()};
 size();draw();play(location.hash!=='#hold'&&!matchMedia('(prefers-reduced-motion: reduce)').matches);window.seek=t=>{play(false);T=t;draw()};
 </script></body></html>
