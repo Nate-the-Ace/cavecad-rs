@@ -72,7 +72,7 @@ and its own commit. Tests are written first and seen to fail. Four pull requests
 **Files:** modify `lib/presence.svelte.ts`, `lib/presence-draw.ts`, `apps/server/src/presence.ts`, `panels/NotebookPanel.svelte`, `panels/ScansPanel.svelte`, the handbook.
 - [ ] Presence view `place`: page, pointer, loop being drawn, open sketch. An older server or app must ignore it.
 - [ ] Waiting count beside the Notebook's next station.
-- [ ] Remove Trim to outline and Align under map from Scans; the page opens in Trim & Place.
+- [ ] One panel called Scans replaces Trim & Place and the old Scans panel on the dock (spec, What leaves Scans; its own plan once the mockup is approved).
 - [ ] Two real browsers over the internet: story of the mockup end to end, page pictures arriving, one side offline. This was never covered by the proof.
 
 ## C. Old scans

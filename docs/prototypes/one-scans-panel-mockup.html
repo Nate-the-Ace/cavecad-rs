@@ -3,50 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>One scans panel mockup</title>
+<title>Scans panel mockup</title>
 <style>
-  :root { --bg:#161e25; --panel:#1e2730; --panel-2:#263340; --canvas:#243040; --line:#3b4a5a; --text:#dbe3ea; --strong:#fff; --muted:#a3b1bf; --accent:#4590ff; --accent-bg:#2b4a78; --warn:#f0b04a; --ok:#5fc58a; --hover:#2c3b4c; --danger:#ff8a75; }
-  .light { --bg:#f4f5f7; --panel:#fff; --panel-2:#eceef2; --canvas:#f7f8fa; --line:#d9dce3; --text:#1b1f27; --strong:#0d1017; --muted:#667085; --accent:#2563eb; --accent-bg:#e6eefc; --warn:#a15c00; --ok:#2f7d4f; --hover:#e6eefc; --danger:#c2331f; }
+  :root { --bg:#151f28; --panel:#1b2733; --panel-2:#213040; --line:#374d62; --text:#ecf5fe; --strong:#fff; --muted:#a9b8c6; --dim:#788ca1; --accent:#188cff; --accent-bg:#2e455c; --field:#121a21; --danger:#ff7b6b; --warn:#f0b24a; --ok:#5fc58a;
+    --row:26px; --fs:13px; --fs-num:14px; --tabs-h:38px; --ribbon-name:19px; --tab:30px; --lit:inset 0 0 0 2px var(--accent); }
+  .light { --bg:#e6ebf0; --panel:#f3f6f9; --panel-2:#d3dbe3; --line:#c8d1da; --text:#172636; --strong:#0b1722; --muted:#495c6e; --dim:#95a3b1; --accent-bg:#dde8f4; --field:#fff; --danger:#c2331f; --warn:#a15c00; --ok:#22713f; }
+  .roomy { --row:32px; --fs:14px; --fs-num:16px; --tabs-h:42px; --ribbon-name:20px; --tab:36px; } .touch { --row:40px; --fs:15px; --fs-num:17px; --tabs-h:46px; --ribbon-name:20px; --tab:40px; }
   * { box-sizing:border-box; } [hidden] { display:none !important; }
-  body { margin:0; background:var(--bg); color:var(--text); font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; padding:16px 20px 60px; }
-  h1 { font-size:18px; margin:0 0 10px; color:var(--strong); } h2 { font-size:14px; margin:26px 0 8px; color:var(--strong); }
-  ol { max-width:92ch; padding-left:20px; margin:0; } li { margin:7px 0; }
-  svg.i { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
-  button,select,input { font:12px system-ui,-apple-system,sans-serif; color:var(--text); background:var(--panel-2); border:1px solid var(--line); border-radius:7px; height:24px; padding:0 8px; }
-  button { cursor:pointer; display:inline-flex; align-items:center; gap:5px; white-space:nowrap; } button:hover:not(:disabled) { background:var(--hover); } button:disabled,select:disabled { opacity:.4; cursor:default; }
-  :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
-  .bar { display:flex; align-items:center; gap:8px; margin:0 0 12px; flex-wrap:wrap; } .bar button { height:28px; } .bar b { font-weight:500; color:var(--muted); margin-left:8px; } .bar b:first-child { margin-left:0; }
-  .seg { display:inline-flex; } .seg button { border-radius:0; margin-left:-1px; } .seg button:first-child { border-radius:7px 0 0 7px; } .seg button:last-child { border-radius:0 7px 7px 0; } .seg .on { background:var(--accent-bg); color:var(--strong); border-color:var(--accent); }
-  .app { border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--panel); position:relative; }
-  .tabs { display:flex; gap:4px; padding:8px 10px 0; background:var(--panel); } .tabs span { padding:6px 14px; border-radius:7px 7px 0 0; color:var(--muted); } .tabs .on { background:var(--accent-bg); color:var(--strong); box-shadow:inset 0 2px 0 var(--accent); }
-  .ribbon { display:flex; height:98px; border-block:1px solid var(--line); padding:8px 0; overflow:hidden; }
-  .grp { display:flex; flex-direction:column; padding:0 14px; border-right:1px solid var(--line); } .grp .body { height:59px; display:flex; flex-direction:column; justify-content:center; gap:4px; } .grp .name { height:20px; line-height:20px; text-align:center; font-size:11.5px; color:var(--muted); } .grp button,.grp select { height:22px; background:none; } .grp button.on { background:var(--accent-bg); border-color:var(--accent); } .grp button:hover:not(:disabled) { background:var(--panel-2); }
-  .r { display:flex; align-items:center; gap:6px; white-space:nowrap; } .r input[type=checkbox] { height:auto; margin:0; } .sq { width:26px; padding:0; justify-content:center; }
-  .dock { display:flex; height:620px; } .left { display:flex; flex-direction:column; min-width:0; flex:none; } .ptab { height:34px; padding:0 10px; display:flex; align-items:center; gap:14px; background:var(--bg); color:var(--muted); flex:none; } .ptab b { font-weight:500; color:var(--strong); height:100%; display:flex; align-items:center; border-bottom:2px solid var(--accent); }
-  .grip { width:7px; flex:none; background:var(--line); cursor:col-resize; touch-action:none; } .grip:hover { background:var(--accent); }
-  .right { flex:1; min-width:0; display:flex; flex-direction:column; overflow:hidden; } .nb { padding:8px 12px; color:var(--muted); font-size:12px; overflow:hidden; } .nb table { border-collapse:collapse; width:100%; } .nb th { font-weight:500; text-align:left; padding:5px 8px; } .nb td { padding:5px 8px; border-top:1px solid var(--line); color:var(--text); white-space:nowrap; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; padding:14px 18px 60px; }
+  h1 { font-size:18px; margin:0 0 10px; color:var(--strong); } h2 { font-size:15px; margin:26px 0 8px; color:var(--strong); } ol { max-width:92ch; padding-left:20px; margin:0; } li { margin:7px 0; }
+  svg.i { width:15px; height:15px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; } .touch svg.i { width:18px; height:18px; }
+  button,select,input { font:inherit; font-size:var(--fs); color:var(--text); background:none; border:0; border-radius:0; height:var(--row); padding:0 10px; margin:0; }
+  button { cursor:pointer; display:inline-flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap; } button:hover:not(:disabled) { background:var(--panel-2); } button:disabled,select:disabled { opacity:.4; cursor:default; } select option { background:var(--panel); color:var(--text); }
+  button.on,button.go { background:var(--accent); color:#fff; } button.on:hover:not(:disabled),button.go:hover:not(:disabled) { background:var(--accent); filter:brightness(1.08); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  .try { display:flex; align-items:center; gap:8px 14px; margin:0 0 12px; flex-wrap:wrap; font-size:13px; } .try b { font-weight:500; color:var(--muted); margin-right:6px; } .seg { display:inline-flex; border:1px solid var(--line); vertical-align:middle; } .seg button { height:28px; font-size:13px; } .seg button+button { border-left:1px solid var(--line); }
+  .app { border:1px solid var(--line); overflow:hidden; background:var(--panel); font-size:var(--fs); position:relative; }
+  .tabs { display:flex; height:var(--tabs-h); background:var(--bg); box-shadow:inset 0 -1px 0 var(--line); } .tabs>span { display:flex; align-items:center; padding:0 18px; border-right:1px solid var(--line); font-weight:600; font-size:calc(var(--fs) + 2px); color:var(--muted); box-shadow:inset 0 -1px 0 var(--line); } .tabs>span.on { background:var(--panel); color:var(--strong); box-shadow:inset 0 3px 0 var(--accent); }
+  .acct { margin-left:auto; display:flex; align-items:center; } .acct .sw { display:flex; height:100%; } .acct .sw span { display:flex; align-items:center; gap:6px; padding:0 12px; font-weight:600; color:var(--muted); border-left:1px solid var(--line); } .acct .sw .on { background:var(--accent); color:#fff; } .face { width:26px; height:26px; margin:0 10px; border-radius:50%; background:#2fb866; color:#fff; display:grid; place-items:center; font-size:13px; font-weight:600; }
+  .ribbon { display:flex; height:calc(2*var(--row) + 1px + var(--ribbon-name)); border-bottom:1px solid var(--line); overflow:hidden; } .grp { border-right:1px solid var(--line); flex:none; } .grp .r { display:flex; height:var(--row); } .grp .r+.r { border-top:1px solid var(--line); height:calc(var(--row) + 1px); } .grp .r>* { flex:1 1 auto; } .grp .r>*+* { border-left:1px solid var(--line); } .grp .name { height:var(--ribbon-name); line-height:var(--ribbon-name); font-size:13px; text-align:center; color:var(--muted); }
+  .icons .ribbon button:has(svg) span { display:none; } .icons .ribbon button:has(svg) { padding:0 11px; }
+  .dock { display:flex; height:640px; } .cell { display:flex; flex-direction:column; min-width:0; min-height:0; } .ptabs { height:var(--tab); display:flex; flex:none; background:var(--bg); box-shadow:inset 0 -1px 0 var(--line); } .ptabs span { display:flex; align-items:center; gap:7px; padding:0 12px; font-weight:600; color:var(--muted); border-right:1px solid var(--line); box-shadow:inset 0 -1px 0 var(--line); } .ptabs .on { background:var(--panel); color:var(--strong); box-shadow:inset 0 3px 0 var(--line); } .cell.act .ptabs .on { box-shadow:inset 0 3px 0 var(--accent); } .ptabs.can .on { background:var(--panel-2); }
+  .grip { width:5px; flex:none; background:var(--line); cursor:col-resize; touch-action:none; } .grip:hover { background:var(--accent); } .rt { flex:1; } .rt>.cell { flex:1; } .rt>.cell+.cell { border-top:1px solid var(--line); } .canvas { flex:1; min-height:0; width:100%; background:var(--panel-2); touch-action:none; }
+  .nb { overflow:hidden; } .nb table,.dlg table { border-collapse:collapse; width:100%; } .nb th,.dlg th { font-weight:600; text-align:left; font-size:13px; color:var(--muted); padding:4px 10px; } .nb td { border-top:1px solid var(--line); border-right:1px solid var(--line); height:var(--row); padding:0 10px; font-size:var(--fs-num); font-weight:600; font-variant-numeric:tabular-nums; }
 
-  .panel { flex:1; min-height:0; position:relative; display:grid; grid-template-columns:236px minmax(0,1fr) minmax(230px,32%); outline:none; }
-  .panel.noview { grid-template-columns:236px minmax(0,1fr); } .panel.noview .result { display:none; }
-  .panel.mid { grid-template-columns:216px minmax(0,1fr); grid-template-rows:minmax(0,3fr) minmax(0,2fr); } .panel.mid.noview { grid-template-rows:minmax(0,1fr); } .panel.mid .result { grid-column:1/3; border-left:0; border-top:1px solid var(--line); }
-  .panel.slim { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) minmax(0,38%); } .panel.slim.noview { grid-template-rows:minmax(0,1fr); } .panel.slim .result { border-left:0; border-top:1px solid var(--line); }
-  .panel.slim .side { position:absolute; z-index:6; left:8px; top:40px; width:min(300px,calc(100% - 16px)); bottom:12px; border:1px solid var(--line); border-radius:9px; background:var(--panel); box-shadow:0 8px 26px #0008; } .panel.slim:not(.open) .side { display:none; }
-  .panel:not(.slim) .pick { display:none; }
-  .side { display:flex; flex-direction:column; border-right:1px solid var(--line); min-height:0; min-width:0; } .side .top { display:flex; gap:5px; padding:7px 7px 5px; } .find { position:relative; flex:1; min-width:0; } .find input { width:100%; padding-left:26px; background:var(--bg); } .find svg { position:absolute; left:7px; top:5px; color:var(--muted); }
-  .list { flex:1; overflow:auto; padding:0 5px 6px; } .list > button { width:100%; min-height:26px; height:auto; padding:3px 6px; background:none; border-color:transparent; border-radius:5px; text-align:left; gap:6px; } .list > button:hover { background:var(--hover); }
-  .nm { min-width:0; overflow:hidden; text-overflow:ellipsis; } .end { margin-left:auto; display:inline-flex; align-items:center; gap:5px; color:var(--muted); font-size:11px; flex:none; } .list .fd { color:var(--strong); } .list .pg { padding-left:20px; } .list .pg.sel { background:var(--accent-bg); } .list .pg.on { background:var(--accent-bg); color:var(--strong); box-shadow:inset 3px 0 0 var(--accent); } .list .sk { padding-left:40px; font-size:12px; } .list .sk.on { border-color:var(--accent); } .list .hid .nm { opacity:.65; }
-  .list .pg .nm { flex:1 1 72px; } .trip { border:1px solid var(--line); border-radius:8px; padding:0 6px; font-size:10.5px; line-height:15px; max-width:84px; overflow:hidden; text-overflow:ellipsis; }
-  .ok { color:var(--ok); } .warn { color:var(--warn); } .muted { color:var(--muted); } .danger { color:var(--danger); }
-  .foot { border-top:1px solid var(--line); padding:6px 9px; display:flex; align-items:center; gap:6px; font-size:12px; } .foot button { margin-left:auto; height:22px; } .none { padding:10px; color:var(--muted); text-align:center; }
-  .view { position:relative; overflow:hidden; background:var(--bg); min-width:0; min-height:0; } .view > svg.page { position:absolute; inset:0; width:100%; height:100%; } .vb { position:absolute; left:8px; right:8px; top:8px; display:flex; gap:5px; pointer-events:none; } .vb > * { pointer-events:auto; } .pick { max-width:190px; } .vb .last { margin-left:auto; }
-  .vb button:disabled { opacity:1; color:color-mix(in srgb,var(--muted) 55%,var(--panel-2)); }
-  .sketch { cursor:pointer; } .card { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); background:var(--panel); border:1px solid var(--accent); border-radius:9px; padding:8px; box-shadow:0 6px 20px #0008; display:flex; flex-direction:column; gap:7px; width:max-content; max-width:calc(100% - 16px); } .card .r { flex-wrap:wrap; } .chip { display:inline-flex; align-items:center; gap:4px; height:22px; padding:0 9px; border:1px solid var(--line); border-radius:11px; } .go { background:var(--accent); border-color:var(--accent); color:#fff; } .go:hover:not(:disabled) { background:var(--accent); filter:brightness(1.1); }
-  .result { border-left:1px solid var(--line); display:flex; flex-direction:column; min-width:0; min-height:0; } .result .rt { display:flex; gap:12px; padding:7px 10px; color:var(--muted); border-bottom:1px solid var(--line); } .result .rt b { color:var(--strong); font-weight:500; } .result svg.map { flex:1; min-height:0; width:100%; background:var(--canvas); }
-  .empty { position:absolute; inset:0; z-index:7; display:grid; place-items:center; background:var(--panel); } .empty button { height:38px; padding:0 18px; font-size:13px; }
-  .drop { position:absolute; inset:6px; z-index:8; border:2px dashed var(--accent); border-radius:10px; background:color-mix(in srgb,var(--accent-bg) 82%,transparent); display:grid; place-items:center; font-size:16px; color:var(--strong); pointer-events:none; }
-  .menu { position:fixed; z-index:30; min-width:200px; background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:5px; box-shadow:0 10px 30px #0009; } .menu .what { padding:3px 8px 5px; color:var(--muted); font-size:11.5px; max-width:240px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .menu button { width:100%; border:0; background:none; height:27px; } .menu button:hover { background:var(--hover); } .menu button.danger { color:var(--danger); } .menu hr { border:0; border-top:1px solid var(--line); margin:4px 0; }
-  .veil { position:fixed; inset:0; z-index:29; } .veil.dim { background:#0007; display:grid; place-items:center; } .dlg { background:var(--panel); border:1px solid var(--line); border-radius:11px; padding:16px; width:min(560px,calc(100vw - 30px)); box-shadow:0 14px 40px #000a; } .dlg h3 { margin:0 0 10px; font-size:15px; font-weight:600; color:var(--strong); } .dlg .r { justify-content:flex-end; margin-top:14px; } .dlg .r button { height:28px; } .dlg table { width:100%; border-collapse:collapse; } .dlg th { text-align:left; font-weight:500; color:var(--muted); padding:4px 8px; } .dlg td { padding:4px 8px; border-top:1px solid var(--line); } .dlg td button { height:22px; } .kill { background:var(--danger); border-color:var(--danger); color:#1b1210; } .light .kill { color:#fff; } .kill:hover:not(:disabled) { background:var(--danger); filter:brightness(1.08); }
-  .toast { position:absolute; left:50%; bottom:14px; transform:translateX(-50%); z-index:9; display:flex; align-items:center; gap:10px; background:var(--panel-2); border:1px solid var(--line); border-radius:9px; padding:7px 8px 7px 13px; box-shadow:0 6px 20px #0008; white-space:nowrap; }
+  .panel { flex:1; min-height:0; position:relative; display:grid; grid-template-columns:var(--side) minmax(0,1fr); --side:256px; outline:none; } .touch .panel { --side:300px; } .panel.slim { grid-template-columns:minmax(0,1fr); }
+  .side { display:flex; flex-direction:column; border-right:1px solid var(--line); min-height:0; min-width:0; background:var(--panel); } .panel.slim .side { position:absolute; z-index:6; left:0; top:calc(var(--row) + 5px); width:min(320px,100%); bottom:0; border-top:1px solid var(--line); box-shadow:8px 0 26px #0007; } .panel.slim:not(.open) .side { display:none; }
+  .find { position:relative; display:flex; flex:none; border-bottom:1px solid var(--line); background:var(--field); } .find input { flex:1; min-width:0; height:calc(var(--row) + 4px); padding-left:32px; font-size:calc(var(--fs) + 1px); } .find>svg { position:absolute; left:10px; top:50%; transform:translateY(-50%); color:var(--muted); }
+  .list { flex:1; overflow:auto; } .list button { width:100%; height:auto; min-height:calc(var(--row) + 1px); padding:2px 10px; justify-content:flex-start; text-align:left; border-bottom:1px solid var(--line); } .nm { min-width:0; overflow:hidden; text-overflow:ellipsis; } .end { margin-left:auto; display:inline-flex; align-items:center; gap:7px; color:var(--muted); font-size:13px; flex:none; font-variant-numeric:tabular-nums; }
+  .list button.on:hover:not(:disabled) { background:var(--accent-bg); filter:none; }
+  .list .fd { background:var(--bg); font-weight:600; } .list .pg { padding-left:22px; } .list .pg.sel { background:var(--accent-bg); } .list .pg.on { background:var(--accent-bg); color:var(--strong); font-weight:600; box-shadow:var(--lit); } .list .sk { padding-left:44px; } .list .sk.on { background:var(--accent-bg); } .list .hid .nm { opacity:.7; } .ok { color:var(--ok); } .warn { color:var(--warn); } .muted { color:var(--muted); }
+  .foot { display:flex; align-items:center; flex:none; border-top:1px solid var(--line); height:calc(var(--row) + 5px); padding-left:10px; gap:7px; white-space:nowrap; } .foot button { margin-left:auto; height:100%; border-left:1px solid var(--line); font-weight:600; } .none { padding:12px; color:var(--muted); text-align:center; }
+  .view { position:relative; overflow:hidden; background:var(--bg); min-width:0; min-height:0; } .view>svg.page { position:absolute; inset:0; width:100%; height:100%; touch-action:none; user-select:none; -webkit-user-select:none; } .strip { position:absolute; left:0; top:0; display:flex; max-width:100%; background:var(--panel); border-right:1px solid var(--line); border-bottom:1px solid var(--line); } .strip button { height:calc(var(--row) + 4px); min-width:38px; } .strip button+button { border-left:1px solid var(--line); } .strip button:disabled { opacity:1; color:var(--dim); } .strip .pick { font-weight:600; max-width:210px; } .panel:not(.slim) .pick { display:none; }
+  .sketch { cursor:pointer; } .pin { cursor:grab; } .card { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); background:var(--panel); border:1px solid var(--accent); box-shadow:0 6px 22px #0008; width:max-content; max-width:calc(100% - 16px); } .card .r { display:flex; flex-wrap:wrap; align-items:stretch; min-height:calc(var(--row) + 4px); } .card .r+.r { border-top:1px solid var(--line); } .card .r>* { display:flex; align-items:center; gap:6px; padding:0 11px; min-height:calc(var(--row) + 4px); } .card .r>*+* { border-left:1px solid var(--line); } .card .r>:last-child { margin-left:auto; } .st { font-size:calc(var(--fs) + 2px); font-weight:600; } .card button { font-weight:600; }
+  .empty { position:absolute; inset:0; z-index:7; display:grid; place-items:center; background:var(--panel); } .empty button { height:46px; padding:0 22px; font-size:16px; font-weight:600; }
+  .drop { position:absolute; inset:0; z-index:8; box-shadow:inset 0 0 0 3px var(--accent); background:color-mix(in srgb,var(--accent-bg) 80%,transparent); display:grid; place-items:center; font-size:20px; font-weight:600; color:var(--strong); pointer-events:none; }
+  .menu { position:fixed; z-index:30; min-width:210px; background:var(--panel); border:1px solid var(--line); box-shadow:0 10px 30px #0009; font-size:var(--fs); } .menu .what { padding:5px 12px; color:var(--muted); font-size:13px; max-width:280px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; border-bottom:1px solid var(--line); } .menu button { width:100%; justify-content:flex-start; padding:0 12px; height:calc(var(--row) + 3px); font-size:calc(var(--fs) + 1px); } .menu button+button { border-top:1px solid var(--line); } .menu button:hover { background:var(--accent-bg); } .menu button.danger { color:var(--danger); } .menu hr { border:0; border-block:1px solid var(--line); height:5px; background:var(--bg); margin:0; }
+  .veil { position:fixed; inset:0; z-index:29; } .veil.dim { background:#0008; display:grid; place-items:center; } .dlg { background:var(--panel); border:1px solid var(--line); width:min(600px,calc(100vw - 30px)); box-shadow:0 14px 40px #000a; font-size:calc(var(--fs) + 1px); } .dlg h3 { margin:0; padding:9px 14px; font-size:18px; font-weight:600; color:var(--strong); border-bottom:1px solid var(--line); } .dlg .txt { padding:12px 14px; } .dlg .btns { display:flex; justify-content:flex-end; border-top:1px solid var(--line); } .dlg .btns button { height:calc(var(--row) + 10px); padding:0 18px; font-weight:600; border-left:1px solid var(--line); } .dlg td { border-top:1px solid var(--line); height:calc(var(--row) + 4px); padding:0 14px; } .dlg th { padding:4px 14px; } .dlg td:last-child { padding:0; border-left:1px solid var(--line); width:1%; } .dlg td button { width:100%; height:calc(var(--row) + 4px); } .dlg .kill { background:var(--danger); color:#1b1210; } .light .dlg .kill { color:#fff; } .dlg .kill:hover { background:var(--danger); filter:brightness(1.08); }
+  .toast { position:absolute; left:50%; bottom:12px; transform:translateX(-50%); z-index:9; display:flex; align-items:center; background:var(--panel); border:1px solid var(--line); box-shadow:0 6px 20px #0008; white-space:nowrap; } .toast span { padding:0 14px; line-height:calc(var(--row) + 6px); } .toast button { height:calc(var(--row) + 6px); border-left:1px solid var(--line); font-weight:600; }
 </style>
 </head>
 <body>
@@ -64,38 +58,47 @@
   <symbol id="eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10 5.200A9 9 0 0 1 21 12a13 13 0 0 1-2 3M6 7a13 13 0 0 0-3 5 9 9 0 0 0 13 5"/></symbol><symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></symbol>
   <symbol id="undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3"/></symbol><symbol id="redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5M20 9H10a6 6 0 0 0 0 12h3"/></symbol><symbol id="fit" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol><symbol id="turn" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.500-5.800L20 8.500M20 3.500v5h-5"/></symbol>
   <symbol id="pane" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></symbol><symbol id="cloud" viewBox="0 0 24 24"><path d="M7 18a4.500 4.500 0 0 1-.5-9 6 6 0 0 1 11.400 1.600A3.800 3.800 0 0 1 17.500 18M12 21v-8M9 15.500l3-3 3 3"/></symbol><symbol id="gear" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+  <symbol id="cave" viewBox="0 0 24 24"><path d="M3 20 9 6l4 7 3-4 5 11z"/></symbol><symbol id="torch" viewBox="0 0 24 24"><path d="M7 3h10v4l-3 4v10h-4V11L7 7zM12 14v2"/></symbol><symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol><symbol id="many" viewBox="0 0 24 24"><path d="m3 6 2 2 3-4M3 14l2 2 3-4M12 6h9M12 14h9M12 20h9"/></symbol>
 </svg>
-<h1>One panel for scans: Trim &amp; Place does the page jobs too</h1>
-<div class="bar"><b>Show</b><button data-go="normal">Working cave</button><button data-go="moved">Survey moved</button><button data-go="empty">No scans yet</button><button data-go="drop">Drop 2 files on it</button><button data-go="watch">View only</button>
-  <b>Panel width</b><span class="seg" id="widths"><button data-w="1160">Wide</button><button data-w="780">Medium</button><button data-w="430">Slim</button></span><b>Colours</b><span class="seg" id="theme"><button data-th="dark">Dark</button><button data-th="light">Light</button></span></div>
+<h1>Scans: one panel, in the new look</h1>
+<div class="try" id="try"><span><b>Show</b><span class="seg"><button data-go="normal">Working cave</button><button data-go="moved">Survey moved</button><button data-go="empty">No scans yet</button><button data-go="drop">Drop 2 files</button><button data-go="watch">View only</button></span></span>
+<span><b>Beside it</b><span class="seg"><button data-side="both">Map and Notebook</button><button data-side="map">Map</button><button data-side="nb">Notebook</button><button data-side="none">Nothing</button></span></span>
+<span><b>Width</b><span class="seg"><button data-w="wide">Wide</button><button data-w="slim">Slim</button></span></span>
+<span><b>Size</b><span class="seg"><button data-size="">Compact</button><button data-size="roomy">Roomy</button><button data-size="touch">iPad</button></span></span>
+<span><b>Colours</b><span class="seg"><button data-th="">Dark</button><button data-th="light">Light</button></span></span><span><b>Button words</b><span class="seg"><button data-words="">On</button><button data-words="icons">Off</button></span></span></div>
 <div class="app" id="app"></div>
 <h2>What to try</h2>
 <ol>
-  <li>Right-click a page, a folder or a hidden page. Shift-click or ⌘-click picks several first.</li>
-  <li>Hide a page, then Undo. Open Hidden at the bottom of the list and bring one back.</li>
-  <li>Switch the list between folders and trips (List group). Search in either.</li>
-  <li>Open the page marked with the amber arrows: its survey moved. Accept it from the card.</li>
-  <li>Drag the divider, or press Slim: the list folds into the page's name. That is how it fits beside the Notebook in a saved layout.</li>
-  <li>The button at the top right of the page shows or hides the small Map.</li>
+  <li>Drag a station dot on the page. The Map panel follows as you drag. Close the Map (Beside it: Notebook) and Scans works the same without it.</li>
+  <li>Open Summer's page with C4 on it: one station only, so it is Estimated. Turn it by the round handle, in the Map panel.</li>
+  <li>Open Page 2.png under Fall and press Whole page is one sketch. Once it has stations, the page leaves its folder and moves under its trip.</li>
+  <li>Right-click a page, trip, folder or Hidden. Shift-click or ⌘-click picks several first. On the iPad, hold instead, and Pick several is in that menu.</li>
+  <li>Press Slim, or drag the divider: the list folds into the page's name.</li>
 </ol>
-<h2>Where each Scans job goes</h2>
+<h2>Your answers, as drawn</h2>
 <ol>
-  <li><b>Trim to outline, Align under map, Place in, Sketch, Station:</b> gone. Drawing a loop and clicking stations does all of it.</li>
-  <li><b>Check matches:</b> gone. Station points can always be dragged. <b>Keep matches</b> is now “Still fits” on the sketch's card.</li>
-  <li><b>Add scans, Reopen folder:</b> the Add group. Dropping files works anywhere on the panel.</li>
-  <li><b>Keep with cave:</b> at the foot of the list, only while a page needs it.</li>
-  <li><b>Hide, delete, mark complete, show the file:</b> right-click, as today. <b>Choose folders…</b> opens the same window as today.</li>
-  <li><b>Undo:</b> one Undo for the whole panel, page jobs and placing together. Deleting still cannot be undone, and asks first.</li>
-  <li><b>Phone:</b> no change. It keeps its Scans panel.</li>
+  <li><b>Name:</b> Scans. Trim &amp; Place goes away as a name.</li>
+  <li><b>List:</b> a page with stations is under its trip and nowhere else. A page without any stays in its folder. There is no switch between two lists.</li>
+  <li><b>Page complete</b> turns to the next unfinished page.</li>
+  <li><b>No small Map in the panel.</b> The Map, Profile and Cross Section panels show the sketch live wherever you keep them. Scans never opens them.</li>
 </ol>
-<h2>Questions for you</h2>
+<h2>The new look, as used here</h2>
 <ol>
-  <li><b>Name.</b> Keep Trim &amp; Place, or call the one panel Scans now that it holds the pages too?</li>
-  <li><b>List order.</b> Start by folder, or by trip? Both stay one click apart.</li>
-  <li><b>Next page.</b> After Page complete, turn to the next unfinished page by itself, or stay?</li>
-  <li><b>Small Map.</b> Start shown, or hidden until you ask for it?</li>
+  <li>Compact by default, with Roomy and button words as the settings already planned. Square corners, one-pixel lines, no gaps, no word under 13 px.</li>
+  <li>On is solid blue. The picked page is lit like the picked cave on the Cave Shelf. Amber needs attention, red deletes.</li>
+  <li>Undo, Redo and Fit are a flush strip in the corner, as in the Profile.</li>
 </ol>
-<p class="muted">Looping a sketch and naming stations is left out here: it works as in the built panel. All names and drawings are made up.</p>
+<h2>Where each old Scans job goes</h2>
+<ol>
+  <li><b>Trim to outline, Align under map, Place in, Sketch, Station:</b> gone. A loop and clicked stations do all of it.</li>
+  <li><b>Check matches:</b> gone, since dots can always be dragged. <b>Keep matches</b> is Still fits on the sketch's card.</li>
+  <li><b>Keep with cave:</b> at the foot of the list, only while a page needs it. <b>Choose folders…</b> opens the same window as today.</li>
+  <li><b>Undo:</b> one for the whole panel. Deleting asks first and cannot be undone.</li>
+  <li><b>Phone:</b> keeps the Scans panel it has.</li>
+</ol>
+<h2>One question left</h2>
+<ol><li><b>A page with stations from two trips.</b> Here it is listed under both, each showing only its own trip's sketches (Summer's Page 2, under Lower Maze and Sump). Or should it be under the first trip only?</li></ol>
+<p class="muted">Drawing a loop and naming stations is left out here: it works as in the built panel. All names and drawings are made up.</p>
 <script>
 const $ = (s, el = document) => el.querySelector(s), I = (n, c = '') => `<svg class="i ${c}"><use href="#${n}"/></svg>`, app = $('#app');
 const TRIPS = { 1: 'Entrance', 2: 'Lower Maze', 3: 'Sump' };
@@ -103,11 +106,11 @@ const P = (id, folder, name, trips, sk, x = {}) => ({ id, folder, name, trips, s
 const S = (kind, names, st = 'ok', x = {}) => ({ kind, names, st, ...x });
 const FRESH = () => ({ off: [], pages: [
   P('a1', 'Spring', 'Page 1.jpg', [1], [S('plan', 'A1 to A6')], { done: true }), P('a2', 'Spring', 'Page 2.jpg', [1], [S('plan', 'A6 to A12'), S('profile', 'A6 to A12')], { done: true }), P('a3', 'Spring', 'Page 3.jpg', [1], [S('section', 'A4'), S('section', 'A9'), S('section', 'A11')]),
-  P('b1', 'Summer', 'Page 1.jpg', [2], [S('plan', 'B1 to B7', 'ok', { moved: true }), S('section', 'B3')]), P('b2', 'Summer', 'Page 2.jpg', [2, 3], [S('plan', 'B7 to B14'), S('plan', 'C1 to C4')]), P('b3', 'Summer', 'Gear list.jpg', [], [], { hidden: true }),
-  P('c1', 'Fall', 'Page 1.png', [3], [S('plan', 'D1 to D5', 'wait'), S('profile', 'D1 to D5', 'wait')]), P('c2', 'Fall', 'Page 2.png', [], [], { local: true }), P('c3', 'Fall', 'Page 3.png', [], [], { local: true }), P('c4', 'Fall', 'Cover.png', [], [], { hidden: true }),
+  P('b1', 'Summer', 'Page 1.jpg', [2], [S('plan', 'B1 to B7', 'ok', { moved: true }), S('section', 'B3')]), P('b2', 'Summer', 'Page 2.jpg', [2, 3], [S('plan', 'B7 to B14'), S('plan', 'C4', 'est')]), P('b3', 'Summer', 'Gear list.jpg', [], [], { hidden: true }),
+  P('c1', 'Fall', 'Page 1.png', [], [S('plan', 'D1 to D5', 'wait'), S('profile', 'D1 to D5', 'wait')]), P('c2', 'Fall', 'Page 2.png', [], [], { local: true }), P('c3', 'Fall', 'Page 3.png', [], [], { local: true }), P('c4', 'Fall', 'Cover.png', [], [], { hidden: true }),
 ] });
 let d = FRESH(), past = [], next = [];
-const u = { on: 'b1', sel: new Set(['b1']), sk: 0, by: 'folder', q: '', hideDone: false, shut: new Set(), hid: false, view: true, open: false, width: 1160, menu: null, dlg: null, toast: null, watch: false, drop: false, zoom: 1, last: 'b1' };
+const u = { on: 'b1', sel: new Set(['b1']), sk: 0, multi: false, side: 'both', q: '', hideDone: false, shut: new Set(), hid: false, open: false, width: 860, menu: null, dlg: null, toast: null, watch: false, drop: false, zoom: 1, last: 'b1' };
 let toastT;
 const copy = (x) => JSON.parse(JSON.stringify(x));
 const edit = (f, say) => { past.push(copy(d)); next = []; f(); if (say) toast(say, true); draw(); };
@@ -116,7 +119,7 @@ const toast = (text, undo = false) => { u.toast = { text, undo }; clearTimeout(t
 const pg = (id = u.on) => d.pages.find((p) => p.id === id);
 const seen = () => d.pages.filter((p) => !p.hidden && !d.off.includes(p.folder));
 const inList = () => seen().filter((p) => (!u.hideDone || !p.done || p.id === u.on) && (p.name + ' ' + p.folder + ' ' + p.trips.map((t) => TRIPS[t]).join(' ') + ' ' + p.sk.map((s) => s.names).join(' ')).toLowerCase().includes(u.q.toLowerCase()));
-const groups = () => { const l = inList(), g = []; if (u.by === 'folder') for (const f of [...new Set(l.map((p) => p.folder))]) g.push([f, 'folder', l.filter((p) => p.folder === f)]); else { for (const t in TRIPS) { const m = l.filter((p) => p.trips.includes(+t)); if (m.length) g.push([`${t}. ${TRIPS[t]}`, 'trip', m]); } const n = l.filter((p) => !p.trips.length); if (n.length) g.push(['Not placed yet', 'page', n]); } return g; };
+const groups = () => { const l = inList(), g = []; for (const t in TRIPS) { const m = l.filter((p) => p.trips.includes(+t)); if (m.length) g.push([`${t}. ${TRIPS[t]}`, 'trip', m]); } const n = l.filter((p) => !p.trips.length); for (const f of [...new Set(n.map((p) => p.folder))]) g.push([f, 'folder', n.filter((p) => p.folder === f)]); return g; };
 const order = () => [...new Set(groups().flatMap(([, , l]) => l.map((p) => p.id)))];
 function turnTo(id) { u.on = id; u.sel = new Set(id ? [id] : []); u.last = id; const p = pg(); u.sk = p ? p.sk.findIndex((s) => s.moved) : -1; u.zoom = 1; }
 const plural = (n) => (n === 1 ? '1 page' : `${n} pages`);
@@ -125,13 +128,14 @@ const label = (p) => `${p.folder} / ${p.name}`;
 // ---- drawing
 const rnd = (s) => () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646;
 function sketchArt(p, i) {
-  const s = p.sk[i], n = p.sk.length, r = rnd(p.id.charCodeAt(0) * 91 + p.id.charCodeAt(1) * 17 + i * 7 + 3), cols = p.sk.every((q) => q.kind === 'section') ? Math.min(n, 3) : 1, rows = Math.ceil(n / cols), w = 620 / cols, h = Math.min(780 / rows, 400), x = 40 + (i % cols) * w, y = 70 + Math.floor(i / cols) * h, sel = i === u.sk, col = s.moved ? '#b86f06' : s.st === 'wait' ? '#b86f06' : sel ? '#2f7bf0' : '#2f9a5f';
+  const s = p.sk[i], n = p.sk.length, r = rnd(p.id.charCodeAt(0) * 91 + p.id.charCodeAt(1) * 17 + i * 7 + 3), cols = p.sk.every((q) => q.kind === 'section') ? Math.min(n, 3) : 1, rows = Math.ceil(n / cols), w = 620 / cols, h = Math.min(780 / rows, 400), x = 40 + (i % cols) * w, y = 70 + Math.floor(i / cols) * h, sel = i === u.sk, col = s.moved ? '#b86f06' : s.st === 'wait' ? '#b86f06' : sel || s.st === 'est' ? '#2f7bf0' : '#2f9a5f';
   let art = '', pins = [];
   if (s.kind === 'section') { const cx = x + w / 2, cy = y + h / 2, a = Math.min(w, h) * 0.3; art = `<path d="M${cx - a} ${cy}q${a * .1} ${-a * 1.1} ${a} ${-a * .9}t${a} ${a}q${-a * .2} ${a * .8} ${-a} ${a * .7}t${-a} ${-a * .8}z"/>`; pins = [[cx, cy + a * .3]]; }
-  else { const k = 5, pts = Array.from({ length: k }, (_, j) => [x + 50 + (w - 100) * j / (k - 1), y + h / 2 + (r() - .5) * h * .45]); const side = (o) => 'M' + pts.map(([a, b]) => `${a} ${b + o + (r() - .5) * 8}`).join('L'); art = `<path d="${side(-24)}"/><path d="${side(24)}"/>`; pins = pts; }
+  else { const k = 5, pts = Array.from({ length: k }, (_, j) => [x + 50 + (w - 100) * j / (k - 1), y + h / 2 + (r() - .5) * h * .45]); const side = (o) => 'M' + pts.map(([a, b]) => `${a} ${b + o + (r() - .5) * 8}`).join('L'); art = `<path d="${side(-24)}"/><path d="${side(24)}"/>`; pins = s.st === 'est' ? [pts[2]] : pts; }
   const first = s.names.split(' to '), nm = (j) => j === 0 ? first[0] : j === pins.length - 1 && first[1] ? first[1] : '';
+  pins = pins.map(([a, b], j) => { const o = s.off?.[j] ?? [0, 0]; return [a + o[0], b + o[1]]; });
   const grey = p.done || (!sel && s.st === 'ok' && !s.moved);
-  return `<g class="sketch" data-sk="${i}"><rect x="${x + 8}" y="${y + 8}" width="${w - 16}" height="${h - 16}" rx="26" fill="${grey ? '#5c646c' : '#fff'}" fill-opacity="${grey ? .42 : 0}" stroke="${col}" stroke-width="${sel ? 3.5 : 2}"/><g fill="none" stroke="#35353c" stroke-width="3.200" stroke-linejoin="round">${art}</g>${pins.map(([a, b], j) => `<circle cx="${a}" cy="${b}" r="7" fill="${col}" stroke="#fff" stroke-width="2"/><text x="${a + 11}" y="${b - 10}" font-size="19" font-style="italic" font-family="serif" fill="#35353c">${nm(j)}</text>`).join('')}</g>`;
+  return `<g class="sketch" data-sk="${i}"><rect x="${x + 8}" y="${y + 8}" width="${w - 16}" height="${h - 16}" rx="26" fill="${grey ? '#5c646c' : '#fff'}" fill-opacity="${grey ? .42 : 0}" stroke="${col}" stroke-width="${sel ? 3.5 : 2}"/><g fill="none" stroke="#35353c" stroke-width="3.200" stroke-linejoin="round">${art}</g>${pins.map(([a, b], j) => `<circle class="pin" data-pin="${i},${j}" cx="${a}" cy="${b}" r="${sel ? 10 : 7}" fill="${col}" stroke="#fff" stroke-width="2"/><text x="${a + 11}" y="${b - 10}" font-size="22" pointer-events="none" font-style="italic" font-family="serif" fill="#35353c">${nm(j)}</text>`).join('')}</g>`;
 }
 function pageArt(p) {
   let lines = ''; for (let y = 30; y < 900; y += 30) lines += `<path d="M0 ${y}H700"/>`; for (let x = 30; x < 700; x += 30) lines += `<path d="M${x} 0V900"/>`;
@@ -139,49 +143,55 @@ function pageArt(p) {
   const s = p.turn % 180 ? 660 / 900 : 1;
   return `<g transform="translate(350 450) rotate(${p.turn}) scale(${s * u.zoom}) translate(-350 -450)"><rect width="700" height="900" fill="#efe9da"/><g stroke="#bcd0d3" stroke-width=".7">${lines}</g>${blank}${p.sk.map((_, i) => sketchArt(p, i)).join('')}</g>`;
 }
+const STN = [[40, 60], [100, 78], [130, 128], [190, 140], [220, 190], [205, 236], [262, 262], [320, 250], [352, 290]], AT = { a1: 0, a2: 2, b1: 3, b2: 4, c1: 5 };
 function mapArt() {
-  const p = pg(), pts = [[40, 40], [80, 62], [96, 110], [140, 128], [160, 176], [150, 224], [196, 252], [240, 246], [262, 290]], lit = p && p.sk.some((s) => s.st === 'ok' && s.kind === 'plan'), at = p ? { 'Spring': 0, 'Summer': 3, 'Fall': 5 }[p.folder] ?? 0 : 0, part = pts.slice(at, at + 4), moved = p?.sk[u.sk]?.moved;
-  const off = (o) => part.map(([x, y]) => `${x + o + (moved ? 7 : 0)} ${y - o * .5 + (moved ? 5 : 0)}`);
-  return `${lit ? `<path d="M${off(13).join('L')}L${off(-13).reverse().join('L')}z" fill="#efe9da" fill-opacity=".8" stroke="${moved ? 'var(--warn)' : 'none'}" stroke-dasharray="4 3"/>` : ''}<path d="M${pts.map((q) => q.join(' ')).join('L')}" fill="none" stroke="#ff7a45" stroke-width="2"/>${pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.500" fill="#ff7a45"/>`).join('')}`;
+  let h = '';
+  for (const p of seen()) p.sk.forEach((s, i) => {
+    if (s.kind !== 'plan' || s.st === 'wait') return; const sel = p.id === u.on && i === u.sk, a = AT[p.id] ?? 5, fill = `fill="#efe9da" fill-opacity="${sel ? .85 : .28}" stroke="${s.moved ? 'var(--warn)' : sel ? 'var(--accent)' : 'none'}" stroke-width="2" ${s.moved || s.st === 'est' ? 'stroke-dasharray="5 4"' : ''}`;
+    if (s.st === 'est') { const [x, y] = STN[7]; h += `<g transform="translate(${x} ${y}) rotate(${s.rot ?? 20})"><path d="M-46 -13L0 -17L48 -11L48 13L0 15L-46 13z" ${fill}/>${sel ? '<path d="M48 0H70" stroke="var(--accent)" stroke-width="2"/><circle data-turn="1" cx="78" cy="0" r="9" fill="var(--accent)" stroke="#fff" stroke-width="2" style="cursor:grab"/>' : ''}</g>`; return; }
+    const part = STN.slice(a, a + 5), off = (o) => part.map(([x, y], j) => { const q = s.off?.[j] ?? [0, 0], m = s.moved ? 7 : 0; return `${x + o * .8 + m - q[0] * .4} ${y - o * .6 + m * .7 - q[1] * .4}`; });
+    h += `<path d="M${off(15).join('L')}L${off(-15).reverse().join('L')}z" ${fill}/>`;
+  });
+  return h + `<path d="M${STN.map((q) => q.join(' ')).join('L')}" fill="none" stroke="#ff7a45" stroke-width="2.500" pointer-events="none"/>${STN.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" fill="#ff7a45" pointer-events="none"/>`).join('')}`;
 }
 
 // ---- parts
 function ribbon() {
-  const p = pg(), l = order(), at = l.indexOf(u.on), w = u.watch, k = p?.sk[u.sk], b = (act, icon, text, off = false, x = '') => `<button data-a="${act}" ${off ? 'disabled' : ''} ${x}>${icon ? I(icon) : ''}${text}</button>`;
-  const g = (name, one, two) => `<div class="grp"><div class="body"><div class="r">${one}</div><div class="r">${two}</div></div><div class="name">${name}</div></div>`;
-  return g('Add', b('add', 'add', 'Add scans…', w), b('reopen', 'folder', 'Reopen folder', w, 'title="Read the folder you used last time again"'))
-    + g('Page', b('prev', 'left', 'Previous', at <= 0) + b('next', '', 'Next' + I('right'), at < 0 || at >= l.length - 1), b('done', 'check', 'Page complete', !p || w, p?.done ? 'class="on" aria-pressed="true"' : '') + b('turn', 'turn', 'Turn', !p))
-    + g('Sketch', b('whole', 'page', 'Whole page is one sketch', !p || w || !!p.sk.length), `<label class="r">Fit <select ${k && k.kind !== 'section' && !w ? '' : 'disabled'}><option>Rubber sheet</option><option>Stretch</option><option>Rigid</option></select></label>` + b('delsk', 'trash', 'Delete sketch', !k || w))
-    + g('List', `<span class="seg"><button data-a="byfolder" class="${u.by === 'folder' ? 'on' : ''}">${I('folder')}By folder</button><button data-a="bytrip" class="${u.by === 'trip' ? 'on' : ''}">${I('trip')}By trip</button></span>`, `<label class="r"><input type="checkbox" data-c="hideDone" ${u.hideDone ? 'checked' : ''}>Hide complete</label>` + b('folders', 'gear', 'Choose folders…', w));
+  const p = pg(), l = order(), at = l.indexOf(u.on), w = u.watch, k = p?.sk[u.sk], b = (act, icon, text, off = false, on = false, x = '') => `<button data-a="${act}" ${off ? 'disabled' : ''} class="${on ? 'on' : ''}" title="${text}" aria-label="${text}" ${x}>${I(icon)}<span>${text}</span></button>`;
+  const g = (name, one, two) => `<div class="grp"><div class="r">${one}</div><div class="r">${two}</div><div class="name">${name}</div></div>`;
+  return g('Add', b('add', 'add', 'Add scans…', w), b('reopen', 'folder', 'Reopen folder', w))
+    + g('Page', b('prev', 'left', 'Previous', at <= 0) + b('next', 'right', 'Next', at < 0 || at >= l.length - 1), b('done', 'check', 'Page complete', !p || w, p?.done) + b('turn', 'turn', 'Turn', !p))
+    + g('Sketch', b('whole', 'page', 'Whole page is one sketch', !p || w || !!p.sk.length), `<select aria-label="Fit" title="How the sketch is fitted from the third station on" ${k && k.kind !== 'section' && !w ? '' : 'disabled'}><option>Rubber sheet</option><option>Stretch</option><option>Rigid</option></select>` + b('delsk', 'trash', 'Delete sketch', !k || w))
+    + g('List', b('hidedone', 'eyeoff', 'Hide complete', false, u.hideDone, `aria-pressed="${u.hideDone}"`), b('folders', 'gear', 'Choose folders…', w));
 }
-function row(p) {
-  const moved = p.sk.some((s) => s.moved), wait = p.sk.some((s) => s.st === 'wait'), placed = p.sk.filter((s) => s.st === 'ok').length;
-  const end = `${moved ? `<span class="warn" title="The survey moved under this page">${I('moved')}</span>` : ''}${wait ? `<span class="warn" title="Waiting for the survey">${I('clock')}</span>` : ''}${p.local ? `<span title="Only on this computer">${I('cloud')}</span>` : ''}${u.by === 'folder' ? p.trips.length ? `<span class="trip" title="${p.trips.map((t) => TRIPS[t]).join(', ')}">${TRIPS[p.trips[0]]}${p.trips.length > 1 ? ` +${p.trips.length - 1}` : ''}</span>` : '' : `<span>${p.folder}</span>`}${p.sk.length ? `<span>${placed}/${p.sk.length}</span>` : ''}`;
-  let h = `<button class="pg ${p.id === u.on ? 'on' : u.sel.has(p.id) ? 'sel' : ''}" data-p="${p.id}" title="${label(p)}">${p.done ? I('check', 'ok') : I('page')}<span class="nm">${p.name}</span><span class="end">${end}</span></button>`;
-  if (p.id === u.on) h += p.sk.map((s, i) => `<button class="sk ${i === u.sk ? 'on' : ''}" data-sk="${i}">${I(s.kind)}<span class="nm">${s.names}</span><span class="end">${s.moved ? I('moved', 'warn') : s.st === 'wait' ? I('clock', 'warn') : I('check', 'ok')}</span></button>`).join('');
+const tripOf = (s) => ({ A: 1, B: 2 })[s.names[0]] ?? 3;
+function row(p, icon, n) {
+  const moved = p.sk.some((s) => s.moved), wait = p.sk.some((s) => s.st === 'wait');
+  const end = `${moved ? `<span class="warn" title="The survey moved under this page">${I('moved')}</span>` : ''}${wait ? `<span class="warn" title="Waiting for the survey">${I('clock')}</span>` : ''}${p.local ? `<span title="Not kept with the cave yet">${I('cloud')}</span>` : ''}${icon === 'trip' ? `<span>${p.folder}</span>` : ''}`;
+  let h = `<button class="pg ${p.id === u.on && !u.multi ? 'on' : u.sel.has(p.id) ? 'sel' : ''}" data-p="${p.id}" title="${label(p)}">${u.multi ? I(u.sel.has(p.id) ? 'check' : 'page', u.sel.has(p.id) ? 'ok' : '') : p.done ? I('check', 'ok') : I('page')}<span class="nm">${p.name}</span><span class="end">${end}</span></button>`;
+  if (p.id === u.on && !u.multi) h += p.sk.map((s, i) => icon === 'trip' && tripOf(s) !== parseInt(n) ? '' : `<button class="sk ${i === u.sk ? 'on' : ''}" data-sk="${i}">${I(s.kind)}<span class="nm">${s.names}</span><span class="end">${s.moved ? I('moved', 'warn') : s.st === 'wait' ? I('clock', 'warn') : s.st === 'est' ? 'Estimated' : I('check', 'ok')}</span></button>`).join('');
   return h;
 }
 function side() {
   const hid = d.pages.filter((p) => p.hidden), local = seen().filter((p) => p.local).length, g = groups();
-  return `<div class="top"><span class="find">${I('find')}<input id="q" type="search" placeholder="Find a page" value="${u.q}" aria-label="Find a page"></span><button class="sq" data-a="add" title="Add scans" aria-label="Add scans" ${u.watch ? 'disabled' : ''}>${I('add')}</button></div>
-  <div class="list">${g.map(([n, icon, l]) => { const all = l.every((p) => p.done), shut = u.shut.has(n) && !u.q; return `<button class="fd" data-f="${n}" aria-expanded="${!shut}">${I(shut ? 'right' : 'down')}${I(icon)}<span class="nm">${n}</span><span class="end">${all ? I('check', 'ok') : ''}${l.filter((p) => p.done).length}/${l.length}</span></button>${shut ? '' : l.map(row).join('')}`; }).join('') || '<div class="none">No page matches</div>'}
+  return `<div class="find">${I('find')}<input id="q" type="search" placeholder="Find a page" value="${u.q}" aria-label="Find a page"></div>
+  <div class="list">${g.map(([n, icon, l]) => { const shut = u.shut.has(n) && !u.q; return `<button class="fd" data-f="${n}" aria-expanded="${!shut}">${I(shut ? 'right' : 'down')}${I(icon)}<span class="nm">${n}</span><span class="end" title="Complete / pages">${l.every((p) => p.done) ? I('check', 'ok') : ''}${l.filter((p) => p.done).length}/${l.length}</span></button>${shut ? '' : l.map((p) => row(p, icon, n)).join('')}`; }).join('') || (d.pages.length ? '<div class="none">No page matches</div>' : '')}
   ${hid.length ? `<button class="fd" data-hid="1" aria-expanded="${u.hid}">${I(u.hid ? 'down' : 'right')}${I('eyeoff')}<span class="nm">Hidden</span><span class="end">${hid.length}</span></button>${u.hid ? hid.map((p) => `<button class="pg hid ${u.sel.has(p.id) ? 'sel' : ''}" data-h="${p.id}" title="${label(p)}">${I('page')}<span class="nm">${p.name}</span><span class="end">${p.folder}</span></button>`).join('') : ''}` : ''}</div>
-  ${local && !u.watch ? `<div class="foot" title="Your other devices, and people you share the cave with, do not see these pages yet">${I('cloud')}<span style="white-space:nowrap">${local} not kept yet</span><button data-a="keep">Keep with cave</button></div>` : ''}`;
+  ${u.multi ? `<div class="foot"><b>${u.sel.size} picked</b><button data-a="picked" ${u.sel.size ? '' : 'disabled'}>Actions</button><button data-a="endmulti" style="margin-left:0">Done</button></div>` : local && !u.watch ? `<div class="foot" title="Your other devices, and people you share the cave with, do not see these pages yet">${I('cloud')}<span>${local} not kept yet</span><button data-a="keep">Keep with cave</button></div>` : ''}`;
 }
 function card() {
-  const p = pg(), s = p?.sk[u.sk]; if (!s) return '';
+  const p = pg(), s = p?.sk[u.sk]; if (!s || u.toast) return '';
   const kind = { plan: 'Plan', profile: 'Profile', section: 'Cross Section' }[s.kind];
-  return `<div class="card"><div class="r">${I(s.kind)}<b style="font-weight:500;color:var(--strong)">${kind}</b>${s.names.split(' to ').map((n) => `<span class="chip">${n}</span>`).join('')}${s.moved ? '' : s.st === 'wait' ? `<span class="warn r">${I('clock')}Waiting for D3 to D5</span>` : `<span class="ok r">${I('check')}Placed</span>`}</div>${s.moved ? `<div class="r"><span class="warn r">${I('moved')}Survey moved up to 0.42 m since this was placed</span><button class="go" data-a="fits" ${u.watch ? 'disabled' : ''}>${I('check')}Still fits</button></div>` : ''}</div>`;
+  return `<div class="card"><div class="r"><span>${I(s.kind)}${kind}</span>${s.names.split(' to ').map((n) => `<span class="st">${n}</span>`).join('')}${s.moved ? '' : s.st === 'wait' ? `<span class="warn">${I('clock')}Waiting for the survey</span>` : s.st === 'est' ? '<span>Estimated</span>' : `<span class="ok">${I('check')}Placed</span>`}</div>${s.moved ? `<div class="r"><span class="warn">${I('moved')}Survey moved up to 0.42 m</span><button class="go" data-a="fits" ${u.watch ? 'disabled' : ''}>${I('check')}Still fits</button></div>` : ''}</div>`;
 }
-const SIZE = () => (u.width < 560 ? 'slim' : u.width < 1000 ? 'mid' : '');
+const slim = () => u.width < 620;
 function panel() {
-  const p = pg(), none = !d.pages.length;
-  return `<div class="panel ${SIZE()} ${u.view ? '' : 'noview'} ${u.open ? 'open' : ''}" tabindex="0" aria-label="Trim &amp; Place">
+  const p = pg();
+  return `<div class="panel ${slim() ? 'slim' : ''} ${u.open ? 'open' : ''}" tabindex="0" aria-label="Scans">
   <div class="side">${side()}</div>
   <div class="view">${p ? `<svg class="page" viewBox="0 0 700 900">${pageArt(p)}</svg>` : ''}
-    <div class="vb"><button class="pick" data-a="open" aria-expanded="${u.open}" title="Choose a page"><span class="nm">${p ? p.name : 'Pages'}</span>${I('down')}</button><button class="sq" data-a="undo" title="Undo" aria-label="Undo" ${past.length ? '' : 'disabled'}>${I('undo')}</button><button class="sq" data-a="redo" title="Redo" aria-label="Redo" ${next.length ? '' : 'disabled'}>${I('redo')}</button><button class="sq" data-a="fit" title="Fit the page" aria-label="Fit the page">${I('fit')}</button><button class="sq last" data-a="view" title="${u.view ? 'Hide' : 'Show'} the small Map" aria-label="${u.view ? 'Hide' : 'Show'} the small Map">${I('pane')}</button></div>${card()}</div>
-  <div class="result"><div class="rt"><b>Map</b><span>Profile</span><span>Cross Section</span></div><svg class="map" viewBox="0 0 300 330">${mapArt()}</svg></div>
-  ${none ? `<div class="empty"><button data-a="add" ${u.watch ? 'disabled' : ''}>${I('add')}Add scans…</button></div>` : ''}${u.drop ? '<div class="drop">Add to this cave</div>' : ''}
+    <div class="strip"><button class="pick" data-a="open" aria-expanded="${u.open}" title="Choose a page"><span class="nm">${p ? p.name : 'Pages'}</span>${I('down')}</button><button data-a="undo" title="Undo" aria-label="Undo" ${past.length ? '' : 'disabled'}>${I('undo')}</button><button data-a="redo" title="Redo" aria-label="Redo" ${next.length ? '' : 'disabled'}>${I('redo')}</button><button data-a="fit" title="Fit the page" aria-label="Fit the page">${I('fit')}</button></div>${card()}</div>
+  ${d.pages.length ? '' : `<div class="empty"><button class="go" data-a="add" ${u.watch ? 'disabled' : ''}>${I('add')}Add scans…</button></div>`}${u.drop ? '<div class="drop">Add to this cave</div>' : ''}
   ${u.toast ? `<div class="toast" role="status"><span>${u.toast.text}</span>${u.toast.undo ? '<button data-a="undo">Undo</button>' : ''}</div>` : ''}</div>`;
 }
 const NOTE = ['A1|10.1|168|-4', 'A2|8.8|152|-7', 'A3|19.2|0|-90', 'A4|6.4|211|3', 'A5|12.0|187|-2', 'A6|7.7|164|-11', 'A7|9.3|172|0'];
@@ -190,36 +200,37 @@ function menu() {
   const b = (act, text, c = '') => `<button data-m="${act}" class="${c}" role="menuitem">${text}</button>`, ids = m.ids, n = ids.length, many = n > 1, all = ids.every((i) => pg(i).done), w = u.watch;
   let h = `<div class="what">${m.what}</div>`;
   if (m.kind === 'hidden') h += w ? '' : b('show', many ? `Unhide ${plural(n)}` : 'Unhide') + '<hr>' + b('delete', many ? `Delete ${plural(n)}…` : 'Delete…', 'danger');
-  else { if (!w) h += b('done', `Mark ${m.kind === 'group' ? 'all ' : many ? plural(n) + ' ' : ''}${all ? 'incomplete' : 'complete'}`) + b('hide', m.kind === 'group' ? 'Hide all' : many ? `Hide ${plural(n)}` : 'Hide') + (m.folder ? b('off', 'Remove folder from list') : ''); if (!many || m.folder) h += (w ? '' : '<hr>') + b('reveal', 'Show in Finder'); if (m.kind === 'group') h += '<hr>' + b('expand', 'Expand all') + b('collapse', 'Collapse all'); if (!w) h += '<hr>' + b('delete', m.kind === 'group' ? 'Delete all…' : many ? `Delete ${plural(n)}…` : 'Delete…', 'danger'); }
+  else { if (!w) h += b('done', `Mark ${m.kind === 'group' ? 'all ' : many ? plural(n) + ' ' : ''}${all ? 'incomplete' : 'complete'}`) + b('hide', m.kind === 'group' ? 'Hide all' : many ? `Hide ${plural(n)}` : 'Hide') + (m.folder ? b('off', 'Remove folder from list') : ''); if (!many || m.folder) h += (w ? '' : '<hr>') + b('reveal', 'Show in Finder'); if (m.kind === 'page' && !w && document.body.classList.contains('touch') && !u.multi) h += b('several', 'Pick several'); if (m.kind === 'group') h += '<hr>' + b('expand', 'Expand all') + b('collapse', 'Collapse all'); if (!w) h += '<hr>' + b('delete', m.kind === 'group' ? 'Delete all…' : many ? `Delete ${plural(n)}…` : 'Delete…', 'danger'); }
   return `<div class="veil" data-a="shut"></div><div class="menu" role="menu" style="left:${m.x}px;top:${m.y}px">${h}</div>`;
 }
 function dialog() {
   const g = u.dlg; if (!g) return '';
-  if (g.kind === 'delete') return `<div class="veil dim"><div class="dlg" role="dialog" aria-modal="true"><h3>Delete ${g.what}?</h3><div>The ${g.ids.length === 1 ? 'file goes' : 'files go'} to the Trash, and what was placed from ${g.ids.length === 1 ? 'it' : 'them'} goes too. Everyone who shares this cave loses ${g.ids.length === 1 ? 'it' : 'them'}. Undo does not bring ${g.ids.length === 1 ? 'it' : 'them'} back.</div><div class="r"><button data-a="shut">Cancel</button><button class="kill" data-a="reallydelete">${I('trash')}Delete</button></div></div></div>`;
+  if (g.kind === 'delete') return `<div class="veil dim"><div class="dlg" role="dialog" aria-modal="true"><h3>Delete ${g.what}?</h3><div class="txt">The ${g.ids.length === 1 ? 'file goes' : 'files go'} to the Trash, and what was placed from ${g.ids.length === 1 ? 'it' : 'them'} goes too. Everyone who shares this cave loses ${g.ids.length === 1 ? 'it' : 'them'}. Undo does not bring ${g.ids.length === 1 ? 'it' : 'them'} back.</div><div class="btns"><button data-a="shut">Cancel</button><button class="kill" data-a="reallydelete">${I('trash')}Delete</button></div></div></div>`;
   const fs = [...new Set(d.pages.map((p) => p.folder))];
-  return `<div class="veil dim"><div class="dlg" role="dialog" aria-modal="true"><h3>Folders</h3><table><tr><th>Folder</th><th>Pages</th><th>Kept with cave</th><th></th></tr>${fs.map((f) => { const l = d.pages.filter((p) => p.folder === f), off = d.off.includes(f); return `<tr><td class="${off ? 'muted' : ''}">${f}</td><td>${l.length}</td><td>${l.some((p) => p.local) ? `<span class="warn">${l.filter((p) => !p.local).length} of ${l.length}</span>` : 'All'}</td><td style="text-align:right"><button data-off="${f}">${off ? 'Show in list' : 'Remove from list'}</button></td></tr>`; }).join('')}</table><div class="r"><button data-a="add">${I('add')}Add folder…</button><button class="go" data-a="shut">Done</button></div></div></div>`;
+  return `<div class="veil dim"><div class="dlg" role="dialog" aria-modal="true"><h3>Folders</h3><table><tr><th>Folder</th><th>Pages</th><th>Kept with cave</th><th></th></tr>${fs.map((f) => { const l = d.pages.filter((p) => p.folder === f), off = d.off.includes(f); return `<tr><td class="${off ? 'muted' : ''}">${f}</td><td>${l.length}</td><td>${l.some((p) => p.local) ? `<span class="warn">${l.filter((p) => !p.local).length} of ${l.length}</span>` : 'All'}</td><td><button data-off="${f}">${off ? 'Show in list' : 'Remove from list'}</button></td></tr>`; }).join('')}</table><div class="btns"><button data-a="add">${I('add')}Add folder…</button><button class="go" data-a="shut">Done</button></div></div></div>`;
 }
 function draw() {
-  const top = $('.list')?.scrollTop ?? 0, foc = document.activeElement?.id === 'q', cur = foc ? $('#q').selectionStart : 0, max = app.clientWidth || 1160; u.width = Math.min(Math.max(u.width, 330), max - 7);
-  app.innerHTML = `<div class="tabs"><span>Home</span><span>Draw</span><span>Survey</span><span>View</span><span class="on">Trim &amp; Place</span></div><div class="ribbon">${ribbon()}</div><div class="dock"><div class="left" style="width:${u.width}px"><div class="ptab"><span>Map</span><b>Trim &amp; Place</b></div>${panel()}</div><div class="grip" title="Drag to resize"></div><div class="right"><div class="ptab"><b>Notebook</b></div><div class="nb"><table><tr><th>Station</th><th>Tape</th><th>Compass</th><th>Clino</th></tr>${NOTE.map((r) => `<tr>${r.split('|').map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table></div></div></div>${menu()}${dialog()}`;
+  const top = $('.list')?.scrollTop ?? 0, foc = document.activeElement?.id === 'q', cur = foc ? $('#q').selectionStart : 0, max = app.clientWidth || 1160; if (u.side === 'none') u.width = max; else u.width = Math.min(Math.max(u.width, 330), max - 260);
+  const map = `<div class="cell"><div class="ptabs can"><span class="on">Map</span><span>Profile</span><span>Cross Section</span></div><svg class="canvas" viewBox="0 0 440 340">${mapArt()}</svg></div>`, nb = `<div class="cell"><div class="ptabs"><span class="on">Notebook</span><span>Stations</span></div><div class="nb"><table><tr><th>Station</th><th>Tape</th><th>Az</th><th>Inc</th></tr>${NOTE.map((r) => `<tr>${r.split('|').map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table></div></div>`;
+  app.innerHTML = `<div class="tabs"><span>Home</span><span>Draw</span><span>Survey</span><span>View</span><span class="on">Scans</span><div class="acct">${document.body.classList.contains('touch') ? `<div class="sw"><span class="on">${I('cave')}Out of cave</span><span>${I('torch')}In cave</span></div>` : ''}<span class="face">L</span></div></div><div class="ribbon">${ribbon()}</div><div class="dock"><div class="cell act" style="width:${u.width}px;flex:none"><div class="ptabs"><span class="on">Scans ${I('x')}</span><span>Photos</span></div>${panel()}</div>${u.side === 'none' ? '' : `<div class="grip" title="Drag to resize"></div><div class="cell rt">${u.side !== 'nb' ? map : ''}${u.side !== 'map' ? nb : ''}</div>`}</div>${menu()}${dialog()}`;
   $('.list').scrollTop = top; if (foc) { $('#q').focus(); $('#q').setSelectionRange(cur, cur); }
   const m = $('.menu'); if (m) { const b = m.getBoundingClientRect(); if (b.bottom > innerHeight - 6) m.style.top = Math.max(6, innerHeight - 6 - b.height) + 'px'; if (b.right > innerWidth - 6) m.style.left = innerWidth - 6 - b.width + 'px'; }
-  for (const x of document.querySelectorAll('#widths button')) x.classList.toggle('on', (+x.dataset.w < 560 ? 'slim' : +x.dataset.w < 1000 ? 'mid' : '') === SIZE());
-  for (const x of document.querySelectorAll('#theme button')) x.classList.toggle('on', (x.dataset.th === 'light') === document.body.classList.contains('light'));
+  const c = document.body.classList; for (const x of document.querySelectorAll('#try button')) { const s = x.dataset; if (s.go) continue; x.classList.toggle('on', s.side ? s.side === u.side : s.w ? (s.w === 'slim') === slim() : 'size' in s ? (s.size ? c.contains(s.size) : !c.contains('roomy') && !c.contains('touch')) : 'th' in s ? c.contains('light') === !!s.th : c.contains('icons') === !!s.words); }
 }
 let made = 0;
-const addPages = (n) => edit(() => { made++; const ids = []; for (let i = 1; i <= n; i++) { const id = `n${made}${i}`; ids.push(id); d.pages.push(P(id, 'Added today', `Scan ${(made - 1) * n + i}.jpg`, [], [])); } turnTo(ids[0]); u.shut.delete('Added today'); }, `${plural(n)} added`);
+const addPages = (n) => edit(() => { made++; const ids = []; for (let i = 1; i <= n; i++) { const id = `n${made}${i}`; ids.push(id); d.pages.push(P(id, 'Added today', `Scan ${(made - 1) * n + i}.jpg`, [], [])); } turnTo(ids[0]); u.shut.delete('Added today'); u.multi = false; }, `${plural(n)} added`);
 const drop = (ids) => { const was = order(), i = was.indexOf(u.on); if (ids.includes(u.on)) turnTo(was.slice(i + 1).concat(was.slice(0, Math.max(i, 0)).reverse()).find((x) => !ids.includes(x)) ?? ''); };
 const ACT = {
   add: () => { u.dlg = null; addPages(2); }, reopen: () => { toast('Fall read again: nothing new'); draw(); }, undo: () => back(past, next), redo: () => back(next, past),
   prev: () => { const l = order(); turnTo(l[l.indexOf(u.on) - 1]); draw(); }, next: () => { const l = order(); turnTo(l[l.indexOf(u.on) + 1]); draw(); },
   done: () => { const p = pg(), l = order(), was = p.done; edit(() => { p.done = !was; if (!was) { const i = l.indexOf(p.id), to = l.slice(i + 1).concat(l.slice(0, i)).find((x) => !pg(x).done); if (to) turnTo(to); } }, was ? '' : `${label(p)} complete`); },
-  turn: () => { pg().turn = (pg().turn + 90) % 360; draw(); }, whole: () => edit(() => { pg().sk.push(S('plan', 'E1 to E4', 'wait')); u.sk = 0; }), delsk: () => edit(() => { pg().sk.splice(u.sk, 1); u.sk = -1; }, 'Sketch deleted'),
-  byfolder: () => { u.by = 'folder'; draw(); }, bytrip: () => { u.by = 'trip'; draw(); }, folders: () => { u.dlg = { kind: 'folders' }; draw(); }, keep: () => edit(() => d.pages.forEach((p) => (p.local = false)), 'Kept with the cave'),
-  fits: () => edit(() => { delete pg().sk[u.sk].moved; }, 'Kept as placed'), fit: () => { u.zoom = 1; draw(); }, view: () => { u.view = !u.view; draw(); }, open: () => { u.open = !u.open; draw(); }, shut: () => { u.menu = u.dlg = null; draw(); },
+  turn: () => { pg().turn = (pg().turn + 90) % 360; draw(); }, whole: () => edit(() => { pg().sk.push(S('plan', 'D1 to D5')); pg().trips = [3]; u.sk = 0; }, `${label(pg())} is now under ${TRIPS[3]}`), delsk: () => edit(() => { pg().sk.splice(u.sk, 1); u.sk = -1; if (!pg().sk.length) pg().trips = []; }, 'Sketch deleted'),
+  hidedone: () => { u.hideDone = !u.hideDone; draw(); }, endmulti: () => { u.multi = false; turnTo(u.on); draw(); }, picked: () => { const b = $('[data-a=picked]').getBoundingClientRect(); u.menu = { x: b.left, y: b.top, kind: 'page', ids: [...u.sel], what: plural(u.sel.size) }; draw(); }, folders: () => { u.dlg = { kind: 'folders' }; draw(); }, keep: () => edit(() => d.pages.forEach((p) => (p.local = false)), 'Kept with the cave'),
+  fits: () => edit(() => { delete pg().sk[u.sk].moved; }, 'Kept as placed'), fit: () => { u.zoom = 1; draw(); }, open: () => { u.open = !u.open; draw(); }, shut: () => { u.menu = u.dlg = null; draw(); },
   reallydelete: () => { const { ids } = u.dlg; drop(ids); d.pages = d.pages.filter((p) => !ids.includes(p.id)); past = past.map((s) => ({ ...s, pages: s.pages.filter((p) => !ids.includes(p.id)) })); next = []; u.dlg = null; toast(`${plural(ids.length)} moved to the Trash`); draw(); },
 };
 const MENU = {
+  several: (m) => { u.multi = true; u.sel = new Set(m.ids); draw(); },
   done: (m) => { const to = !m.ids.every((i) => pg(i).done); edit(() => m.ids.forEach((i) => (pg(i).done = to)), `${plural(m.ids.length)} marked ${to ? 'complete' : 'incomplete'}`); },
   hide: (m) => edit(() => { drop(m.ids); m.ids.forEach((i) => (pg(i).hidden = true)); }, `${plural(m.ids.length)} hidden`), show: (m) => edit(() => m.ids.forEach((i) => (pg(i).hidden = false)), `${plural(m.ids.length)} back in the list`),
   off: (m) => edit(() => { drop(m.ids); d.off.push(m.folder); }, `${m.folder} removed from the list`), reveal: () => { toast('Opens the real file in Finder'); draw(); }, expand: () => { u.shut.clear(); draw(); }, collapse: () => { groups().forEach(([n]) => u.shut.add(n)); draw(); },
@@ -232,6 +243,7 @@ app.addEventListener('click', (e) => {
   if (s.f) { u.shut.has(s.f) ? u.shut.delete(s.f) : u.shut.add(s.f); return draw(); } if (s.hid) { u.hid = !u.hid; return draw(); } if (s.sk) { u.sk = +s.sk === u.sk ? -1 : +s.sk; return draw(); }
   const id = s.p ?? s.h, l = s.p ? order() : d.pages.filter((p) => p.hidden).map((p) => p.id);
   if (![...u.sel].every((x) => l.includes(x))) u.sel = new Set();
+  if (u.multi && s.p) { u.sel.has(id) ? u.sel.delete(id) : u.sel.add(id); return draw(); }
   if (e.shiftKey && l.includes(u.last)) { const [a, b] = [l.indexOf(u.last), l.indexOf(id)].sort((x, y) => x - y); u.sel = new Set(l.slice(a, b + 1)); }
   else if (e.metaKey || e.ctrlKey) { u.sel.has(id) ? u.sel.delete(id) : u.sel.add(id); u.last = id; }
   else if (s.p) { turnTo(id); u.open = false; } else { u.sel = new Set([id]); u.last = id; }
@@ -240,22 +252,40 @@ app.addEventListener('click', (e) => {
 app.addEventListener('contextmenu', (e) => {
   const t = e.target.closest('[data-p],[data-h],[data-f],[data-hid]'); if (!t) return; e.preventDefault(); const s = t.dataset, at = { x: e.clientX, y: e.clientY };
   if (s.hid) u.menu = { ...at, kind: 'hidden', ids: d.pages.filter((p) => p.hidden).map((p) => p.id), what: 'Hidden' };
-  else if (s.f) u.menu = { ...at, kind: 'group', ids: groups().find(([n]) => n === s.f)[2].map((p) => p.id), what: s.f, folder: u.by === 'folder' ? s.f : '' };
+  else if (s.f) u.menu = { ...at, kind: 'group', ids: groups().find(([n]) => n === s.f)[2].map((p) => p.id), what: s.f, folder: /^\d\. /.test(s.f) ? '' : s.f };
   else { const id = s.p ?? s.h; if (!u.sel.has(id) || (s.h && ![...u.sel].every((x) => pg(x).hidden))) u.sel = new Set([id]); u.menu = { ...at, kind: s.h ? 'hidden' : 'page', ids: [...u.sel], what: u.sel.size > 1 ? plural(u.sel.size) : label(pg(id)) }; }
   if (u.watch && u.menu.kind === 'hidden') u.menu = null; draw();
 });
-app.addEventListener('input', (e) => { if (e.target.id === 'q') { u.q = e.target.value; draw(); } if (e.target.dataset.c) { u.hideDone = e.target.checked; draw(); } });
+app.addEventListener('input', (e) => { if (e.target.id === 'q') { u.q = e.target.value; draw(); } });
 app.addEventListener('wheel', (e) => { if (!e.target.closest('.view')) return; e.preventDefault(); u.zoom = Math.min(4, Math.max(.5, u.zoom * Math.exp(-e.deltaY * .002))); const p = pg(); if (p) $('svg.page').innerHTML = pageArt(p); }, { passive: false });
+let held;
+/** The click that ends a drag or a hold is not a click of its own. */
+function eatClick() { const no = (q) => q.stopPropagation(); addEventListener('click', no, true); setTimeout(() => removeEventListener('click', no, true)); }
+app.addEventListener('pointerdown', (e) => { // iPad: hold for the menu
+  const t = e.target.closest('[data-p],[data-h],[data-f],[data-hid]'); if (!t || !document.body.classList.contains('touch') || e.button) return; const { clientX, clientY } = e, stop = () => { clearTimeout(held); removeEventListener('pointerup', stop); removeEventListener('pointermove', move); }, move = (q) => Math.hypot(q.clientX - clientX, q.clientY - clientY) > 8 && stop();
+  held = setTimeout(() => { stop(); t.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX, clientY })); addEventListener('pointerup', eatClick, { once: true }); }, 450); addEventListener('pointerup', stop); addEventListener('pointermove', move);
+});
+app.addEventListener('pointerdown', (e) => { // drag a station dot, or the turn handle in the Map
+  const pin = e.target.closest('[data-pin]'), turn = e.target.closest('[data-turn]'); if ((!pin && !turn) || u.watch) return; e.preventDefault();
+  const [i, j] = pin ? pin.dataset.pin.split(',').map(Number) : [u.sk], s = pg().sk[i], was = copy(d), sv = e.target.ownerSVGElement, inner = pin ? sv.firstElementChild : sv, pt = (q) => new DOMPoint(q.clientX, q.clientY).matrixTransform(inner.getScreenCTM().inverse()), a = pt(e), o = s.off?.[j] ?? [0, 0]; let moved = false; if (pin) u.sk = i;
+  const mtx = pin ? inner.getScreenCTM().inverse() : null, at = (q) => (pin ? new DOMPoint(q.clientX, q.clientY).matrixTransform(mtx) : pt(q)), a0 = pin ? at(e) : a;
+  const paint = () => { $('svg.page').innerHTML = pageArt(pg()); if ($('.canvas')) $('.canvas').innerHTML = mapArt(); };
+  const mv = (q) => { moved = true; const b = at(q); if (pin) (s.off ??= {})[j] = [o[0] + b.x - a0.x, o[1] + b.y - a0.y]; else s.rot = Math.atan2(b.y - STN[7][1], b.x - STN[7][0]) * 180 / Math.PI; paint(); };
+  const end = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); removeEventListener('keydown', esc, true); }, up = () => { end(); if (moved) { past.push(was); next = []; eatClick(); setTimeout(draw); } }, esc = (q) => { if (q.key !== 'Escape') return; end(); d = was; draw(); };
+  addEventListener('pointermove', mv); addEventListener('pointerup', up); addEventListener('keydown', esc, true);
+});
 app.addEventListener('pointerdown', (e) => { if (!e.target.closest('.grip')) return; const x = e.clientX, w = u.width, mv = (q) => { u.width = w + q.clientX - x; draw(); }, up = () => { removeEventListener('pointermove', mv); removeEventListener('pointerup', up); }; addEventListener('pointermove', mv); addEventListener('pointerup', up); e.preventDefault(); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (u.menu || u.dlg) ACT.shut(); else if (u.open) ACT.open(); } if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && e.target.id !== 'q') { e.preventDefault(); e.shiftKey ? ACT.redo() : ACT.undo(); } });
 for (const ev of ['dragover', 'dragleave', 'drop']) app.addEventListener(ev, (e) => { e.preventDefault(); const on = ev === 'dragover'; if (ev === 'drop' && !u.watch) { u.drop = false; return addPages(Math.max(1, e.dataTransfer.files.length)); } if (u.drop !== (on && !u.watch)) { u.drop = on && !u.watch; draw(); } });
-document.querySelector('.bar').addEventListener('click', (e) => {
-  const s = e.target.closest('button')?.dataset; if (!s) return; if (s.w) { u.width = +s.w; u.open = false; } if (s.th) document.body.classList.toggle('light', s.th === 'light');
-  if (s.go) { const w = u.width; d = FRESH(); past = []; next = []; Object.assign(u, { by: 'folder', q: '', hideDone: false, shut: new Set(), hid: false, open: false, menu: null, dlg: null, toast: null, watch: s.go === 'watch', drop: false, width: w }); turnTo(s.go === 'moved' ? 'b1' : s.go === 'empty' ? '' : 'a3'); if (s.go === 'empty') d.pages = []; if (s.go === 'drop') { u.drop = true; setTimeout(() => { u.drop = false; addPages(2); }, 1300); } }
+$('#try').addEventListener('click', (e) => {
+  const s = e.target.closest('button')?.dataset; if (!s) return; const c = document.body.classList;
+  if (s.w) { u.width = s.w === 'slim' ? 420 : app.clientWidth * .6; u.open = false; if (u.side === 'none') u.side = 'both'; } if (s.side) { if (u.side === 'none') u.width = app.clientWidth * .6; u.side = s.side; }
+  if ('size' in s) { c.remove('roomy', 'touch'); if (s.size) c.add(s.size); u.multi = false; } if ('th' in s) c.toggle('light', !!s.th); if ('words' in s) c.toggle('icons', !!s.words);
+  if (s.go) { d = FRESH(); past = []; next = []; Object.assign(u, { multi: false, q: '', hideDone: false, shut: new Set(), hid: false, open: false, menu: null, dlg: null, toast: null, watch: s.go === 'watch', drop: false }); turnTo(s.go === 'moved' ? 'b1' : s.go === 'empty' ? '' : 'a3'); if (s.go === 'empty') d.pages = []; if (s.go === 'drop') { u.drop = true; setTimeout(() => { u.drop = false; addPages(2); }, 1300); } }
   draw();
 });
 addEventListener('resize', draw);
-u.width = innerWidth > 1400 ? 1160 : Math.min(1010, innerWidth - 60); turnTo('b1'); draw();
+u.width = (innerWidth - 40) * .6; turnTo('b1'); draw();
 </script>
 </body>
 </html>

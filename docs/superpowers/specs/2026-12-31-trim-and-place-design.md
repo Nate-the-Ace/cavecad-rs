@@ -101,9 +101,24 @@ lines over the old bend until they update.
 
 ## What leaves Scans
 
-Direction since (Nathan, 2026-12-31): on the desktop Trim & Place is to replace the Scans panel altogether, once it also
-adds, finds, hides and deletes pages (mockup first); the phone keeps Scans. It never opens the Notebook or any other
-panel: reading a page beside the Notebook is a saved layout the person makes. Until then:
+**Superseded (Nathan, 2026-12-31): one panel, called Scans.** On the desktop dock (desktop, web, iPad) this panel takes over
+every job of the old Scans panel and its name; the old panel goes once every job below works. The phone keeps its Scans panel.
+Mockup: `docs/prototypes/one-scans-panel-mockup.html`.
+
+- **List:** a page with stations is under its trip and nowhere else; a page without any stays in its folder tree. No switch between
+  two lists. Open: a page with stations from two trips (drawn under both, each showing only its own trip's sketches).
+- **Page complete** turns to the next unfinished page.
+- **No small Map in the panel** (`PlaceResult.svelte` goes). The open Map, Profile and Cross Section panels draw the sketch live
+  while a dot is dragged, and the turn handle of a one-station plan moves there. Scans never opens them: where panels go is the
+  person's own choice (Saved layouts). It therefore no longer opens inside the Map's cell but where Scans is today.
+- **Check matches** goes (dots can always be dragged); **Keep matches** is **Still fits** on the sketch's card. Search, folders, hide,
+  delete, mark complete, Reveal, Reopen folder, Keep with cave and dropped files move in. One Undo for the whole panel.
+- **Slim** (a narrow panel): the list folds into the page's name. **Touch:** hold for the menu, with Pick several in it.
+- **Look:** the new visual language (`docs/prototypes/desktop-look/LOOK.md` on `claude/friendly-brahmagupta-adfe6e`): square corners,
+  one-pixel lines, solid blue for on, nothing under 13 px, Compact by default. Use its tokens (`--row`, `--fs`, `--fs-num`), never
+  sizes of this panel's own, and build on that branch's shell once it lands.
+
+Before that is built:
 
 Trim to outline and Align under map leave the Scans panel; the page opens in Trim & Place instead. Adding, finding, hiding
 and folders stay.
