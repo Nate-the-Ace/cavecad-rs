@@ -55,7 +55,8 @@ Mockup: `docs/prototypes/ipad-symbols-mockup.html`.
 
 - **Pick, then place**, as on the desktop; no place-then-pick. The symbol stays picked: a tap puts it down facing north at
   the set size, a drag gives its way and size. The Symbols button wears the picked symbol.
-- The shelf is a **grid of icons in sections that close**, and **only one section is open at a time**.
+- The categories are a **list, one per row**. Tapping one **slides it open** to show its symbols as a grid, and the one that
+  was open slides shut: **only one is open at a time**. The list scrolls when it is taller than the screen.
 - Order: **used last, then Faves**, then the categories. Danger stays pinned first.
 - **Press and hold** a symbol for its menu, the iPad's right-click.
 - Open: whether used last is a row that always shows (as drawn) or a section that closes; what is in the hold menu

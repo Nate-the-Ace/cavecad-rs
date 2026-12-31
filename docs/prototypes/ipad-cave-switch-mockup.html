@@ -161,10 +161,11 @@
   .card.pill { padding: 0 0 0 10px; gap: 2px; border-radius: 8px; } .pill .shot { font-size: 20px; padding: 2px 6px; } .tap { width: 44px; height: 42px; } .pill .log.pop { bottom: 48px; }
   .sy { width: 40px; height: 40px; fill: none; stroke: currentColor; stroke-width: .085; stroke-linecap: round; stroke-linejoin: round; } .rail .sy { width: 26px; height: 26px; }
   #symmap { z-index: 2; pointer-events: none; fill: none; stroke: #ecf5fe; color: #ecf5fe; stroke-width: .1; stroke-linecap: round; stroke-linejoin: round; } #symmap .live { stroke: var(--accent); color: var(--accent); }
-  .tray { z-index: 6; background: var(--panel); border: 1px solid var(--line); overflow: hidden; box-shadow: 0 8px 24px rgb(0 0 0 / .45); }
+  .tray { z-index: 6; background: var(--panel); border: 1px solid var(--line); overflow: hidden auto; scrollbar-width: none; box-shadow: 0 8px 24px rgb(0 0 0 / .45); }
   .tiles { display: grid; }
   .st { height: 78px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 13px; line-height: 13px; text-align: center; min-width: 0; overflow: hidden; } .st span { max-width: 100%; overflow-wrap: break-word; hyphens: auto; -webkit-hyphens: auto; } .st .sy { width: 34px; height: 34px; flex: none; } .st.dg { color: var(--danger); } .st.on { background: var(--accent-bg); box-shadow: inset 0 0 0 2px var(--accent); }
-  .secs { display: grid; } .secs b { height: 44px; display: flex; align-items: center; gap: 4px; padding: 0 8px; font-size: 17px; font-weight: 600; background: var(--field); border: 0 solid var(--line); border-width: 1px 1px 0 0; } .secs b.on { color: var(--accent); background: var(--accent-bg); } .secs + .tiles { border-top: 1px solid var(--line); }
+  .sec { height: 42px; display: flex; align-items: center; gap: 6px; padding: 0 10px; font-size: 18px; font-weight: 600; background: var(--field); border-top: 1px solid var(--line); } .sec i { display: grid; } .sec em { margin-left: auto; font-style: normal; font-weight: 400; font-size: 15px; color: var(--muted); } .sec.on { color: var(--accent); background: var(--accent-bg); }
+  .slide { overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; } .slide .tiles { flex: none; }
   .hmenu { z-index: 7; width: 284px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; box-shadow: 0 10px 30px rgb(0 0 0 / .6); } .hmenu div { height: 48px; display: flex; align-items: center; gap: 6px; padding: 0 12px; font-size: 17px; } .hmenu div + div { border-top: 1px solid var(--line); } .hmenu span { margin-left: auto; color: var(--muted); }
   body.embed .player, body.embed .opts, body.embed h1, body.embed h2, body.embed .lede, body.embed table.d { display: none; } body.embed .page { padding: 0; max-width: none; } body.embed { overflow: hidden; }
 
@@ -654,19 +655,21 @@ function symbols(y, P, R, r, port, left, W, H) {
   tray.style.display = open ? '' : 'none';
   const held = y >= MENU[0] && y < MENU[1] + 0.1; menu.style.display = held ? '' : 'none';
   if (open) {
-    const w = port ? W : 340, cols = port ? Math.floor(W / 74) : 5, across = port ? 4 : 2;
-    const faves = y > MENU[1] ? [...FAVES, 'bones'] : FAVES, sec = y > 7.2 && y < 10.9 ? 'Archaeology' : 'Faves';
+    const w = port ? W : 340, cols = port ? Math.floor(W / 74) : 5;
+    const faves = y > MENU[1] ? [...FAVES, 'bones'] : FAVES;
+    // one section open at a time: the one tapped slides open while the last one slides shut
+    const a = ease(seg(y, 7.2, 7.55)) * (1 - ease(seg(y, 10.9, 11.25))), shown = { Faves: 1 - a, Archaeology: a }, sec = y > 7.2 && y < 10.9 ? 'Archaeology' : 'Faves';
     const used = [...new Set(['danger', armed || (y > 1.8 ? 'stalagmite' : 'stalactite'), 'stalactite', 'stalagmite', 'column', 'flowstone', 'breakdown', 'pit', 'sump', 'soda-straw', 'rimstone-dam', 'flow-arrow', 'dome', 'guano', 'drapery', 'helictite', 'crystal', 'bat'])].slice(0, cols);
     const tile = (k, at) => `<div class="st${k === 'danger' ? ' dg' : ''}${k === armed || (held && k === 'bones' && at === 'sym') ? ' on' : ''}" data-${at}="${k}">${symSvg(k)}<span>${symOf(k)[1].replace('aeological', 'aeo&shy;logical').replace('ontological', 'onto&shy;logical')}</span></div>`;
     const tiles = (l, at) => `<div class="tiles" style="grid-template-columns:repeat(${cols},1fr)">${l.map((k) => tile(k, at)).join('')}</div>`;
     const names = ['Faves', ...Object.keys(SYMS)], out = [];
-    for (let i = 0; i < names.length; i += across) {
-      const row = names.slice(i, i + across);
-      out.push(`<div class="secs" style="grid-template-columns:repeat(${across},1fr)">${row.map((n) => `<b data-sec="${n}" class="${n === sec ? 'on' : ''}">${ic(n === sec ? 'chevron-down' : 'chevron-right', 's')}${n}</b>`).join('')}</div>`);
-      if (row.includes(sec)) out.push(tiles(sec === 'Faves' ? faves : SYMS[sec].map((q) => q[0]), 'sym')); // one section open at a time, under its name
+    for (const n of names) {
+      out.push(`<b class="sec${n === sec ? ' on' : ''}" data-sec="${n}"><i style="transform:rotate(${90 * (shown[n] ?? 0)}deg)">${ic('chevron-right', 's')}</i>${n}<em>${n === 'Faves' ? faves.length : SYMS[n].length}</em></b>`);
+      const l = n === 'Faves' ? faves : SYMS[n].map((q) => q[0]);
+      if (shown[n] > 0) out.push(`<div class="slide" style="height:${Math.ceil(l.length / cols) * 78 * shown[n]}px">${tiles(l, 'sym')}</div>`);
     }
     html(tray, tiles(used, 'used') + out.join(''));
-    tray.style.width = w + 'px'; tray.style.left = port ? 0 : (left ? W - RAIL - w : RAIL) + 'px'; tray.style.maxHeight = (port ? r.rail[1] - TOP : H - TOP - ROW) + 'px';
+    tray.style.width = w + 'px'; tray.style.left = port ? 0 : (left ? W - RAIL - w : RAIL) + 'px'; tray.style.maxHeight = (port ? Math.round(H * 0.48) : H - TOP - ROW) + 'px';
     tray.style.top = port ? '' : TOP + 'px'; tray.style.bottom = port ? H - r.rail[1] + 'px' : ''; tray.className = 'tray';
   }
   if (held) {
