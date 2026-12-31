@@ -20,6 +20,7 @@
   import PhoneNotebook from './PhoneNotebook.svelte';
   import PhoneSettings from './PhoneSettings.svelte';
   import SurveyPanel from '../panels/SurveyPanel.svelte';
+  import NearbyTrips from './NearbyTrips.svelte';
   import ScreenMenu from './ScreenMenu.svelte';
   import UserMenu from './UserMenu.svelte';
   import RecordingBar from './RecordingBar.svelte';
@@ -118,6 +119,7 @@
             <span>{gate.message}</span>
           </div>
         {/if}
+        {#if peerAvailable() && gate?.reason === 'cave'}<NearbyTrips />{/if}
         <div class="shelf"><CaveShelf embedded /></div>
       </section>
     {/if}

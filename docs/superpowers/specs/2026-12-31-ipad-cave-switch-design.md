@@ -164,3 +164,13 @@ X1's connection button stay round.
   camera or microphone mark opens its Photos, Videos or Notes in a window over the drawing.
 - **Windows stand in the middle of the iPad's screen**: the one after a photo or clip, a voice note's, a station's photos,
   Sync, Get ready (`lib/centered.ts`). They stay above the on-screen keyboard. The phone keeps its sheets at the bottom.
+
+## A phone with no cave open looks for a trip (Nathan, 2026-12-31)
+
+- On the phone's Caves screen with no cave open the app listens for trips by itself (`NearbyTrips.svelte`, `lookForTrips`) and
+  stops when a cave is opened or the app is put away. Each trip it hears is a row (cave, trip, who has the X1) with **Join**.
+- Join opens the cave this phone has. When it has none, **the person at the X1 device is asked** and only their yes sends the
+  cave file over Bluetooth (without scans); then Get ready opens at Phones and the sync brings the rest.
+- Two copies are one cave when their file ids **or their account (room) ids** agree: a cave fetched from the account gets a file
+  id of its own on every device, so the file id alone refused them.
+- A device is heard only while its **Add phones** is open.

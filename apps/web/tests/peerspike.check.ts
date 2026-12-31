@@ -245,6 +245,37 @@ ok(la.opsSent > 0 && la.bytesSent > 0, 'stats count sent ops and bytes');
   ok(heard.join() === 'tc trip-9', `the joining phone hears the hub's trip, not the other way (${heard.join()})`);
 }
 
+// a phone with no cave open looks: it hears the trip, asks for the cave, and syncs once it has it; no Sync waits for it
+for (const yes of [true, false]) {
+  queue.length = 0;
+  const heard: string[] = [];
+  const files: (string | null)[] = [];
+  const h = phone('lh', 'FILE-A', base);
+  h.ex = new PeerExchange({ engine: h.eng, cave: 'FILE-A', tag: 'lh', adopt: false, room: () => 'ROOM', about: () => ({ name: 'Baus Haus', trip: 't1', tripName: 'First trip' }), giveFile: async () => (yes ? 'QUJD' : null), onOtherCave: () => heard.push('refused'), send: (to, text) => queue.push({ from: 'lh', to, text }) });
+  const c = phone('lc', '', []);
+  let here = '';
+  c.ex = new PeerExchange({ engine: c.eng, cave: '', tag: 'lc', adopt: false, looking: true, room: () => here, onInvite: (i) => heard.push(`${i.tag} ${i.about?.name} ${i.about?.tripName} ${i.room}`), onFile: (_l, b) => files.push(b), send: (to, text) => queue.push({ from: 'lc', to, text }) });
+  connect(h, c);
+  run();
+  c.ex.ping(1);
+  h.ex.ping(1);
+  run();
+  ok(heard.join('|') === 'lh Baus Haus First trip ROOM', `a looking phone hears the trip once and is not refused (${heard.join('|')})`);
+  ok(h.ex.joined().length === 0 && h.ex.syncNow() === 0 && c.eng.ops.size === 0, 'a looking phone holds up no Sync and is sent nothing');
+  const link = [...c.ex.links.keys()][0];
+  c.ex.askFile(link);
+  run();
+  await new Promise((r) => setTimeout(r, 0));
+  run();
+  ok(files.length === 1 && files[0] === (yes ? 'QUJD' : null), `the person at the hub says ${yes ? 'yes: the file comes' : 'no: nothing comes'}`);
+  if (yes) {
+    here = 'ROOM'; // the same account cave, whose file has another id on this phone
+    c.ex.enter(link, 'FILE-B');
+    run();
+    ok(c.eng.ops.size === h.eng.ops.size && h.ex.joined().length === 1 && !heard.includes('refused'), 'it syncs by the account id though the file ids differ');
+  }
+}
+
 if (bad) {
   console.log(`${bad} failed`);
   process.exit(1);
