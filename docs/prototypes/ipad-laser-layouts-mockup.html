@@ -42,13 +42,10 @@
   </div>
   <div class="grid" id="grid"></div>
 
-  <h2>Questions</h2>
-  <div class="item" data-fb="1"><h3><span class="n">1</span>When the iPad has the laser, which layout?</h3><div class="pick"><button data-choice="A">A, the full card</button><button data-choice="B">B, one strip</button></div></div>
-  <div class="item" data-fb="2"><h3><span class="n">2</span>When a phone has the laser, which layout?</h3><div class="pick"><button data-choice="C">C, one strip</button><button data-choice="D">D, only the newest shot</button></div></div>
 </div>
 <script>
 const $ = (id) => document.getElementById(id), ic = (n) => `<svg class="i" aria-hidden="true"><use href="#${n}"/></svg>`;
-const CELLS = [['A', 'iPad has the laser', 'full card', '', ''], ['C', 'Phone has the laser', 'one strip', '1', ''], ['B', 'iPad has the laser', 'one strip', '', '1'], ['D', 'Phone has the laser', 'only the newest shot', '1', '1']];
+const CELLS = [['A', 'iPad has the laser', 'full card', '', ''], ['C', 'Phone has the laser', 'one strip', '1', ''], ['B', 'iPad has the laser', 'one strip · chosen', '', '1'], ['D', 'Phone has the laser', 'only the newest shot · chosen', '1', '1']];
 $('grid').innerHTML = CELLS.map(([k, who, what, laser, small]) => `<section class="cell"><header><b>${k}</b>${who}<span>${what}</span><em></em><button title="Show larger" aria-label="Show ${k} larger">${ic('maximize')}</button></header><iframe title="${k}: ${who}, ${what}" src="ipad-cave-switch-mockup.html#embed&way=0&laser=${laser}&cardsize=${small}"></iframe></section>`).join('');
 const cells = [...document.querySelectorAll('.cell')], demos = () => cells.map((c) => c.querySelector('iframe').contentWindow.demo).filter(Boolean);
 let T = 21, playing = false, last = 0, up = false;
@@ -69,6 +66,5 @@ addEventListener('resize', () => { fit(); draw(); });
 fit(); play(false);
 addEventListener('load', () => { fit(); areas(); draw(); if (!matchMedia('(prefers-reduced-motion: reduce)').matches && location.hash !== '#hold') play(true); });
 </script>
-<script src="tools/feedback.js"></script>
 </body>
 </html>

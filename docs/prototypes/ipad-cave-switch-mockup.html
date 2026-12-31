@@ -229,7 +229,7 @@
     <label>iPad <select id="size"><option value="1133x744">mini</option><option value="1180x820" selected>11 inch</option><option value="1376x1032">13 inch</option></select></label>
     <label>Which way up <select id="way"><option value="">As the demo turns it</option><option value="0">Landscape</option><option value="1">Portrait</option></select></label>
     <label>Laser <select id="laser"><option value="">On this iPad</option><option value="1">On a phone</option></select></label>
-    <label>Survey card <select id="cardsize"><option value="">Regular</option><option value="1">Small</option></select></label>
+    <label>Survey card <select id="cardsize"><option value="1" selected>Small (chosen)</option><option value="">Regular</option></select></label>
     <label>Pen hand <select id="hand"><option value="L">Left</option><option value="R">Right</option></select></label>
   </div>
 
@@ -262,11 +262,11 @@
     <tr><td>The switch</td><td>Top right, beside your picture. The Map stays on screen and everything else slides around it.</td></tr>
     <tr><td>Going out</td><td>Tap, then hold. Only this device leaves the trip, and it syncs as it goes. The trip carries on for each device until that one leaves too, whoever has the laser.</td></tr>
     <tr><td>Shots while out</td><td>They wait. Nothing is written until you go back in and add them, or throw them away.</td></tr>
-    <tr><td>Hand</td><td>Left-handed is the default: card and tools on the right, pen side clear. Right-handed is the setting.</td></tr>
+    <tr><td>Hand</td><td>Left-handed is the default: tools on the right, pen side clear. Right-handed is the setting.</td></tr>
     <tr><td>Drawing</td><td>Pen or finger, once a tool is picked. Two fingers move the map. Done puts the tool down. A resting palm is ignored once the pen is in use.</td></tr>
     <tr><td>Views</td><td>One at a time: Plan, Profile or Section, each with the grid.</td></tr>
     <tr><td>Going back in</td><td>A new trip by default. Any earlier trip can be picked instead, whatever its date, so an expedition can be one trip or many.</td></tr>
-    <tr><td>The laser</td><td>Links to the iPad directly, or to a phone on the trip. On a phone, the iPad's card shrinks to one strip: the newest shot as it syncs, and Shots to check the rest. Set Laser to On a phone, above, to see it.</td></tr>
+    <tr><td>The laser</td><td>Links to the iPad directly, or to a phone on the trip. With it, the iPad has one strip holding every control. With the laser on a phone there is no strip, only the newest shot floating over the sketch; tap it for the rest.</td></tr>
   </table>
 
 </div>
@@ -326,11 +326,11 @@ const SCENES = [
   [0, 'Out of the cave', 'At the truck. The iPad shows the dock, as it does today, with the new switch at the top right beside your picture.'],
   [5, 'Get ready', 'In cave opens one sheet: cave, trip, where to start, the laser.'],
   [10.8, 'Going in', 'The ribbon and panels slide away and the Map grows into their place.'],
-  [13.6, 'Shots', 'You press the X1\'s own button. The leg lands on the Map and the card, you tap Next station, then the splays come in around you.'],
-  [22.0, 'Sketch', 'Pick Wall and draw through the splay ends. The card and tools sit under your free hand: the right one, since left-handed is the default.'],
+  [13.6, 'Shots', 'You press the X1\'s own button. The leg lands on the Map and the strip, you tap Next station, then the splays come in around you.'],
+  [22.0, 'Sketch', 'Pick Wall and draw through the splay ends. The tools sit under your free hand: the right one, since left-handed is the default.'],
   [35.1, 'Move the map', 'With a tool picked, two fingers move the map. After Done, one finger does too.'],
   [38.2, 'Section', 'Section draws the slice at the station you are standing at, over its splays.'],
-  [46, 'Turn it', 'Upright, the card and the tools move to the bottom. Same station, same place on the Map. This wall is drawn with a finger.'],
+  [46, 'Turn it', 'Upright, the tools move to the bottom, above the strip. Same station, same place on the Map. This wall is drawn with a finger.'],
   [55.2, 'Going out', 'Tap the switch, then hold. This iPad leaves the trip; anyone still in the cave carries on.'],
   [59.8, 'Out', 'The dock again, with everything drawn in the cave already there. Leaving syncs the iPad, so the others get its work. A shot fired now waits, and says so beside the switch.'],
   [67.6, 'Back in', 'Get ready starts a new trip unless you pick an earlier one, from today or any other day. Here Trip 5 is picked and carries on. The waiting shot is then added or thrown away.'],
@@ -565,7 +565,7 @@ function render() {
   show('dhead', e < 1, `translateY(${-160 * e}px)`); show('mhead', e < 1, `translateY(${-200 * e}px)`);
   show('right', e < 1, `translateX(${(W - r.dock[2]) * e}px)`); show('foot', e < 1, `translateY(${24 * e}px)`);
   const o = 1 - e, off = (q) => (port ? `translateY(${(r.card[3] + r.rail[3]) * o}px)` : `translateX(${(left ? 1 : -1) * 392 * o}px)`);
-  show('ctop', e > 0, `translateY(${-84 * o}px)`); show('card', e > 0, s.m === 'full' ? off() : `translateY(${(H - r.card[1]) * o}px)`); show('rail', e > 0, off());
+  show('ctop', e > 0, `translateY(${-84 * o}px)`); show('card', e > 0, s.m === 'full' || (port && s.m !== 'pill') ? off() : `translateY(${(H - r.card[1]) * o}px)`); show('rail', e > 0, off());
   const fx = left ? r.cave[0] + 14 : r.cave[0] + r.cave[2] - 66; $('fit').style.left = fx + 'px'; $('fit').style.top = r.cave[1] + 14 + 'px'; $('fit').style.opacity = seg(e, 0.8, 1);
   const dn = $('done'); dn.style.left = (left ? fx + 60 : fx - 120) + 'px'; dn.style.top = r.cave[1] + 14 + 'px'; dn.style.visibility = s.tool && e === 1 ? '' : 'hidden';
   $('corner').style.top = lerp(27, 30, e) + 'px'; $('corner').style.gap = 8 * o + 'px';

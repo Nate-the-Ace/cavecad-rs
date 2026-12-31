@@ -1,6 +1,6 @@
 # iPad in-cave / out-of-cave switch: design
 
-Date: 2026-12-31. Status: every question answered by Nathan but the card's size (below). Not built.
+Date: 2026-12-31. Status: every question answered by Nathan. Not built.
 Mockup: `docs/prototypes/ipad-cave-switch-mockup.html`. Starts from phone cave mode
 (`2026-12-23-phone-cave-mode-design.md`), which holds wherever this says nothing else.
 
@@ -14,11 +14,11 @@ they need the regular interface.
 1. **The switch** ("Out of cave | In cave") is at the top right, beside the avatar in the dock and in the same corner in
    the cave.
 2. **Going out takes this device off the trip** (see 13). On its own, that is the end of the trip.
-3. **Shots fired while out wait.** Nothing is written; an amber chip beside the switch counts them. Back in, the card
+3. **Shots fired while out wait.** Nothing is written; an amber chip beside the switch counts them. Back in, the strip
    offers Add at the standing station, or discard (the stored-shots card).
 4. **Going out is a tap, then a hold** (`HOLD_MS`). Going in is a tap, then the Get ready sheet.
-5. **The card and tools sit under the free hand** in landscape, and **left-handed is the default**: card and tools on the
-   right, the pen's side clear. Right-handed is the setting. In portrait they run along the bottom.
+5. **The tools sit under the free hand** in landscape, and **left-handed is the default**: tools on the right, the pen's
+   side clear. Right-handed is the setting. In portrait they run along the bottom, above the strip.
 6. **Pen or finger draws** once a tool is picked; Done puts the tool down. Two fingers move the map, and one does when no
    tool is picked. Palm rejection stays as in `lib/pen.ts`.
 7. **One view at a time**: Plan, Profile or Section.
@@ -30,24 +30,22 @@ they need the regular interface.
     teams call a whole multi-day expedition one trip, others do not, so nothing may assume one trip a day. Get ready has
     New trip | Earlier trip; Earlier trip lists every trip in the cave, newest first.
 12. **With the laser on a phone, the iPad still shows the shots as they sync**, so any device can check the data, but
-    small, to give the room to the sketch: one strip under the Map with the newest shot, and Shots to open the list. L R U
+    small, to give the room to the sketch: only the newest shot, floating over the sketch, and a tap opens the list. L R U
     D and Next station are the laser phone's; Photo / Clip / Note come from tapping a station, as on a phone without the X1.
 13. **A trip carries on for each device until that device leaves, and leaving syncs it**, so its data reaches the others
     (Nathan: "the trip should carry on for each device until it leaves and then syncs to get the data disseminated"). This
     holds whichever device has the laser. No device ends the trip for another. Leaving is never held up by the sync: with
     nobody in range the chip beside the switch says "Not synced yet" and it syncs by itself at the next meeting or network.
+14. **The small layouts are used full time** (B and D of `docs/prototypes/ipad-laser-layouts-mockup.html`). With the laser
+    on the iPad there is one strip under the Map with every control: the reading, L R U D, Shots, Photo, Clip, Note,
+    Previous and Next station (two rows in portrait); waiting shots take the place of L R U D. There is no full card.
 
 Kept from the phone: shots come from the X1's own button (no Shoot), Previous shot removes nothing, Danger, L R U D,
 Photo / Clip / Note, Undo per view, and reopening in cave mode after a restart.
 
-## Open: how big the survey card is
-
-Four layouts side by side in `docs/prototypes/ipad-laser-layouts-mockup.html` (Nathan asked to see them, and may take the
-small one full time). With the laser on the iPad: A, the full card, or B, one strip with every control. With it on a
-phone: C, one strip, or D, only the newest shot floating over the sketch. B and D would replace 12's strip.
-
 ## To settle before building
 
+- **Try the strip on a real iPad with gloves**: its numbers and Next station are smaller than the full card's.
 - **This changes the phone.** Phone spec decision 15 has the X1's phone alone end the trip for everyone; decision 13 here
   replaces that, so End on a phone should also mean "this phone leaves, and syncs". Not changed in the phone's code yet.
 - **If the device with the laser leaves first**, the others stay on the trip and can draw, but no new shots come until
