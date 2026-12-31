@@ -1,6 +1,6 @@
 <script lang="ts">
   import { numpad } from '../lib/numpad';
-  import { padLetters } from '../lib/pad-letters.svelte';
+  import { designations } from '../lib/pad-keys';
   // The Survey Notebook: one trip laid out the way a cave survey notes page is. Stations run down the
   // left with their passage dimensions (L R U D) beside them; each shot's tape, compass and clino
   // (foresight and backsight) sit on the line between the two stations. A gap is a chain breaking: the
@@ -268,8 +268,8 @@
   /** The reading being edited. */
   let cell = $state<HTMLInputElement | null>(null);
   const cells = () => [...(root?.querySelectorAll<HTMLInputElement>('table input.num') ?? [])];
-  /** The letters station names use here, for the pad. */
-  const letters = $derived(pad ? (void cave.version, padLetters(engine.stationRows(false).map((r) => r.station))) : []);
+  /** The letters station names use, this trip's first, for the pad. */
+  const letters = $derived(pad ? (void cave.version, designations(engine.stationRows(false).map((r) => r.station), page?.rows.filter((r) => r.kind === 'station').map((r) => r.label))) : []);
   /** The check key: keeps the reading and goes to the next; after the page's last one, on to the next shot. */
   async function nextCell() {
     if (cell && !cell.matches('.num')) {

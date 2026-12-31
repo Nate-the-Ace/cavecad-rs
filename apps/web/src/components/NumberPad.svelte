@@ -82,7 +82,7 @@
 
 {#if words && cell}<input class="words" use:ready value={cell.value} onkeydown={(e) => (e.stopPropagation(), e.key === 'Enter' ? take(e.currentTarget.value) : e.key === 'Escape' && (words = false))} onblur={(e) => take(e.currentTarget.value)} aria-label="Station name" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" />{/if}
 <div class="keys" role="group" aria-label="Number pad">
-  {#if kind === 'name'}<LetterKeys {letters} ontype={(l) => put(cell!.value, l)} />{/if}
+  {#if kind === 'name'}<LetterKeys {letters} ontype={(l) => put(cell!.value, l)} ondelete={() => press('del')} />{/if}
   {#each NUMBER_KEYS as k (k)}
     {@const lift = shown(k) === 'abc'}
     <button class:ok={k === 'ok'} disabled={off(k)} aria-label={lift ? 'Keyboard' : shown(k) === '-' ? 'Dash' : says[k]} onpointerdown={(e) => (e.preventDefault(), lift || press(k))} onmousedown={(e) => e.preventDefault()} onclick={(e) => (lift || e.detail === 0) && press(k)}>{#if k === 'del'}<Delete size={26} />{:else if k === 'ok'}<Check size={28} />{:else}{shown(k)}{/if}</button>

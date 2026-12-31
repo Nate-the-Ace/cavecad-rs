@@ -37,7 +37,7 @@ The number on **Scans** is how many pages are left to finish. While the iPad is 
 1. Tap a reading and type it with the number pad. The tick keeps it and goes to the next one.
 2. The plan shows the trip. While you are on a shot it comes in close on it, and moves as you correct it. Tap a shot on the plan to go to its row.
 
-**±** turns a clino reading over. In a passage dimension, **P** is open passage and **/** goes between the near and far readings of a ledge. Station names use the same pad, with the cave's letters on top (hold one to put another letter there); **abc** brings the keyboard. Notes use the keyboard.
+**±** turns a clino reading over. In a passage dimension, **P** is open passage and **/** goes between the near and far readings of a ledge. Station names use the same pad, with every letter designation the cave uses on top, this trip's first (slide them sideways for more). **A–Z** types a new one, such as AC; **abc** brings the keyboard. Notes use the keyboard.
 
 ### Start Trip
 

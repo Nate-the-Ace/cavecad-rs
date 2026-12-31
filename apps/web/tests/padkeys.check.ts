@@ -1,6 +1,5 @@
 // The iPad's own pads (src/lib/pad-keys.ts) and the Pencil rule (src/lib/pencil.ts).
-import assert from 'node:assert/strict';
-import { lettersOf, swapLetter, typeKey } from '../src/lib/pad-keys.ts';
+import { designations, typeKey } from '../src/lib/pad-keys.ts';
 import { PENCIL_MS, pencilInUse, sawPointer } from '../src/lib/pencil.ts';
 
 let bad = 0;
@@ -22,9 +21,11 @@ is(typeKey('P', '7', false), '7', 'a number replaces P');
 is(typeKey('2.5', '/', true), '2.5/', 'a ledge goes after the near reading');
 is(typeKey('5', 'ok', false), '5', 'enter changes nothing');
 
-is(lettersOf([]), ['A', 'B', 'C', 'D'], 'a cave with no survey');
-is(lettersOf(['F1', 'F2', 'B1', '12', 'f3']), ['A', 'B', 'C', 'F'], 'the letters in use, filled up');
-is(lettersOf(['Z1', 'Y1', 'X1', 'W1', 'W2', 'V1']), ['V', 'W', 'X', 'Y'], 'four at most');
+
+is(designations([]), ['A', 'B', 'C'], 'a cave with no survey');
+is(designations(['F1', 'F2', 'B1', '12', 'ENTRANCE-DIG-1', 'B23.1', 'F3']), ['F', 'B', 'A'], 'in use, commonest first, words and bare numbers left out');
+is(designations(['A1', 'A2', 'AA1', 'AB-1', 'B1', 'C1', 'D1'], ['AB-1']), ['AB', 'A', 'B', 'C', 'D', 'AA'], 'this trip first, and as many as there are');
+is(designations(Array.from({ length: 60 }, (_, i) => `${String.fromCharCode(65 + (i % 26))}${i < 26 ? '' : String.fromCharCode(64 + Math.floor(i / 26))}1`)).length, 60, 'a huge cave');
 
 is(pencilInUse(5), false, 'no Pencil yet: a finger draws');
 sawPointer({ pointerType: 'touch', timeStamp: 10 });
@@ -34,6 +35,4 @@ is(pencilInUse(100 + PENCIL_MS - 1), true, 'the Pencil draws and a finger moves 
 is(pencilInUse(100 + PENCIL_MS), false, 'put down for a while, a finger draws again');
 
 if (bad) process.exit(1);
-assert.deepEqual(swapLetter(['A', 'B', 'C', 'D'], 1, 'M'), ['A', 'M', 'C', 'D']);
-assert.deepEqual(swapLetter(['A', 'B', 'C', 'D'], 0, 'D'), ['D', 'B', 'C', 'A'], 'a letter already there changes places');
 console.log('pad keys: ok');

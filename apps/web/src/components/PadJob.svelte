@@ -20,7 +20,7 @@
     <button onclick={toShelf}><ChevronLeft size={22} />Caves</button>
     <b>{cave.name}</b>
     {#if pad.job === 'scans'}
-      {#if scanner.here}<button disabled={watching()} onclick={() => void scanPaper()}><ScanLine size={22} /><span>Scan<i> pages</i></span></button>{/if}
+      {#if scanner.here}<button disabled={watching()} onclick={() => void scanPaper()}><ScanLine size={22} /><span>Scan&nbsp;<i>pages</i></span></button>{/if}
       <button disabled={watching()} onclick={() => void addScans()}><ImagePlus size={22} />Photos</button>
       <span class="grow"></span>
       <PanelUndo scope="scans" label="in the scans" />

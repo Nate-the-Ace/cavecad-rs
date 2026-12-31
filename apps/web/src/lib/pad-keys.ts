@@ -18,23 +18,24 @@ export function typeKey(text: string, key: NumberKey, fresh: boolean): string {
   return part.includes('.') ? now : now + (/\d$/.test(part) ? '.' : '0.');
 }
 
-/** The letters station names in this cave begin with, the commonest four in order; A to D fill the places left. */
-export function lettersOf(names: readonly string[]): string[] {
-  const n = new Map<string, number>();
-  for (const s of names) {
-    const c = /^[A-Za-z]/.exec(s.trim())?.[0].toUpperCase();
-    if (c) n.set(c, (n.get(c) ?? 0) + 1);
-  }
-  const out = [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 4).map(([c]) => c);
-  for (const c of 'ABCD') if (out.length < 4 && !out.includes(c)) out.push(c);
-  return out.sort();
-}
+/** The letters a station's name has before its number (`AA` of `AA12`); '' for a name that is a word, or only a number. */
+export const designationOf = (name: string): string => /^([A-Za-z]{1,4})[-_ ]?\d/.exec(name.trim())?.[1] ?? '';
 
-/** The letters with `letter` on the `i`th key; one already on another key changes places with it. */
-export function swapLetter(now: readonly string[], i: number, letter: string): string[] {
-  const out = [...now];
-  const was = out.indexOf(letter);
-  if (was >= 0) out[was] = out[i];
-  out[i] = letter;
+/** Every designation in use, however many: those of `near` (the trip on the page) first, then the commonest. A, B and C
+ *  fill the places left while there are fewer than three. */
+export function designations(names: readonly string[], near: readonly string[] = []): string[] {
+  const count = (list: readonly string[]) => {
+    const n = new Map<string, number>();
+    for (const s of list) {
+      const d = designationOf(s);
+      if (d) n.set(d, (n.get(d) ?? 0) + 1);
+    }
+    return n;
+  };
+  const here = count(near), cave = count(names);
+  const out = [...new Set([...here.keys(), ...cave.keys()])].sort(
+    (a, b) => (here.get(b) ?? 0) - (here.get(a) ?? 0) || (cave.get(b) ?? 0) - (cave.get(a) ?? 0) || a.length - b.length || a.localeCompare(b),
+  );
+  for (const c of 'ABC') if (out.length < 3 && !out.includes(c)) out.push(c);
   return out;
 }
