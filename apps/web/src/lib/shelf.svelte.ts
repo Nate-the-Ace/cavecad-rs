@@ -9,7 +9,9 @@ import { cave, changed, markSaved, unsaved } from './cave.svelte';
 import { FAULT_WHY, fault, readOnly } from './readonly';
 import { carryOfOpenCave, checkSentence, fileCheck, openCaveLocked } from './openfile';
 import { engine, loadBuildInfo, loadEngine, type CaveSummary } from './engine';
-import { COPIES, NO_ROOM, recheckDue, acquireCave, browserEnv, ensurePersistent, isQuotaError, isStale, replacedCopy, roomFor, type CaveLock, type Copy, type CopyStamps, type StorageState } from './storage-guard';
+import { COPIES, noRoom, recheckDue, acquireCave, browserEnv, ensurePersistent, isQuotaError, isStale, replacedCopy, roomFor, type CaveLock, type Copy, type CopyStamps, type StorageState } from './storage-guard';
+import { documentsFolderNative, folderExistsNative } from './desktop';
+import { Keeper, movedWithApp } from './where';
 import { zip, type ZipEntry } from './zip';
 import { currentHome, folder, type Home } from './cavefolder.svelte';
 import type { Dir } from './folder-handle';
@@ -915,7 +917,7 @@ async function storeNow(source: string, serial: number): Promise<boolean> {
     const bytes = await pack({ name: rec.name, image, carry });
     if (!warnedLow && roomFor(shelf.storage, bytes.length * 3) === 'low') {
       warnedLow = true;
-      engine.log('warn', 'file', 'This browser is nearly out of room for saved caves. Save a copy of your caves to files soon (Back up all caves).');
+      engine.log('warn', 'file', `${Keeper()} is nearly out of room for saved caves. Save a copy of your caves to files soon (Back up all caves).`);
     }
     // The save this one replaces moves down as an earlier copy only when it was read whole just now and its changes
     // check out. A damaged one never pushes a good copy out.
@@ -929,9 +931,9 @@ async function storeNow(source: string, serial: number): Promise<boolean> {
     if (fault.message) shelf.problem = FAULT_WHY;
     else if (isQuotaError(e)) {
       shelf.full = true; // the cave stays in memory; autosave waits until there is room (retryStorage)
-      shelf.problem = NO_ROOM;
+      shelf.problem = noRoom();
     } else {
-      shelf.problem = 'This browser would not keep the cave (storage is blocked). Save a file to be safe.';
+      shelf.problem = `${Keeper()} would not keep the cave (storage is blocked). Save a file to be safe.`;
       engine.log('error', 'file', `The cave was not kept: ${e instanceof Error ? e.message : String(e)}`);
     }
     return false;
@@ -1079,7 +1081,17 @@ async function putHandle(id: string, handle: Dir) {
 export async function homeOf(rec: ShelfRecord): Promise<Home | null> {
   const h = rec.home;
   if (!h) return null;
-  if (h.path) return { kind: 'path', path: h.path, file: h.file, label: h.label };
+  if (h.path) {
+    // the app was installed again: its folders came along, but under a new path
+    if (h.path.includes('/Containers/Data/Application/')) {
+      const label = h.path.split('/Documents/')[1] || h.label; // what the Files app shows, not the container's path
+      const docs = await documentsFolderNative().catch(() => null);
+      const now = docs && movedWithApp(h.path, docs);
+      if (now && (await folderExistsNative(now).catch(() => false))) return { kind: 'path', path: now, file: h.file, label };
+      return { kind: 'path', path: h.path, file: h.file, label };
+    }
+    return { kind: 'path', path: h.path, file: h.file, label: h.label };
+  }
   try {
     const d = await db();
     const handle = await new Promise<Dir | null>((resolve) => {

@@ -1,5 +1,6 @@
 <script lang="ts">
   // The Scans panel's contextual tab (spec 2026-12-23-panel-tabs): Add, Tools, Place, List, Matches and Go to.
+  import { inHere } from '../../lib/where';
   import { BookOpen, Check, CloudUpload, Crosshair, FolderOpen, ImagePlus, Scissors } from '@lucide/svelte';
   import { cave } from '../../lib/cave.svelte';
   import { addScans, align, reopenRemembered, scans, trimming, uploadLocal } from '../../lib/scans.svelte';
@@ -17,7 +18,7 @@
 {#if part === 'add'}
   <div class="col">
     <div class="row">
-      <button class="btn" data-tour="scans-add" disabled={watcher} onclick={() => void addScans()} title={`Add scan pages (pictures or PDFs, or a whole folder of them) to this cave. ${caveOnServer() ? 'They are kept with the cave on the CaveCAD server, so your other devices and anyone you share it with see them too. ' : 'They are kept with the cave in this browser, and go inside its file when you save it. '}You can also drop them on the Scans panel.`}><ImagePlus size={14} /> Add scans…</button>
+      <button class="btn" data-tour="scans-add" disabled={watcher} onclick={() => void addScans()} title={`Add scan pages (pictures or PDFs, or a whole folder of them) to this cave. ${caveOnServer() ? 'They are kept with the cave on the CaveCAD server, so your other devices and anyone you share it with see them too. ' : `They are kept with the cave ${inHere()}, and go inside its file when you save it. `}You can also drop them on the Scans panel.`}><ImagePlus size={14} /> Add scans…</button>
     </div>
     <div class="row">
       <button class="btn" disabled={watcher || !scans.remembered} onclick={() => void reopenRemembered()} title={scans.remembered ? `Read “${scans.remembered}” again` : 'Read the folder you used last time again'}><FolderOpen size={14} /> Reopen folder</button>
@@ -64,7 +65,7 @@
       <label class="row" title="Show only the pages that still need attention"><input type="checkbox" bind:checked={scansView.hideDone} disabled={!scans.shown.length} /> Hide complete <span class="n">{scansView.done}/{scans.shown.length}</span></label>
     </div>
     <div class="row">
-      <button class="btn" disabled={watcher || !scansView.localOnly || !!pages.total} onclick={() => void uploadLocal()} title={caveOnServer() ? 'Keep the pages read from a folder on this computer with the cave, so your other devices and people you share it with see them' : 'Keep the pages read from a folder on this computer in this browser with the cave and inside its file'}><CloudUpload size={14} /> Keep with cave</button>
+      <button class="btn" disabled={watcher || !scansView.localOnly || !!pages.total} onclick={() => void uploadLocal()} title={caveOnServer() ? 'Keep the pages read from a folder on this computer with the cave, so your other devices and people you share it with see them' : 'Keep the pages read from a folder on this computer with the cave and inside its file'}><CloudUpload size={14} /> Keep with cave</button>
     </div>
   </div>
 {:else if part === 'matches'}

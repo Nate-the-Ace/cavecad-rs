@@ -112,7 +112,7 @@ export const STEPS: TourStep[] = [
   {
     id: 'scans-add', title: 'Add scans', target: 'scans-add', next: true, place: 'below', setup: 'showScans',
     text: {
-      free: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave in this browser and go inside its file when you save it. Once a page is matched to stations, it goes with the trips that surveyed them.',
+      free: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave and go inside its file when you save it. Once a page is matched to stations, it goes with the trips that surveyed them.',
       member: 'Add scans… takes pictures or PDFs, or a whole folder of them. You can also drop files on the panel. They are kept with the cave on the CaveCAD server, so your other devices and anyone you share the cave with see them too. Once a page is matched to stations, it goes with the trips that surveyed them.',
     },
   },

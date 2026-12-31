@@ -1,0 +1,15 @@
+import { deviceName, movedWithApp } from '../src/lib/where.ts';
+let bad = 0;
+const is = (a: unknown, b: unknown, m: string) => { if (a !== b) { bad++; console.log('FAIL', m, a, b); } };
+const A = '/private/var/mobile/Containers/Data/Application/11111111-6E9C-456B-A70B-496B3AFE51F9/Documents';
+const B = '/var/mobile/Containers/Data/Application/22222222-6E9C-456B-A70B-496B3AFE51F9/Documents';
+is(movedWithApp(`${A}/Baus Haus`, B), `${B}/Baus Haus`, 'the same folder in the new container');
+is(movedWithApp(`${A}/CaveCAD/Baus Haus`, `${B}/`), `${B}/CaveCAD/Baus Haus`, 'deeper, and a trailing slash');
+is(movedWithApp(`${B}/Baus Haus`, B), null, 'already right');
+is(movedWithApp('/Users/x/Documents/Baus Haus', '/Users/x/Documents'), null, 'a computer path is left alone');
+is(movedWithApp(A, B), null, 'the Documents folder itself is not a cave');
+is(deviceName('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)', 'iPhone', 5), 'iPhone', 'iPhone');
+is(deviceName('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel', 5), 'iPad', 'an iPad calls itself a Mac');
+is(deviceName('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel', 0), 'computer', 'a Mac');
+console.log(bad ? `${bad} failed` : 'where: ok');
+process.exit(bad ? 1 : 0);

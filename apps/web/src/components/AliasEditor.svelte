@@ -2,6 +2,7 @@
   // The Aliases window: every function of the app on the left, the shortcuts of the chosen one on the right. A person
   // gives a function letters to type (L, WALL) or keys to press, and may set some of its options to start with (Line
   // with Type = Wall). Changes are kept as they are made and follow the account (lib/aliases.svelte.ts).
+  import { inHere } from '../lib/where';
   import { Search, X, Plus, Undo2 } from '@lucide/svelte';
   import { untrack } from 'svelte';
   import { aliases, putShortcut, removeShortcut, resetAliases, restoreShortcut } from '../lib/aliases.svelte';
@@ -190,7 +191,7 @@
       </div>
 
       <footer>
-        <span class="sync">{member ? 'Kept with your account' : 'Kept in this browser'}</span>
+        <span class="sync">{member ? 'Kept with your account' : `Kept ${inHere()}`}</span>
         <span class="grow"></span>
         {#if confirmReset}
           <span class="ask">Forget your {changes} {changes === 1 ? 'change' : 'changes'} and go back to CaveCAD's own set?</span>

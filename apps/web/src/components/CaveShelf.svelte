@@ -7,6 +7,7 @@
   // other devices"; opening one fetches it and keeps it here (server-caves.svelte.ts).
   // `embedded` (the phone's Caves tab) draws the same shelf inline, filling its parent: no veil, no Close or Start
   // empty, Escape only cancels a removal, and no startup checkbox (the phone always starts here until a cave is open).
+  import { inHere, keeper } from '../lib/where';
   import { ask } from '../lib/ask';
   import { phone } from '../lib/phone.svelte';
   import { room } from '../lib/room.svelte';
@@ -277,7 +278,7 @@
   }
 
   async function keepHere(rec: ShelfRecord) {
-    if (!await ask(`Keep “${rec.name}” in this browser only? Nothing more is written to ${rec.home?.label}; the folder itself is not touched.`)) return;
+    if (!await ask(`Keep “${rec.name}” ${inHere()} only? Nothing more is written to ${rec.home?.label}; the folder itself is not touched.`)) return;
     await setRecordHome(rec.id, null);
     lost = false;
   }
@@ -558,7 +559,7 @@
             {#if removing.rec}
               <div class="choice">
                 <button onclick={() => void removeHere()}>Remove from this computer</button>
-                <p>{c ? 'It stays on the CaveCAD server and your other devices, and shows here again under “On your other devices”.' : 'The copy this browser keeps is deleted. A file you saved is not touched.'}</p>
+                <p>{c ? 'It stays on the CaveCAD server and your other devices, and shows here again under “On your other devices”.' : `The copy ${keeper()} keeps is deleted. A file you saved is not touched.`}</p>
               </div>
             {/if}
             {#if c?.role === 'owner'}
@@ -701,14 +702,14 @@
             <div class="lost" role="alert">
               <span>Folder not found: {record.home.label}</span>
               <button onclick={() => find(record!)}>Find folder…</button>
-              <button onclick={() => keepHere(record!)}>Keep in this browser</button>
+              <button onclick={() => keepHere(record!)}>Keep {inHere()}</button>
             </div>
           {:else if record?.home}<p class="stored" title={record.home.label}>In its folder, {record.home.label} · last saved {when(record.updated)}</p>
           {:else if record && exposed}
-            <p class="onlyhere" title={exposed === 'never' ? 'If this browser’s data is cleared, this cave is gone.' : `Your downloaded copy is from ${when(record.copiedOutAt ?? 0)}. The cave has changed since.`}>
-              <TriangleAlert size={14} /><span>{exposed === 'old' ? 'Downloaded copy is older' : 'Only in this browser'} · last saved {when(record.updated)}</span>
+            <p class="onlyhere" title={exposed === 'never' ? `This cave is kept only ${inHere()}. If its data is cleared, the cave is gone.` : `Your downloaded copy is from ${when(record.copiedOutAt ?? 0)}. The cave has changed since.`}>
+              <TriangleAlert size={14} /><span>{exposed === 'old' ? 'Downloaded copy is older' : `Only ${inHere()}`} · last saved {when(record.updated)}</span>
             </p>
-          {:else if record}<p class="stored">Kept in this browser · last saved {when(record.updated)}</p>
+          {:else if record}<p class="stored">Kept {inHere()} · last saved {when(record.updated)}</p>
           {:else}<p class="stored">A sample cave: your first change makes your own copy.</p>{/if}
           {#if record?.damage}
             <div class="damagebox" role="alert">
@@ -793,7 +794,7 @@
         {#if shelf.full}<p><button onclick={() => void retryStorage()}>Try saving again</button></p>{/if}
         {#if shelf.usedPrevious}<p class="err" role="status">{shelf.usedPrevious}</p>{/if}
         {#if shelf.stale}<p class="err" role="status">A newer CaveCAD is available. Reload to use it. <button onclick={() => location.reload()}>Reload</button></p>{/if}
-        {#if shelf.storage.persisted === false && shelf.records.length}
+        {#if shelf.storage.persisted === false && shelf.records.length && !isDesktop()}
           <p class="onlyhere" role="status"><TriangleAlert size={14} /><span>This browser may clear saved caves</span><button class="linkish" onclick={() => void backup()}>Back up all caves…</button></p>
         {/if}
         {#if remote && serverCaves.problem}<p class="err" role="alert">{serverCaves.problem}</p>{/if}
@@ -803,7 +804,7 @@
         <div class="foot" data-tour="shelf-foot">
           {#if record}<button onclick={() => remove(record)} title="Take this cave off this computer, or delete it everywhere">Remove…</button>
           {:else if remote}<button onclick={() => remove(null, remote)} title={remote.role === 'owner' ? 'Delete this cave everywhere' : 'Leave this shared cave'}>{remote.role === 'owner' ? 'Delete…' : 'Leave…'}</button>{/if}
-          {#if shelf.records.length}<button onclick={() => void backup()} title="Download every cave kept in this browser as one file, to keep somewhere else">Back up all caves…</button>{/if}
+          {#if shelf.records.length}<button onclick={() => void backup()} title="Download every cave kept {inHere()} as one file, to keep somewhere else">Back up all caves…</button>{/if}
           <span class="grow"></span>
           <button onclick={newTrip} disabled={(!record && !sample && !remote) || !summary || !!serverCaves.opening} title="Open the cave and start a new trip on it">{from ? `New trip from ${from}` : 'New trip'}</button>
           <button class="go" data-tour="shelf-open" onclick={open} disabled={(!record && !sample && !remote) || !!serverCaves.opening}>{remote && serverCaves.opening === remote.id ? 'Fetching…' : remote && serverCaves.waitingFor === remote.id ? 'Waiting…' : 'Open'}</button>

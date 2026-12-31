@@ -8,6 +8,7 @@
   // sound steps between them. For the step in view: a plan of the cave as it was at that step (with what is staged
   // counted in) and each of its changes, with what is left of a damaged one, what is ready to go back in its place, and
   // the ways still open for it. Nothing here changes the cave until "Put back into the cave".
+  import { keeper } from '../lib/where';
   import { ChevronDown, ChevronLeft, ChevronRight } from '@lucide/svelte';
   import PlanPicture from './PlanPicture.svelte';
   import { cave } from '../lib/cave.svelte';
@@ -265,7 +266,7 @@
     {#if work}
     <div class="ways" aria-label="Ways to get changes back, surest first">
       <span class="way"><b>1</b> Another copy
-        <button onclick={() => void lookInKeptCopies()} disabled={!!repair.busy} title="The copies this browser keeps of the damaged cave: a change damaged in one may be whole in another">Look in kept copies</button>
+        <button onclick={() => void lookInKeptCopies()} disabled={!!repair.busy} title="The copies {keeper()} keeps of the damaged cave: a change damaged in one may be whole in another">Look in kept copies</button>
         <button onclick={() => picker?.click()} disabled={!!repair.busy} title="A backup, a file you sent someone, the copy on another computer: any CaveCAD file of this cave">Add a copy from a file…</button>
         {#if hasServerHistory()}<button onclick={() => void lookOnServer()} disabled={!!repair.busy} title="The server keeps every edit made to a cave it holds">Ask the server</button>{/if}
       </span>

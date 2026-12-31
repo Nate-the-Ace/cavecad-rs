@@ -1,3 +1,4 @@
+import { inHere, Keeper } from './where.ts';
 // Scan pages, station photos and LiDAR shots kept in this browser with a local cave (a cave that is not on the CaveCAD server: every cave of a free
 // user, and a member's cave that has no room). The pages live in IndexedDB beside the cave on the shelf, keyed by
 // the shelf record's id, travel inside the .cavecad file, and are written into the cave's `scans/` folder when it
@@ -151,7 +152,7 @@ export function planAdd(kept: { path: string; size: number }[], incoming: { path
   }
   const said: string[] = [];
   if (tooBig.length) said.push(`${tooBig.length} file${tooBig.length === 1 ? ' is' : 's are'} over ${MB(MAX_PAGE_BYTES)} (${MB(MAX_CLIP_BYTES)} for a clip) and ${tooBig.length === 1 ? 'was' : 'were'} not added (${some(tooBig)}).`);
-  if (noRoom.length) said.push(`This cave already keeps ${MB(MAX_TOTAL_BYTES)} of scans, photos and voice notes in this browser, so ${noRoom.length} file${noRoom.length === 1 ? ' was' : 's were'} not added (${some(noRoom)}). Hidden pages still count, because hiding deletes nothing.`);
+  if (noRoom.length) said.push(`This cave already keeps ${MB(MAX_TOTAL_BYTES)} of scans, photos and voice notes ${inHere()}, so ${noRoom.length} file${noRoom.length === 1 ? ' was' : 's were'} not added (${some(noRoom)}). Hidden pages still count, because hiding deletes nothing.`);
   return { accept, tooBig, noRoom, reason: said.join(' ') };
 }
 
@@ -194,8 +195,8 @@ export const clipsCrowd = (s: CaveSpace): boolean => s.clips > 0 && s.clips > s.
 /** A storage error in plain words. */
 export function storageMessage(e: unknown): string {
   const name = (e as { name?: string } | null)?.name ?? '';
-  if (name === 'QuotaExceededError') return 'This browser has no space left for more scans. Free some space on this computer, or save the cave as a file with its scans, then try again.';
-  return 'This browser would not keep the scans (its storage is blocked or full), so they are shown for now but will need adding again after a refresh.';
+  if (name === 'QuotaExceededError') return `${Keeper()} has no space left for more scans. Free some space, or save the cave as a file with its scans, then try again.`;
+  return `${Keeper()} would not keep the scans (its storage is blocked or full), so they are shown for now but will need adding again after a refresh.`;
 }
 
 /** A page store held in memory (tests). */

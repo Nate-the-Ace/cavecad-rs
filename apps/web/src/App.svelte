@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { inHere } from './lib/where';
   import { selectAllInLastView } from './lib/select-all';
   import SnapMenu from './components/SnapMenu.svelte';
   import { copyEvent, deleteSelection, pasteEvent } from './lib/view-clip.svelte';
@@ -438,9 +439,9 @@
   {#if !stopped && copyNudge}
     <div class="banner trouble mend" role="status">
       <!-- (the desktop app is not a browser: it says "this computer" and "the app's data") -->
-      <p title={isDesktop() ? "Everything CaveCAD keeps of this cave is in the app's own storage on this computer. A copy saved as a file is what brings the cave back if that storage is cleared or this computer is lost." : "Everything CaveCAD keeps of this cave is in this browser's storage. A copy saved as a file is what brings the cave back if that storage is cleared or this computer is lost."}>
+      <p title={isDesktop() ? "Everything CaveCAD keeps of this cave is in the app's own storage " + inHere() + ". A copy saved as a file is what brings the cave back if that storage is cleared or the device is lost." : "Everything CaveCAD keeps of this cave is in this browser's storage. A copy saved as a file is what brings the cave back if that storage is cleared or this computer is lost."}>
         {#if isDesktop()}
-          {copyNudge === 'never' ? 'This cave is kept only on this computer. If the app’s data is cleared or this computer is lost, the cave is gone.' : 'This cave has changed since you last saved a copy outside the app.'}
+          {copyNudge === 'never' ? `This cave is kept only ${inHere()}. If the app’s data is cleared or the device is lost, the cave is gone.` : 'This cave has changed since you last saved a copy outside the app.'}
         {:else}
           {copyNudge === 'never' ? 'This cave is kept only in this browser. If the browser’s data is cleared, the cave is gone.' : 'This cave has changed since you last saved a copy outside this browser.'}
         {/if}
@@ -502,7 +503,12 @@
   .workspace.settled { visibility: hidden; }
   .workspace.settled :global(.mapdock.lifted) { visibility: visible; }
   .err, .banner { color: var(--danger); margin: 0; }
-  .banner { background: var(--accent-bg); padding: 8px 12px; }
+  .banner { background: var(--accent-bg); padding: 8px 12px; flex: none; }
+  /* the phone's shell has no padding of its own: a banner on top starts below the clock, and the bar under it no longer has to */
+  .shell.phone > .banner { padding-top: calc(8px + env(safe-area-inset-top)); }
+  .shell.phone > .banner ~ .banner { padding-top: 8px; }
+  .shell.phone > .banner ~ .body { --top-inset: 0px; }
+  .banner p { overflow-wrap: anywhere; }
   /* over everything, and outside the shell so it works while a dialog has the rest inert */
   .banner.stopped { position: fixed; inset: 0 0 auto 0; z-index: 10000; border-bottom: 1px solid var(--danger); background: var(--panel); }
   .banner.stopped button { margin-left: 12px; }

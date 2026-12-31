@@ -3,6 +3,7 @@
   // folder goes (made with its standard subfolders; the cave file is written into it). Everything else
   // is built up from the scans, shot by shot, in the Notebook. In the desktop app on a computer the folder goes in the
   // Caves folder without asking (lib/caves-folder.svelte.ts; asked for the first time), Elsewhere… for a one-off.
+  import { inHere } from '../lib/where';
   import { cave, setUnits } from '../lib/cave.svelte';
   import { engine } from '../lib/engine';
   import { confirmDiscard, openFromHome, startCave } from '../lib/files';
@@ -229,12 +230,12 @@
           </div>
         </div>
       {:else}
-        <p class="hint">Kept in this browser</p>
+        <p class="hint">Kept {inHere()}</p>
       {/if}
       {#if found?.kind === 'noPlace'}
         <div class="found" role="alert">
           <p>No folder was chosen.</p>
-          <div class="row"><button onclick={choose}>Choose a folder…</button><button class="go" onclick={async () => done(await startCave(name, unit), true)}>Keep in this browser</button></div>
+          <div class="row"><button onclick={choose}>Choose a folder…</button><button class="go" onclick={async () => done(await startCave(name, unit), true)}>Keep {inHere()}</button></div>
         </div>
       {:else if found?.kind === 'hasCave'}
         <div class="found" role="alert">

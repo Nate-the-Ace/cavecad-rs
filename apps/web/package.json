@@ -44,6 +44,7 @@
     "test:pdfpages": "node --experimental-strip-types --import ./tests/ts-resolve.mjs tests/pdfpages.check.ts",
     "test:scandraw": "node --experimental-strip-types --import ./tests/ts-resolve.mjs tests/scandraw.check.ts",
     "test:scanlocation": "node --experimental-strip-types tests/scanlocation.check.ts",
+    "test:where": "node --experimental-strip-types tests/where.check.ts",
     "test:storageguard": "node --experimental-strip-types tests/storageguard.check.ts",
     "test:cavefile": "node --experimental-strip-types tests/cavefile.check.ts",
     "test:plane": "node --experimental-strip-types tests/plane.check.ts",

@@ -143,7 +143,7 @@
     padding: 0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: border-box;
   }
   /* one top bar: 44px hit areas; the menu button keeps its whole text and the cave name is what shortens */
-  .top { display: flex; align-items: center; gap: 8px; flex: none; height: calc(46px + env(safe-area-inset-top)); box-sizing: border-box; padding: env(safe-area-inset-top) 6px 0; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .top { display: flex; align-items: center; gap: 8px; flex: none; height: calc(46px + var(--top-inset, env(safe-area-inset-top))); box-sizing: border-box; padding: var(--top-inset, env(safe-area-inset-top)) 6px 0; background: var(--panel); border-bottom: 1px solid var(--line); }
   .cave { flex: 1; min-width: 0; display: flex; align-items: center; gap: 5px; min-height: var(--p-hit); padding: 0 4px; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; touch-action: manipulation; }
   .cname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .unsaved { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; }
