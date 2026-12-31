@@ -5,6 +5,7 @@
 // replaced. A phone with no cave open looks for a trip by itself (`lookForTrips`, Nathan, 2026-12-31): it shows what the
 // hubs near it say, and Join opens the cave it has or, when the person at the hub agrees, takes the cave from there.
 // Native app on a phone only (`available`). Spike code: the shipped design is the cave-mode spec, decision 20.
+import { autoSyncDue, STUCK_MS } from './auto-sync';
 import { engine, loadEngine } from './engine';
 import { cave, changed } from './cave.svelte';
 import { isDesktop, peerLink } from './desktop';
@@ -251,7 +252,10 @@ export async function startPeer(as: 'look' | 'hub' | 'client'): Promise<void> {
     void poll();
   }, 200);
   // Pings carry each phone's op count and digest, so "up to date" is known without a Sync.
-  pingTimer = setInterval(() => ex?.ping(++pings), 3000);
+  pingTimer = setInterval(() => {
+    ex?.ping(++pings);
+    keepInStep();
+  }, 3000);
 }
 
 export async function stopPeer(): Promise<void> {
@@ -267,12 +271,28 @@ export async function stopPeer(): Promise<void> {
   Object.assign(peer, { mode: 'off', state: 'idle', detail: '', links: [], invites: [], joining: '', asking: false, syncing: false, allSame: false });
 }
 
+/** When the last sync that began by itself did, and when the running one began. */
+let stepped = 0;
+let began = 0;
+/** Devices of a trip keep in step by themselves while they are near each other (Nathan, 2026-12-31): the X1's device
+ *  starts a sync when a ping says another device holds something else, never while a line is being drawn. */
+function keepInStep(): void {
+  if (peer.mode !== 'hub') return;
+  const now = Date.now();
+  if (peer.syncing && now - began > STUCK_MS) peer.syncing = false; // a device walked off in the middle of one
+  if (autoSyncDue({ syncing: peer.syncing, drawing: cave.gathering, behind: peer.links.some((l) => !l.same), since: now - stepped })) {
+    stepped = now;
+    syncPeers();
+  }
+}
+
 /** The instruments phone's Sync: every linked phone and this one swap what the other lacks. */
 export function syncPeers(): void {
   if (!ex || !ex.joined().length) return;
   peer.error = '';
   pendingSync = new Set(ex.joined().map((l) => l.id));
   peer.syncing = true;
+  began = Date.now();
   ex.syncNow();
 }
 

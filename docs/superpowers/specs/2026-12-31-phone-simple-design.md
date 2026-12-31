@@ -24,7 +24,9 @@ simplified". The phone had 17 screens behind one menu. The iPad's new in-cave lo
 6. **Sync runs by itself** while devices of a trip are near each other. No Sync button; a bar speaks up only when a person
    is needed (X1 lost, a sync that keeps failing).
 7. **Settings is one sheet**: Units, Tools on the left or right, X1, Account.
-8. L R U D shows only while the survey needs it (Manual standard, shots taken as walls). Nathan has not yet said whether it
+8. **No downloading of caves on the phone** (Nathan, 2026-12-31): a phone works on a cave only on a trip, and gets the cave
+   by joining the trip leader's device. The shelf lists only what is on the phone.
+9. L R U D shows only while the survey needs it (Manual standard, shots taken as walls). Nathan has not yet said whether it
    should go for good.
 
 ## How

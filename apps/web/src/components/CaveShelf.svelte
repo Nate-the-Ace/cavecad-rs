@@ -7,6 +7,8 @@
   // `embedded` (the phone's Caves tab, Get ready) draws a list of the caves inline instead, filling its parent: a tap opens
   // one, its three dots show its details, and Escape only cancels a removal.
   import { inHere, keeper } from '../lib/where';
+  import { deliverFile } from '../lib/deliver-file';
+  import { Share, Trash2 } from '@lucide/svelte';
   import { ask } from '../lib/ask';
   import { phone } from '../lib/phone.svelte';
   import { room } from '../lib/room.svelte';
@@ -40,7 +42,8 @@
   import { groupOf, type CaveKeys } from '../lib/cave-groups';
   import { factsOf, ordered, readShelfView, SORTS } from '../lib/shelf-view';
 
-  let { embedded = false }: { embedded?: boolean } = $props();
+  /** `onsignin`, `onsame`: the phone's; the second when the cave picked is the open one already. */
+  let { embedded = false, onsignin, onsame }: { embedded?: boolean; onsignin?: () => void; onsame?: () => void } = $props();
   /** Showing: open as the window, or drawn inline. */
   const active = $derived(embedded || shelf.open);
   // whenever the shelf is looked at, caves saved since their last file check are checked, so a damaged one is marked
@@ -63,6 +66,7 @@
   function pick(id: string) {
     chosen = true;
     picked = id;
+    if (onsame && id === shelf.currentId && cave.hasCave) return onsame();
     if (embedded) void open();
   }
   let summary = $state<CaveSummary | null>(null);
@@ -329,6 +333,18 @@
     a.click();
     URL.revokeObjectURL(url);
     void noteCopiedOut(shelf.records.map((r) => r.id));
+  }
+
+  // ---- the phone's shelf (spec 2026-12-31-phone-simple-design; mockup docs/prototypes/phone-cave-shelf-mockup.html) ----
+  const pocket = $derived(embedded && phone.on);
+  /** The cave's newest save is nowhere but on this phone. A folder of its own is on the phone too, so it does not count. */
+  const onlyPhone = (rec: ShelfRecord) => !(rec.roomId && can('server')) && !((rec.copiedOutAt ?? 0) >= rec.updated);
+  const recent = $derived([...listed(shelf.records)].sort((a, b) => b.updated - a.updated));
+  /** Hands a copy over by the share sheet; it counts as copied out only once it was handed over. */
+  async function sendCopy(rec: ShelfRecord) {
+    const bytes = await keptBytes(rec.id);
+    if (!bytes) return void (message = 'This cave could not be read.');
+    if (await deliverFile(`${rec.name}.cavecad`, bytes, 'application/octet-stream')) void noteCopiedOut([rec.id]);
   }
 
   async function download(id: string) {
@@ -720,7 +736,7 @@
 
 {#if embedded}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Escape cancels a removal and Enter opens, as in the window -->
-  <div class="box embedded" role="region" aria-label="Caves" tabindex="-1" onkeydown={key} oncontextmenu={blankClick}>{@render body()}</div>
+  <div class="box embedded" role="region" aria-label="Caves" tabindex="-1" onkeydown={key} oncontextmenu={blankClick}>{#if pocket}{@render phoneList()}{:else}{@render body()}{/if}</div>
 {:else if shelf.open}
   <div class="cshelf" data-tour="shelf" role="dialog" aria-modal="true" aria-label="Caves" tabindex="-1" onkeydown={key} oncontextmenu={blankClick}>
     {@render removal()}
@@ -981,7 +997,53 @@
       {/if}
 {/snippet}
 
-<!-- The list on the phone. -->
+<!-- The phone: the caves, last used first, and one sheet with all else about a cave. -->
+{#snippet phoneList()}
+  {@render removal()}
+  <div class="pk" data-tour="shelf-list">
+    {#if message && !info}<p class="say" role="alert">{message}</p>{/if}
+    {#if shelf.problem}<p class="say" role="alert">{shelf.problem}{#if shelf.full}<button onclick={() => void retryStorage()}>Try again</button>{/if}</p>{/if}
+    {#each recent as c (c.id)}
+      <div class="pkrow">
+        <button class="pkgo" onclick={() => pick(c.id)}>
+          <span class="pkpic"><CaveLines summary={c.summary} w={62} h={62} /></span>
+          <span class="pktx"><b>{shownName(c)}</b><small>{c.summary && !c.summary.empty ? `${c.summary.trips.length} trip${c.summary.trips.length === 1 ? '' : 's'} · ${length(c.summary.length_m)}` : 'Nothing surveyed yet'}</small>
+            {#if c.damage}<small class="bad">Damaged</small>{:else if onlyPhone(c)}<small class="amb">Only on this phone</small>{/if}</span>
+        </button>
+        <button class="pkmore" aria-label="About {shownName(c)}" onclick={() => ((message = ''), (picked = c.id), (info = true))}><EllipsisVertical size={22} /></button>
+      </div>
+    {/each}
+    {#if !recent.length}
+      <div class="pkfirst">
+        {#if !account.member}<button class="go" onclick={() => (cave.newDialog = false, onsignin?.())}>Sign in</button>{/if}
+        <button onclick={() => newCave()}>New cave</button>
+        <button onclick={() => pick('sample:pitfall')}>Practice cave</button>
+      </div>
+    {/if}
+  </div>
+  {#if recent.length}<button class="pknew" data-tour="shelf-new" onclick={() => newCave()}><Plus size={24} />New cave</button>{/if}
+
+  {#if info && record}
+    <button class="pkveil" aria-label="Close" onclick={() => (info = false)}></button>
+    <div class="pksheet" role="dialog" aria-modal="true" aria-label="About {shownName(record)}">
+      <h2>{shownName(record)}</h2>
+      <div class="pkbig"><CaveLines summary={record.summary} w={360} h={170} thick={1.6} /></div>
+      {#if record.summary && !record.summary.empty}
+        <div class="pknums"><span><small>Surveyed</small>{length(record.summary.length_m)}</span><span><small>Depth</small>{length(record.summary.depth_m ?? 0)}</span><span><small>Stations</small>{record.summary.stations}</span></div>
+      {/if}
+      <div class="pkln"><span>Last saved</span><b>{when(record.updated)}</b></div>
+      {#if onlyPhone(record)}<div class="pkln"><span>Kept</span><b class="amb">Only on this phone</b></div>{/if}
+      {#if record.damage}<div class="pkln"><b class="bad">Damaged</b><button onclick={() => void recover(record!)} disabled={!!recovering}>{recovering ? 'Repairing' : 'Repair'}</button></div>
+      {:else if record.openRepairs}<div class="pkln"><span>Repaired, except {record.openRepairs}</span><button onclick={() => void repairIt(record!)}>Show</button></div>{/if}
+      {#each backups as b (b.id)}<div class="pkln"><span>Damaged original</span><button onclick={() => void sendCopy(b)}>Send</button></div>{/each}
+      {#if message}<p class="say" role="alert">{message}</p>{/if}
+      <div class="pkact"><button onclick={() => void sendCopy(record!)}><Share size={20} />Send a copy</button><button class="bad" onclick={() => ((info = false), remove(record))}><Trash2 size={20} />Remove</button></div>
+      <button class="pkin" onclick={() => ((info = false), pick(record!.id))}>Go in</button>
+    </div>
+  {/if}
+{/snippet}
+
+<!-- The list in Get ready on the iPad. -->
 {#snippet body()}
       {@render removal()}
       <div class="rail" data-tour="shelf-rail">
@@ -1291,4 +1353,36 @@
   .remove .row { display: flex; justify-content: flex-end; gap: 8px; }
   button.danger { color: var(--danger); border-color: var(--danger); }
   button.danger.solid { background: var(--danger); color: #fff; }
+  /* the phone's shelf */
+  .pk { flex: 1; min-height: 0; overflow-y: auto; }
+  .embedded :is(.pk, .pksheet) button, .pknew, .pkveil { font: inherit; color: var(--text); border: 0; border-radius: 0; background: none; touch-action: manipulation; }
+  .pkrow { display: flex; align-items: stretch; width: 100%; min-height: 78px; padding: 0; border-bottom: 1px solid var(--line) !important; }
+  .pkgo { flex: 1; min-width: 0; display: flex; padding: 0; text-align: left; }
+  .pkpic { flex: none; width: 78px; display: grid; place-items: center; background: var(--panel-2); border-right: 1px solid var(--line); }
+  .pktx { flex: 1; min-width: 0; padding: 10px 14px; display: flex; flex-direction: column; justify-content: center; }
+  .pktx b { font-size: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pktx small { font-size: 16px; color: var(--muted); }
+  .pk .pkmore { flex: none; width: 56px; padding: 0; display: grid; place-items: center; align-self: stretch; }
+  .amb, .pktx .amb { color: var(--warn); }
+  .bad, .pktx .bad, .pksheet button.bad { color: var(--danger); }
+  .say { margin: 0; padding: 12px 16px; background: var(--panel-2); border-bottom: 1px solid var(--line); color: var(--warn); }
+  .pkfirst { min-height: 100%; box-sizing: border-box; padding: 0 16px; display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+  .pk .pkfirst button { min-height: 62px; border: 1px solid var(--line); font-size: 20px; font-weight: 700; }
+  .pk .pkfirst .go { border: 0; background: var(--accent); color: var(--on-accent, #fff); }
+  .pknew { flex: none; height: 64px; display: flex; align-items: center; justify-content: center; gap: 8px; border-top: 1px solid var(--line) !important; font-size: 20px !important; font-weight: 700 !important; }
+  .pkveil { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.6) !important; }
+  .pksheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 61; max-height: 88%; overflow-y: auto; background: var(--panel); border-top: 2px solid var(--accent); padding-bottom: env(safe-area-inset-bottom); }
+  .pksheet h2 { margin: 0; padding: 14px 16px; font-size: 22px; }
+  .pkbig { display: grid; place-items: center; background: var(--panel-2); border-top: 1px solid var(--line); overflow: hidden; }
+  .pknums { display: flex; border-top: 1px solid var(--line); }
+  .pknums span { flex: 1; padding: 8px 14px; font-size: 20px; font-weight: 700; }
+  .pknums span + span { border-left: 1px solid var(--line); }
+  .pknums small { display: block; font-size: 15px; font-weight: 400; color: var(--muted); }
+  .pkln { display: flex; align-items: center; justify-content: space-between; min-height: 54px; padding: 0 16px; border-top: 1px solid var(--line); font-size: 18px; }
+  .pkln span { color: var(--muted); }
+  .pksheet .pkln button { min-height: 44px; padding: 0 14px; border: 1px solid var(--line); font-weight: 600; }
+  .pkact { display: flex; border-top: 1px solid var(--line); }
+  .pksheet .pkact button { flex: 1; height: 60px; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 18px; font-weight: 600; }
+  .pkact button + button { border-left: 1px solid var(--line) !important; }
+  .pksheet .pkin { width: 100%; height: 64px; background: var(--accent); color: var(--on-accent, #fff); font-size: 21px; font-weight: 700; }
 </style>

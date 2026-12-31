@@ -14,6 +14,7 @@
   import { caveMode, crew } from '../lib/cave-mode.svelte';
   import { clockText, DRAW_NAME, minutesSince } from '../lib/cave-mode';
   import { syncStop, loadSyncStop, fullSync, due } from '../lib/sync-stop.svelte';
+  import { phone } from '../lib/phone.svelte';
   import { flags, lookAt, revert, keepChange, shotAt } from '../lib/shot-review.svelte';
 
   let now = $state(Date.now());
@@ -70,7 +71,8 @@
   const radio = peerAvailable();
   const linked = $derived(peer.links.length > 0);
   const hub = $derived(peer.links.find((l) => l.role === 'hub')?.name ?? peer.links[0]?.name ?? '');
-  const isDue = $derived(due(now));
+  // devices near each other sync by themselves, so on a phone the line speaks up only for a team that has been apart
+  const isDue = $derived(due(now) && (!phone.on || (void cave.version, crew(caveMode.trip).length > 1)));
   const what = (id: string) => {
     const s = shotAt(id);
     return s ? (s.splay ? `${s.from} splay` : `${s.from} → ${s.to}`) : 'a shot';
@@ -92,14 +94,16 @@
     <div class="row due">
       {#if caveMode.primary}
         <span>Sync stop due · {minutesSince(syncStop.at, now)} min since {syncStop.station || 'the start'}</span>
-        {#if radio}<button onclick={syncPeers} disabled={!linked || peer.syncing}><RefreshCw size={16} /> {peer.syncing ? 'Syncing' : 'Sync'}</button>{/if}
+        {#if radio && !phone.on}<button onclick={syncPeers} disabled={!linked || peer.syncing}><RefreshCw size={16} /> {peer.syncing ? 'Syncing' : 'Sync'}</button>{/if}
       {:else}
         <span>Sync stop due · find {hub || 'the X1 phone'}</span>
       {/if}
     </div>
   {/if}
   {#if part}<div class="row flag"><span>{part}</span></div>{/if}
-  {#if met}
+  {#if phone.on}
+    <!-- syncing is not news on a phone -->
+  {:else if met}
     <div class="row quiet">{met}</div>
   {:else if radio && peer.mode !== 'off' && !linked}
     <div class="row quiet">Apart · last synced {clockText(syncStop.at)} · syncs when you meet</div>

@@ -10,7 +10,6 @@
   // The Map shows the standing station's wall guides from its clips (Settings > Sketch: "Wall guides from clips").
   import type { Component } from 'svelte';
   import PhoneToolStrip from './PhoneToolStrip.svelte';
-  import PhoneDrawBar from './PhoneDrawBar.svelte';
   import PhoneCavePick from './PhoneCavePick.svelte';
   import PhoneSectionAt from './PhoneSectionAt.svelte';
   import PhoneChips from './PhoneChips.svelte';
@@ -26,15 +25,14 @@
   import type { Scope } from '../lib/engine';
   import { phone, showSettings, type SketchView } from '../lib/phone.svelte';
   import { untrack } from 'svelte';
-  import { armTool, cave, option } from '../lib/cave.svelte';
+  import { cave, option } from '../lib/cave.svelte';
   import { survey } from '../lib/survey.svelte';
   import { clipsAt, followPhone } from '../lib/clip-walls.svelte';
   import { PHONE_GUIDES, phoneGuideStation } from '../lib/phone-guides';
 
   // Cave mode (lib/cave-mode.svelte.ts) mounts the same sketch: `drawing` off on a view this phone does not draw (no
   // tools, no picking settings), `live` off hides the live strip (its Take shot is laser control, hidden in cave mode).
-  // `caveBar`: cave mode's own drawing bar along the bottom (PhoneDrawBar: undo, Lines, Symbols, Eraser) and Done at the
-  // top right, in place of the bar, the type strip, the chips, the options strip and the settings strip.
+  // `caveBar`: the canvas alone; cave mode draws its own bars and tools around it (PhoneCaveMode).
   let { drawing = true, live = true, caveBar = false }: { drawing?: boolean; live?: boolean; caveBar?: boolean } = $props();
 
   const VIEWS: { id: SketchView & Scope; title: string; label: string; panel: Component }[] = [
@@ -69,7 +67,7 @@
   </div>
   {#if drawing}<PhoneToolStrip onSymbols={() => (picker = true)} />{/if}
   {/if}
-  <div class="canvas" style:--p-live-inset={caveBar && drawing ? '52px' : live && phonePrefs.liveStrip ? null : '0px'}>
+  <div class="canvas" style:--p-live-inset={caveBar ? '0px' : live && phonePrefs.liveStrip ? null : '0px'}>
     {#each VIEWS as v (v.id)}
       {#if made[v.id]}
         {@const P = v.panel}
@@ -83,10 +81,8 @@
       <PhoneObjectSettings />
     {/if}
     {#if caveBar}
-      {#if drawing}<PhoneDrawBar scope={current.id} label={current.label} />{/if}
       <PhoneCavePick {drawing} />
       {#if current.id === 'section'}<PhoneSectionAt />{/if}
-      {#if cave.tool}<button class="donebtn" onclick={() => armTool('')}>Done</button>{/if}
     {/if}
     {#if live && phonePrefs.liveStrip}<LiveStrip onDetail={() => showSettings('connection')} />{/if}
     {#if picker}<PhoneSymbols onClose={() => (picker = false)} />{/if}
@@ -107,7 +103,6 @@
   .canvas { flex: 1; min-height: 0; position: relative; --p-live-inset: 52px; }
   .view { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden; }
   .view[hidden] { display: none; }
-  .donebtn { position: absolute; top: var(--p-gap); right: var(--p-gap); z-index: 33; min-height: var(--p-row); min-width: 72px; padding: 0 14px; border: 1px solid var(--accent); border-radius: var(--p-radius); background: var(--accent); color: var(--on-accent, #fff); font: inherit; font-weight: 600; cursor: pointer; touch-action: manipulation; }
   .view > :global(*) { flex: 1; min-height: 0; }
   /* kept free for a thin live-shot strip later; takes no touches until it has something in it */
   .overlay { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; }

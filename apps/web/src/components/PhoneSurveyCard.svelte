@@ -23,7 +23,7 @@
 
   /** `walls`: L R U D (Settings > Display; the X1's splays are the walls, so it is off unless asked for). `strip`: all of it in one row, for the iPad in the cave (components/PadCave.svelte, which shows the names). `icons`: no
    *  button text, closed up around the icons. */
-  let { strip = false, icons = false, walls = true }: { strip?: boolean; icons?: boolean; walls?: boolean } = $props();
+  let { strip = false, icons = false, walls = true, phone = false }: { strip?: boolean; icons?: boolean; walls?: boolean; phone?: boolean } = $props();
 
   let open = $state(true);
   const linked = $derived(isLinked(survey.status));
@@ -192,7 +192,7 @@
 {/snippet}
 
 {#if strip}
-<section class="pad" class:icons class:one={!walls} aria-label="Survey">
+<section class="pad" class:icons class:one={!walls && !phone} class:phone aria-label="Survey">
   {#if past}
     {#if review.error}<div class="up"><p class="msg">{review.error}</p></div>{/if}
   {:else if typed || survey.status === 'lost' || survey.sweep || held || survey.stored.length || survey.message}
@@ -370,6 +370,12 @@
   .icons .next { min-width: 88px; }
   .icons .ahead { width: 88px; }
   .icons .ahead .next { min-width: 0; }
+  /* the phone: the reading over the buttons, finger sized */
+  .pad.phone { --bar: 56px; flex-direction: column; }
+  .phone .nums { flex: none; height: 52px; border-bottom: 1px solid var(--line); }
+  .phone .acts > :global(:is(.cam, .note)), .phone .acts > .act { flex: 1 1 0; height: 56px; }
+  .phone .acts > :global(:is(.cam, .note) > button), .phone .acts > .act { flex: 1; width: auto; height: 56px; }
+  .phone .next, .phone .ahead { flex: 2.2 1 0; min-width: 0; }
   .to:not(:first-child) { margin-left: 0.3em; }
   .to { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .act:disabled { opacity: 0.4; }

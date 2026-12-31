@@ -3,7 +3,7 @@
   // selected and the few settings changed often, the dots for all of them. It opens by itself with a selection, stays where
   // it was last put (dragged by its bar), and once folded stays folded. The settings are the property registry's
   // (CommonProps), as everywhere; it stands in the room between the header, the tools and the strip.
-  import { ChevronDown, ChevronUp, Ellipsis, GripVertical, Trash2, X } from '@lucide/svelte';
+  import { Camera, ChevronDown, ChevronUp, Ellipsis, GripVertical, Mic, Trash2, Video, X } from '@lucide/svelte';
   import CameraButton from './CameraButton.svelte';
   import CommonProps from './CommonProps.svelte';
   import NoteButton from './NoteButton.svelte';
@@ -11,13 +11,23 @@
   import { engine } from '../lib/engine';
   import { padCave } from '../lib/pad-cave.svelte';
   import { loadSubjects } from '../lib/property-defs';
+  import { phone } from '../lib/phone.svelte';
+  import { photos } from '../lib/photos.svelte';
+  import { voice } from '../lib/voice.svelte';
+  import { clock, heldAt } from '../lib/station-media';
+  import PhotoSheet from './PhotoSheet.svelte';
   import { FEW, along, placeAt, readPlace } from '../lib/pad-props';
+
+  /** `docked`: the phone's: a card across the bottom, never moved or folded, that also shows what a station holds. */
+  let { docked = false }: { docked?: boolean } = $props();
 
   const KEY = 'cavecad.padprops';
   const kept = readPlace(localStorage.getItem(KEY));
   /** Where it stands as a share of the free room each way (0 left or top, 1 right or bottom), so a turned iPad keeps it in place. */
   let at = $state<[number, number]>(kept.at);
-  let folded = $state(kept.folded);
+  // svelte-ignore state_referenced_locally
+  let folded = $state(!docked && kept.folded);
+  const scope = $derived(docked ? phone.sketch : padCave.view);
   const keep = () => localStorage.setItem(KEY, JSON.stringify({ at, folded }));
 
   const ids = $derived((void cave.also, selectedIds()));
@@ -45,6 +55,8 @@
     return one.type === 'photo' ? 'Photo' : one.type === 'voice' ? 'Voice note' : 'Scan';
   });
   const station = $derived(one?.type === 'station' ? { id: one.id, label: (one.data as { label: string }).label } : null);
+  const holds = $derived(docked && station ? heldAt(station.id, photos.list, voice.list) : []);
+  let looking = $state('');
   const drawn = $derived(subjects.length > 0 && subjects.every((s) => s.type === 'drawn'));
 
   // every setting, until something else is picked
@@ -80,7 +92,7 @@
 
   let held: { id: number; x: number; y: number; from: [number, number] } | null = null;
   function grab(e: PointerEvent) {
-    if (held || (e.target as Element).closest('button')) return;
+    if (docked || held || (e.target as Element).closest('button')) return;
     held = { id: e.pointerId, x: e.clientX, y: e.clientY, from: pos };
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
   }
@@ -96,23 +108,33 @@
 
 <div class="room" bind:this={box} bind:clientWidth={null, (w) => (room = [w ?? 0, room[1]])} bind:clientHeight={null, (h) => (room = [room[0], h ?? 0])}>
   {#if subjects.length}
-    <div class="win" role="group" aria-label="Properties" style="left: {pos[0]}px; top: {pos[1]}px; max-height: {free[1]}px" bind:offsetWidth={null, (w) => (size = [w ?? 0, size[1]])} bind:offsetHeight={null, (h) => (size = [size[0], h ?? 0])}>
+    <div class="win" class:docked role="group" aria-label="Properties" style={docked ? `bottom: ${covered}px; max-height: ${free[1]}px` : `left: ${pos[0]}px; top: ${pos[1]}px; max-height: ${free[1]}px`} bind:offsetWidth={null, (w) => (size = [w ?? 0, size[1]])} bind:offsetHeight={null, (h) => (size = [size[0], h ?? 0])}>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="bar" onpointerdown={grab} onpointermove={drag} onpointerup={drop} onpointercancel={drop}>
-        <GripVertical size={20} /><b>{title}</b>
+        {#if !docked}<GripVertical size={20} />{/if}<b>{title}</b>
         {#if few && !folded}<button aria-label="All settings" title="All settings" onclick={() => (all = key)}><Ellipsis size={22} /></button>{/if}
-        <button aria-label={folded ? 'Unfold' : 'Fold'} aria-expanded={!folded} onclick={() => ((folded = !folded), keep())}>{#if folded}<ChevronDown size={22} />{:else}<ChevronUp size={22} />{/if}</button>
+        {#if !docked}<button aria-label={folded ? 'Unfold' : 'Fold'} aria-expanded={!folded} onclick={() => ((folded = !folded), keep())}>{#if folded}<ChevronDown size={22} />{:else}<ChevronUp size={22} />{/if}</button>{/if}
         <button aria-label="Let go" title="Let go" onclick={letGo}><X size={22} /></button>
       </div>
       {#if !folded}
         <div class="body">
           {#key key}<CommonProps {subjects} only={few} />{/key}
         </div>
+        {#if holds.length}
+          <div class="holds" role="group" aria-label="At this station">
+            {#each holds as h (h.id)}
+              <button onclick={() => (h.kind === 'note' ? (voice.sheet = { id: h.id, scope }) : (looking = h.id))} aria-label="{h.kind === 'photo' ? 'Photo' : h.kind === 'clip' ? 'Video' : 'Audio'}{h.seconds === null ? '' : ` ${clock(h.seconds)}`}{photos.depth[h.id] ? ', with depth' : ''}">
+                {#if h.kind === 'note'}<Mic size={20} />{:else if h.kind === 'clip'}<Video size={20} />{:else if photos.urls[h.id]}<img src={photos.urls[h.id]} alt="" />{:else}<Camera size={20} />{/if}
+                {#if h.seconds !== null}{clock(h.seconds)}{/if}{#if photos.depth[h.id]}<em>Depth</em>{/if}
+              </button>
+            {/each}
+          </div>
+        {/if}
         {#if station}
           <div class="acts take">
-            <CameraButton scope={padCave.view} mode="photo" strip {station} label="Photo" />
-            <CameraButton scope={padCave.view} mode="clip" strip {station} label="Clip" />
-            <NoteButton scope={padCave.view} strip {station} />
+            <CameraButton {scope} mode="photo" strip {station} label="Photo" />
+            <CameraButton {scope} mode="clip" strip {station} label="Clip" />
+            <NoteButton {scope} strip {station} />
           </div>
         {:else if drawn}
           <div class="acts"><button class="del" onclick={remove}><Trash2 size={20} /> Delete</button></div>
@@ -121,10 +143,19 @@
     </div>
   {/if}
 </div>
+{#if looking && photos.list.some((p) => p.id === looking)}<PhotoSheet id={looking} {scope} onclose={() => (looking = '')} />{/if}
 
 <style>
   .room { position: absolute; inset: 0; pointer-events: none; }
   .win { --p-font-input: 17px; --p-hit: 44px; --radius: 0px; position: absolute; pointer-events: auto; width: 304px; max-width: 100%; box-sizing: border-box; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--accent); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+  .win.docked { left: 0; right: 0; width: 100%; border-width: 2px 0 0; box-shadow: none; }
+  .docked .bar { height: 50px; padding-left: 10px; cursor: default; }
+  .docked .bar button { width: 52px; }
+  .docked .take :global(:is(.cam, .note) > button) { min-height: 56px; font-size: 17px; font-weight: 600; }
+  .holds { flex: none; display: flex; gap: 6px; padding: 8px 10px; overflow-x: auto; border-top: 1px solid var(--line); }
+  .holds button { flex: none; min-width: 48px; height: 48px; padding: 0 10px; display: flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); border-radius: 0; background: var(--panel-2); font-size: 16px; font-variant-numeric: tabular-nums; }
+  .holds img { height: 46px; width: 46px; margin: 0 -10px; object-fit: cover; }
+  .holds em { font-style: normal; color: var(--ok, #3fce7f); }
   .bar { flex: none; display: flex; align-items: stretch; height: 44px; touch-action: none; cursor: grab; }
   .bar > :global(svg) { flex: none; align-self: center; margin: 0 2px; color: var(--muted); }
   .bar b { flex: 1; min-width: 0; align-self: center; font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
