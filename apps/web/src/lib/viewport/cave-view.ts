@@ -1,5 +1,6 @@
 // The 3D canvas: camera, orbit controls and drawing of a cave scene. Z is up, y is north.
 // It knows nothing about documents: it receives a `Scene` from the Rust engine and draws it.
+import { compassTurn } from '../compass';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
@@ -1202,18 +1203,27 @@ export class CaveView {
     return -Math.atan2(g.x, g.y);
   }
 
-  /** Turns the view about the middle of the screen until north is up. A plan turns flat, the short way round, at the same
-   *  size and place; any other view swings to Top. Nothing while the view is locked. */
+  /** Where the compass's turn under way ends, so quick taps each count. */
+  private compassGoal = { north: 0, until: 0 };
+
+  /** A tap on the compass: turns the view about the middle of the screen until north is up, or a quarter turn on when it
+   *  is square already (`compassTurn`). A plan turns flat, at the same size and place; any other view swings to Top.
+   *  Nothing while the view is locked. */
   faceNorth() {
     if (this.locked) return;
     const off = this.cameraOffset;
     if (!off.length() || off.z / off.length() < 0.999) return this.snapTo(HOME_DIR);
     const from = this.north;
     const began = performance.now();
+    const at = began < this.compassGoal.until ? this.compassGoal.north : from;
+    const goal = at + compassTurn(at);
+    this.compassGoal = { north: goal, until: began + 280 };
+    // from where it is now: the rest of a turn under way and this one
+    const turn = goal - at + Math.atan2(Math.sin(at - from), Math.cos(at - from));
     let done = 0;
     const step = (now: number) => {
       const t = Math.max(0, Math.min(1, (now - began) / 280));
-      const want = -from * (1 - Math.pow(1 - t, 3));
+      const want = turn * (1 - Math.pow(1 - t, 3));
       const r = this.canvas.getBoundingClientRect();
       this.twistBy(want - done, r.left + r.width / 2, r.top + r.height / 2);
       done = want;

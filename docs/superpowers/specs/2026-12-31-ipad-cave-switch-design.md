@@ -107,7 +107,7 @@ workflow (Nathan, 2026-12-31). Only the strip changes: two rows, or one with but
 more (11 and 13 inch); there the walls show no unit of their own, the tape beside them does.
 
 A small compass stands beside Fit; its needle turns with the Map and a tap turns north up again, in place and at the same
-size (Nathan, 2026-12-31).
+size; once the view is square each tap turns it a quarter turn clockwise, all the way around (Nathan, 2026-12-31).
 
 A tap away from things lets go of the selection on the iPhone and iPad, in the cave and out: there is no Escape there
 (Nathan, 2026-12-31). A placed scan counts as empty space while anything else is selected. A mouse keeps the desktop's way.

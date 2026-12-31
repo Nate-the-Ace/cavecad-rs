@@ -152,7 +152,7 @@
     {:else if padCave.view === 'section'}
     <PhoneSectionAt />
     {:else}
-    <button class="compass" onclick={() => mapCommands.faceNorth?.()} aria-label="North up" title="North up">
+    <button class="compass" onclick={() => mapCommands.faceNorth?.()} aria-label="Compass" title="North up, then a quarter turn a tap">
       <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" style="transform: rotate({padCave.north}rad)">
         <text x="16" y="9">N</text>
         <path class="n" d="M16 11 L20.5 21 L16 19 Z M16 11 L11.5 21 L16 19 Z" /><path class="s" d="M16 21.5 V30" />

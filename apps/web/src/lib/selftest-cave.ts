@@ -396,7 +396,8 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
     ['north up', 3, async () => {
       if (!tap($('.pad .compass'))) return;
       await wait(450);
-      if (Math.abs(padCave.north) > 0.01) problem('north up', `left at ${padCave.north} rad`);
+      // north up, or a quarter turn on when it was square already: square either way
+      if (Math.abs(Math.sin(2 * padCave.north)) > 0.02) problem('north up', `left at ${padCave.north} rad`);
     }],
     ['view', 5, async () => {
       const tabs = [...document.querySelectorAll('.pad .views button')];
