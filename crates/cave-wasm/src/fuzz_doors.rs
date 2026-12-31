@@ -86,7 +86,7 @@ struct Pools {
 
 const SCOPES: &[&str] = &[
     "map", "profile", "section", "notebook", "stations", "sheets", "settings", "scans", "layers",
-    "place", "cave", "", "junk", "🦇", "MAP",
+    "cave", "", "junk", "🦇", "MAP",
 ];
 
 const PRESET_NAMES: &[&str] = &[

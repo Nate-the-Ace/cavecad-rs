@@ -11,7 +11,7 @@
 //! still waiting for its station, a turn, being complete) is added as records beside it. Saying it is something else
 //! than it was makes it a sketch of the new sort.
 
-use crate::align::{Alignment, Anchor, FitMode, Target};
+use crate::align::{Alignment, Anchor, FitMode, Positions, Target};
 use crate::{LOOK_MARK, Look, Outline, ScanError, clean_path, split_key, split_piece};
 use cave_doc::{Action, Document, Entity, Field, Kind, Stamp, Value};
 use cave_id::Id;
@@ -572,7 +572,7 @@ pub fn remove_sketch(doc: &Document, id: Id) -> Result<Vec<Action>, ScanError> {
 }
 
 /// Changes one sketch: `f` changes a copy of it, and what differs is written, each part to its own record. Anything
-/// but a look or `done` itself makes the sketch no longer complete.
+/// but a look, `done` itself or where the stations were seen makes the sketch no longer complete.
 fn edit(
     doc: &Document,
     id: Id,
@@ -584,11 +584,17 @@ fn edit(
     if want == have {
         return Ok(Vec::new());
     }
-    let quiet = Sketch {
+    let mut quiet = Sketch {
         done: have.done,
         look: have.look,
         ..want.clone()
     };
+    // where its station was seen says nothing about the drawing
+    for (q, h) in quiet.pins.iter_mut().zip(&have.pins) {
+        if (q.x, q.y) == (h.x, h.y) && q.at == h.at {
+            q.seen = h.seen;
+        }
+    }
     if quiet != have {
         want.done = false;
     }
@@ -606,8 +612,55 @@ pub fn set_outline(doc: &Document, id: Id, outline: Outline) -> Result<Vec<Actio
     })
 }
 
+/// How far (in the view's units) the survey has bent under a sketch since its stations were put on it or it was last
+/// kept, as [`Alignment::drift`]: `None` with fewer than three stations whose places then are known.
+pub fn moved(doc: &Document, s: &Sketch, names: &Names, positions: &Positions) -> Option<f64> {
+    let anchors = s
+        .pins
+        .iter()
+        .filter_map(|p| {
+            let id = names.station(doc, &p.at)?;
+            Some(Anchor {
+                px: p.x,
+                py: p.y,
+                target: Target::Station { id },
+                seen: p.seen,
+            })
+        })
+        .collect();
+    Alignment {
+        mode: s.fit,
+        anchors,
+    }
+    .drift(positions)
+}
+
+/// Keeps a sketch as right against the survey as it is now (`positions`, as measured in its view). It stays complete.
+pub fn keep_sketch(
+    doc: &Document,
+    id: Id,
+    positions: &Positions,
+) -> Result<Vec<Action>, ScanError> {
+    let names = Names::of(doc);
+    edit(doc, id, |s| {
+        for p in &mut s.pins {
+            if let Some(at) = names.station(doc, &p.at).and_then(|st| positions.get(&st)) {
+                p.seen = Some(*at);
+            }
+        }
+        Ok(())
+    })
+}
+
 /// Says what the sketch is. Stations stay when a plan is made a profile or back; a section starts afresh.
-pub fn set_kind(doc: &Document, id: Id, kind: SketchKind) -> Result<Vec<Action>, ScanError> {
+/// `seen` is where the stations are, as measured, in the view it goes to.
+pub fn set_kind(
+    doc: &Document,
+    id: Id,
+    kind: SketchKind,
+    seen: &Positions,
+) -> Result<Vec<Action>, ScanError> {
+    let names = Names::of(doc);
     edit(doc, id, |s| {
         let section = Some(SketchKind::Section);
         if s.kind != Some(kind) && (Some(kind) == section || s.kind == section) {
@@ -615,7 +668,9 @@ pub fn set_kind(doc: &Document, id: Id, kind: SketchKind) -> Result<Vec<Action>,
         }
         if s.kind != Some(kind) {
             for p in &mut s.pins {
-                p.seen = None; // it was seen in the other view
+                p.seen = names
+                    .station(doc, &p.at)
+                    .and_then(|st| seen.get(&st).copied());
             }
             s.wall = None;
             s.turn = 0.0;

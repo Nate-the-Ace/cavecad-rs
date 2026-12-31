@@ -387,7 +387,7 @@
   {/if}
 
   <div class="top">
-    <PanelUndo scope="place" label="in Trim & Place" />
+    <PanelUndo scope="scans" label="in the scans" />
     <button class="sq" onclick={fit} disabled={!place.size} title="Fit the page" aria-label="Fit the page"><Expand size={15} /></button>
     {#if place.message}<span class="msg" role="alert"><AlertTriangle size={13} /> {place.message}</span>{/if}
   </div>

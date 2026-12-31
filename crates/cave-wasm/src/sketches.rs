@@ -1,12 +1,13 @@
 //! Doors for Trim & Place: the sketches looped on scan pages (`cave_scans::Sketch`), how each one stands, and where it
-//! goes in the working views. Thin wrappers; the rules are in `cave-scans`. Every edit is one undo step in `place`.
+//! goes in the working views. Thin wrappers; the rules are in `cave-scans`. Every edit is one undo step in
+//! `scans`, with hiding and completing pages: the panel has one Undo.
 
 use crate::{DOC, scoped_edit};
 use cave_doc::{Document, Field, Kind};
 use cave_id::{Id, IdSource};
 use cave_scans::{
     Bend, FitMode, Frames, Look, Names, Outline, Pin, PinAt, ScanError, Side, Sketch, SketchKind,
-    Standing, Wall,
+    Spot, Standing, Wall,
 };
 use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
@@ -14,8 +15,8 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 use wasm_bindgen::prelude::*;
 
-/// The undo history Trim & Place keeps.
-const SCOPE: &str = "place";
+/// The undo history sketches share with the pages they are on.
+const SCOPE: &str = "scans";
 
 /// Which sketch on its page a placed one is told apart by in the views: past any number an older placement has.
 const PIECE: usize = 1000;
@@ -34,22 +35,26 @@ fn read<T: Serialize>(empty: &str, f: impl FnOnce(&Document) -> T) -> String {
 /// What the survey was read from: which cave, how far along, adjusted or not.
 type Key = (u32, u64, bool);
 
+/// The survey as measured and as adjusted, each with what it was read from.
+type Read = [Option<(Key, Rc<Frames>)>; 2];
+
 thread_local! {
-    /// The survey as last read, so a drag that asks on every move works it out once.
-    static FRAMES: RefCell<Option<(Key, Rc<Frames>)>> = const { RefCell::new(None) };
+    /// The survey as last read, as measured and adjusted, so a drag that asks on every move works it out once.
+    static FRAMES: RefCell<Read> = const { RefCell::new([None, None]) };
 }
 
 /// Where the survey has everything now, kept until the cave changes or is replaced.
 fn frames(doc: &Document, adjusted: bool) -> Rc<Frames> {
     let key = (crate::doc_serial(), doc.revision(), adjusted);
     FRAMES.with(|c| {
-        if let Some((k, f)) = c.borrow().as_ref()
+        let slot = usize::from(adjusted);
+        if let Some((k, f)) = &c.borrow()[slot]
             && *k == key
         {
             return f.clone();
         }
         let f = Rc::new(survey(doc, adjusted));
-        *c.borrow_mut() = Some((key, f.clone()));
+        c.borrow_mut()[slot] = Some((key, f.clone()));
         f
     })
 }
@@ -115,6 +120,32 @@ struct Out<'a> {
     view: String,
     /// The name of who made it, or empty.
     by_name: String,
+    /// How far (metres) the survey has bent under it since its stations were put on it or it was last kept; null while
+    /// that is not known.
+    moved: Option<f64>,
+}
+
+/// Where stations are in a view. A cross section has none here: one station cannot tell that anything moved.
+fn seen_in<'a>(f: &'a Frames, view: &str) -> Option<&'a cave_scans::Positions> {
+    match view.strip_prefix("profile:") {
+        Some(run) => f.runs.get(run),
+        None => (view == "map").then_some(&f.plan),
+    }
+}
+
+/// The view a sketch is in, or would be in as `kind`, from the stations on it.
+fn view_as(doc: &Document, s: &Sketch, kind: SketchKind, f: &Frames) -> String {
+    let names = Names::of(doc);
+    let known: Vec<Id> = s
+        .pins
+        .iter()
+        .filter_map(|p| names.station(doc, &p.at))
+        .collect();
+    let one = Sketch {
+        kind: Some(kind),
+        ..s.clone()
+    };
+    view_of(&one, None, &known, f)
 }
 
 fn pin_out(doc: &Document, names: &Names, frames: &Frames, p: &Pin) -> PinOut {
@@ -137,8 +168,8 @@ fn pin_out(doc: &Document, names: &Names, frames: &Frames, p: &Pin) -> PinOut {
 }
 
 /// The view a sketch belongs in, placed or not: a profile goes to the run that has the most of its stations.
-fn view_of(s: &Sketch, standing: &Standing, known: &[Id], frames: &Frames) -> String {
-    match (&standing.spot, s.kind) {
+fn view_of(s: &Sketch, spot: Option<&Spot>, known: &[Id], frames: &Frames) -> String {
+    match (spot, s.kind) {
         (Some(spot), _) => spot.view.clone(),
         (_, Some(SketchKind::Plan)) => "map".into(),
         (_, Some(SketchKind::Section)) => known
@@ -165,7 +196,7 @@ fn view_of(s: &Sketch, standing: &Standing, known: &[Id], frames: &Frames) -> St
 }
 
 /// Every sketch in the cave with how it stands: JSON `[{id, page, outline, kind, pins, wall, fit, turn, done, by, look,
-/// older, state, ready, spot, twin, names, view, by_name}]`.
+/// older, state, ready, spot, twin, names, view, by_name, moved}]`.
 #[wasm_bindgen]
 pub fn sketch_list(adjusted: bool) -> String {
     read("[]", |doc| {
@@ -174,30 +205,32 @@ pub fn sketch_list(adjusted: bool) -> String {
             return serde_json::Value::Array(Vec::new());
         }
         let f = frames(doc, adjusted);
+        let measured = frames(doc, false);
         let names = Names::of(doc);
         let people = crate::filelog::people();
         let out: Vec<Out> = all
             .iter()
             .zip(cave_scans::stand(doc, &all, &f))
-            .map(|(sketch, standing)| Out {
-                view: view_of(
-                    sketch,
-                    &standing,
-                    &sketch
-                        .pins
-                        .iter()
-                        .filter_map(|p| names.station(doc, &p.at))
-                        .collect::<Vec<_>>(),
-                    &f,
-                ),
-                by_name: people.get(&sketch.by).cloned().unwrap_or_default(),
-                names: sketch
+            .map(|(sketch, standing)| {
+                let known: Vec<Id> = sketch
                     .pins
                     .iter()
-                    .map(|p| pin_out(doc, &names, &f, p))
-                    .collect(),
-                sketch,
-                standing,
+                    .filter_map(|p| names.station(doc, &p.at))
+                    .collect();
+                let view = view_of(sketch, standing.spot.as_ref(), &known, &f);
+                Out {
+                    moved: seen_in(&measured, &view)
+                        .and_then(|at| cave_scans::moved(doc, sketch, &names, at)),
+                    view,
+                    by_name: people.get(&sketch.by).cloned().unwrap_or_default(),
+                    names: sketch
+                        .pins
+                        .iter()
+                        .map(|p| pin_out(doc, &names, &f, p))
+                        .collect(),
+                    sketch,
+                    standing,
+                }
             })
             .collect();
         serde_json::to_value(out).unwrap_or_default()
@@ -413,7 +446,14 @@ pub fn sketch_set_kind(sketch: &str, kind: &str) -> String {
     let Some(kind) = kind_of(kind) else {
         return format!("error: {}", words(ScanError::BadView));
     };
-    on(sketch, |doc, s| cave_scans::set_kind(doc, s, kind))
+    on(sketch, |doc, s| {
+        let k = cave_scans::sketch(doc, s).ok_or(ScanError::NoSuchSketch)?;
+        let f = frames(doc, false);
+        let seen = seen_in(&f, &view_as(doc, &k, kind, &f))
+            .cloned()
+            .unwrap_or_default();
+        cave_scans::set_kind(doc, s, kind, &seen)
+    })
 }
 
 /// Names a spot on a sketch, or moves the one that station has. `name` is what was typed; it may be a station nobody has
@@ -422,12 +462,35 @@ pub fn sketch_set_kind(sketch: &str, kind: &str) -> String {
 pub fn sketch_set_pin(sketch: &str, name: &str, x: f64, y: f64) -> String {
     on(sketch, |doc, s| {
         let at = PinAt::Name(name.trim().to_string());
-        // a scan placed before keeps where its station was seen, so its drift can be told
-        let seen = cave_scans::sketch(doc, s)
-            .and_then(|k| k.older)
-            .zip(Names::of(doc).station(doc, &at))
-            .and_then(|(o, st)| crate::raw_positions(doc, &o.view).get(&st).copied());
+        // where its station is now is kept, so that the survey moving under it can be told
+        let k = cave_scans::sketch(doc, s).ok_or(ScanError::NoSuchSketch)?;
+        let f = frames(doc, false);
+        let seen = Names::of(doc)
+            .station(doc, &at)
+            .and_then(|st| seen_in(&f, &home_view(doc, &k, &f))?.get(&st).copied());
         cave_scans::set_pin(doc, s, Pin { x, y, at, seen })
+    })
+}
+
+/// The view a sketch's stations are measured in: its own, or for one placed before sketches, the one it was placed in.
+fn home_view(doc: &Document, k: &Sketch, f: &Frames) -> String {
+    match (&k.older, k.kind) {
+        (Some(o), _) => o.view.clone(),
+        (None, Some(kind)) => view_as(doc, k, kind, f),
+        (None, None) => String::new(),
+    }
+}
+
+/// Keeps a sketch as right against the survey as it is now ("Still fits"). It stays complete.
+#[wasm_bindgen]
+pub fn sketch_keep(sketch: &str) -> String {
+    on(sketch, |doc, s| {
+        let k = cave_scans::sketch(doc, s).ok_or(ScanError::NoSuchSketch)?;
+        let f = frames(doc, false);
+        match seen_in(&f, &home_view(doc, &k, &f)) {
+            Some(at) => cave_scans::keep_sketch(doc, s, at),
+            None => Ok(Vec::new()),
+        }
     })
 }
 
@@ -587,7 +650,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sketch_goes_from_a_loop_to_the_map_and_undoes_in_its_own_history() {
+    fn a_sketch_goes_from_a_loop_to_the_map_and_undoes() {
         open_demo(CAVE);
         assert_eq!(sketch_list(true), "[]");
         let s = add(0.0);
@@ -619,16 +682,53 @@ mod tests {
         let d = json(&sketch_try(&s, r#"{"pin":[1,500,100]}"#, true));
         assert!((d["standing"]["spot"]["matrix"][0].as_f64().unwrap() - 0.025).abs() < 1e-9);
         assert_eq!(json(&sketch_list(true)), l);
-        assert!(!undo("scans"), "its history is its own");
-        assert!(undo("place"));
+        assert!(undo("scans"));
         assert_eq!(json(&sketch_list(true))[0]["done"], false);
-        assert!(redo("place"));
+        assert!(redo("scans"));
         assert_eq!(
             sketch_set_pin(&s, " ", 1.0, 1.0),
             "error: That is not a station name."
         );
         assert_eq!(sketch_remove(&s), "ok");
         assert_eq!(scan_placements("map", true), "[]");
+    }
+
+    #[test]
+    fn a_changed_shot_is_told_and_still_fits_ends_it() {
+        for kind in ["plan", "profile"] {
+            open_demo(CAVE);
+            let s = add(0.0);
+            // named as a plan, then said to be what it is: measured from where it goes
+            for (n, x) in [("A1", 100.0), ("A2", 300.0), ("A3", 460.0), ("A4", 640.0)] {
+                assert_eq!(sketch_set_pin(&s, n, x, 100.0), "ok");
+            }
+            sketch_set_kind(&s, kind);
+            sketch_set_done(&s, true);
+            let one = || json(&sketch_list(true))[0].clone();
+            assert!(one()["moved"].as_f64().unwrap() < 1e-6, "{kind}");
+            let shot = DOC.with(|d| {
+                let d = d.borrow();
+                let d = d.as_ref().unwrap();
+                let to = Names::of(d).get("A3").unwrap();
+                d.ids_of(Kind::Shot)
+                    .into_iter()
+                    .find(|i| d.entity(*i).unwrap().reference(Field::ShotTo) == Some(to))
+                    .unwrap()
+            });
+            let r = crate::notebook_set_reading(&shot.to_string(), "distance", "14");
+            assert!(!r.starts_with("error"), "{r}");
+            let bent = one()["moved"].as_f64().unwrap();
+            assert!(bent > 0.3, "{kind}: {bent}");
+            assert_eq!(sketch_keep(&s), "ok");
+            assert!(one()["moved"].as_f64().unwrap() < 1e-6);
+            assert_eq!(one()["done"], true, "it stays complete");
+            assert!(undo("scans"));
+            assert!((one()["moved"].as_f64().unwrap() - bent).abs() < 1e-9);
+        }
+        assert_eq!(
+            sketch_keep("nonsense"),
+            format!("error: {}", words(ScanError::NoSuchSketch))
+        );
     }
 
     #[test]

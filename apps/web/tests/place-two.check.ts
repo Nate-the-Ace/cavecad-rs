@@ -145,7 +145,7 @@ await until(() => same(typist, scanner));
 const rows = page(typist, tripB).rows.length;
 shot(typist, tripB, 'B3', 'B4', 4, 90);
 await until(() => same(typist, scanner));
-scanner.undo('place');
+scanner.undo('scans');
 ok(await until(() => one(typist, C).names.length === 3 && same(typist, scanner)) && page(typist, tripB).rows.length > rows, 'Undo takes back only your own click, never the other person\'s shot');
 
 // --- far ahead and offline, then back
@@ -213,7 +213,7 @@ await sleep(100);
       }
       const k = made[rnd(made.length)];
       e.sketch_set_pin(k, `A${1 + rnd(12)}`, rnd(900), rnd(600));
-      if (!rnd(5)) e.undo('place');
+      if (!rnd(5)) e.undo('scans');
     }
     const [a, b] = [JSON.parse(typist.sync_outbox()), JSON.parse(scanner.sync_outbox())];
     all.push(...a, ...b);

@@ -398,7 +398,7 @@ fn an_old_scan_kept_on_two_trips_goes_whole_when_it_becomes_something_else() {
     act(&mut d, a);
     let mut h = History::new();
     let e = d
-        .edit(set_kind(&d, s, SketchKind::Profile).unwrap())
+        .edit(set_kind(&d, s, SketchKind::Profile, &Positions::default()).unwrap())
         .unwrap();
     h.record(&e);
     let all = sketches_on(&d, "old.png");
@@ -488,7 +488,7 @@ fn a_section_has_one_spot_and_keeps_nothing_of_the_plan_it_was() {
     );
     put(&mut d, s, 5.0, 5.0, PinAt::Station(st[0]));
     put(&mut d, s, 6.0, 5.0, PinAt::Station(st[1]));
-    let a = set_kind(&d, s, SketchKind::Section);
+    let a = set_kind(&d, s, SketchKind::Section, &Positions::default());
     act(&mut d, a);
     assert!(sketch(&d, s).unwrap().pins.is_empty());
     let (mut a, mut b) = (copy(&d, 11), copy(&d, 12));
@@ -626,7 +626,7 @@ fn a_plan_needs_two_stations_then_bends_through_them_all() {
     let a = add_sketch(&d, s, "p.png", at(0.0, 0.0, 900.0, 300.0), None, "");
     act(&mut d, a);
     assert_eq!(standing(&d, &f, s).state, State::Needs(Need::Kind));
-    let a = set_kind(&d, s, SketchKind::Plan);
+    let a = set_kind(&d, s, SketchKind::Plan, &Positions::default());
     act(&mut d, a);
     put(&mut d, s, 100.0, 100.0, PinAt::Station(b[0]));
     let got = standing(&d, &f, s);
@@ -907,4 +907,89 @@ fn one_drawing_looped_twice_is_noticed() {
     assert_eq!(standing(&d, &f, a).twin, Some(b));
     assert_eq!(standing(&d, &f, b).twin, Some(a));
     assert_eq!(standing(&d, &f, c).twin, None);
+}
+
+#[test]
+fn a_sketch_tells_when_the_survey_moved_under_it_and_still_fits_ends_that() {
+    let (mut d, _, st) = cave();
+    let s = new(
+        &mut d,
+        "s",
+        "p.png",
+        at(0.0, 0.0, 500.0, 300.0),
+        SketchKind::Plan,
+    );
+    let was = [(0.0, 0.0), (10.0, 0.0), (20.0, 5.0)];
+    for (i, p) in was.iter().enumerate() {
+        let mut q = pin(i as f64 * 100.0, 50.0, PinAt::Station(st[i]));
+        q.seen = Some(*p);
+        let a = set_pin(&d, s, q);
+        act(&mut d, a);
+    }
+    let a = set_done(&d, s, true);
+    act(&mut d, a);
+    let now = |bend: f64| -> Positions {
+        (0..3)
+            .map(|i| {
+                (
+                    st[i],
+                    (was[i].0 + 7.0 + if i == 2 { bend } else { 0.0 }, was[i].1),
+                )
+            })
+            .collect()
+    };
+    let moved = |d: &Document, p: &Positions| {
+        cave_scans::moved(d, &sketch(d, s).unwrap(), &Names::of(d), p)
+    };
+    assert!(
+        moved(&d, &now(0.0)).unwrap() < 1e-6,
+        "all of it moved: nothing to look at"
+    );
+    assert!(moved(&d, &now(3.0)).unwrap() > 0.5);
+    let a = keep_sketch(&d, s, &now(3.0));
+    act(&mut d, a);
+    assert!(moved(&d, &now(3.0)).unwrap() < 1e-6);
+    assert!(sketch(&d, s).unwrap().done, "still complete");
+}
+
+#[test]
+fn one_says_it_still_fits_while_the_other_moves_a_station() {
+    for backwards in [false, true] {
+        let (mut a, _, st) = cave();
+        let s = new(
+            &mut a,
+            "s",
+            "p.png",
+            at(0.0, 0.0, 500.0, 300.0),
+            SketchKind::Plan,
+        );
+        for (i, x) in [100.0, 200.0, 300.0].into_iter().enumerate() {
+            put(&mut a, s, x, 50.0, PinAt::Station(st[i]));
+        }
+        let mut b = copy(&a, 2);
+        let now: Positions = (0..3).map(|i| (st[i], (i as f64, 0.0))).collect();
+        let e = keep_sketch(&a, s, &now);
+        act(&mut a, e);
+        put(&mut b, s, 222.0, 60.0, PinAt::Station(st[1]));
+        swap(&mut a, &mut b, backwards);
+        assert_eq!(sketch(&a, s), sketch(&b, s), "the same on both");
+        assert_eq!(sketch(&a, s).unwrap().pins.len(), 3);
+    }
+}
+
+#[test]
+fn a_plan_made_a_profile_is_measured_from_there() {
+    let (mut d, _, st) = cave();
+    let s = new(
+        &mut d,
+        "s",
+        "p.png",
+        at(0.0, 0.0, 500.0, 300.0),
+        SketchKind::Plan,
+    );
+    put(&mut d, s, 100.0, 50.0, PinAt::Station(st[0]));
+    let there: Positions = [(st[0], (4.0, -2.0))].into_iter().collect();
+    let a = set_kind(&d, s, SketchKind::Profile, &there);
+    act(&mut d, a);
+    assert_eq!(sketch(&d, s).unwrap().pins[0].seen, Some((4.0, -2.0)));
 }

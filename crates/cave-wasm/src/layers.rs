@@ -18,7 +18,7 @@ pub(crate) const SCOPE: &str = "layers";
 /// The panel histories a move may be recorded in (the web app's `Scope` in `engine.ts`, less the bring-in's `cave`).
 const PANELS: &[&str] = &[
     "map", "profile", "section", "stations", "notebook", "scans", "settings", "sheets", "photos",
-    "notes", "cavers", "place", SCOPE,
+    "notes", "cavers", SCOPE,
 ];
 
 fn id(text: &str) -> Option<Id> {

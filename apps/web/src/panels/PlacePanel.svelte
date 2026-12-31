@@ -72,7 +72,7 @@
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
       e.preventDefault();
       e.stopPropagation();
-      if (e.shiftKey ? engine.redo('place') : engine.undo('place')) changed();
+      if (e.shiftKey ? engine.redo('scans') : engine.undo('scans')) changed();
     } else if (e.key === 'Escape') {
       e.stopPropagation();
       if (!result?.escape()) page?.escape();
