@@ -2,6 +2,10 @@
 
 Draft for review with `../desktop-visual-language-mockup.html` (2026-12-31). Nothing here is approved yet, and nothing in the app has changed.
 
+## Decided
+
+- **Compact is the default; Roomy is a user setting** (Nathan, 2026-12-31).
+
 ## What the in-cave screen does
 
 Read from `PadCave.svelte`, `PhoneSurveyCard.svelte` (`strip`), `PadShelf.svelte`, `CaveSwitch.svelte`, `LinkButton.svelte` and
