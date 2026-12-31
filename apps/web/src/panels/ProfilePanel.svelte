@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { liveScans } from '../lib/live-scan';
+  import { liveSketch, place, take } from '../lib/place.svelte';
   import { caveMode } from '../lib/cave-mode.svelte';
   import { drawGrips } from '../lib/grips';
   import { paneGripHover } from '../lib/grip-menu.svelte';
@@ -137,6 +139,14 @@ import { planFrame } from '../lib/snap-types';
         schedule();
       }
     });
+  });
+  // a sketch being dragged on its scan page moves here too
+  let followed = false; // it was drawn here on the last move: drawn once more when it leaves or is let go
+  $effect(() => {
+    const l = liveSketch();
+    const here = l?.spot?.view === `profile:${cave.run}` || !!placed.some((q) => q.sketch && q.sketch === l?.sketch.id);
+    if (here || followed) schedule();
+    followed = here;
   });
   $effect(() => {
     void cave.selected;
@@ -366,7 +376,7 @@ import { planFrame } from '../lib/snap-types';
 
     // scans placed on this band lie under everything the survey draws
     if (option('showScansProfile', true)) {
-      for (const sp of placed) {
+      for (const sp of liveScans(placed, `profile:${cave.run}`, liveSketch())) {
         // each scan's own look in this view (kept in the cave); a picked one is outlined
         const look = sp.look ?? SCAN_LOOK_DEFAULT;
         const img = look.clean ? cleanScan(sp.path, look.strength, c.text, schedule) : scanImage(sp.path, schedule);
@@ -549,6 +559,14 @@ import { planFrame } from '../lib/snap-types';
     if (e.button === 0 && cave.tool.startsWith('brush-')) {
       // the brushes strew rock in plan: they work on the Map only
       engine.log('info', 'draw', 'The brushes work on the Map (Top view). Drag through a passage there.');
+      return;
+    }
+    if (e.button === 0 && place.ask && band) {
+      // a spot on a scan page is waiting for its station's name: the station pressed is it, and nothing else happens
+      const r = canvas.getBoundingClientRect();
+      const [x, y] = [e.clientX - r.left, e.clientY - r.top];
+      const near = band.stations.map((st) => ({ label: st.label, at: toScreen(st.s, st.z) })).map((q) => ({ ...q, d: Math.hypot(q.at[0] - x, q.at[1] - y) })).sort((a, b) => a.d - b.d)[0];
+      if (near && near.d < 14) take(near.label);
       return;
     }
     canvas.focus();

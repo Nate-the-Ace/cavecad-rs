@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { liveScans } from '../lib/live-scan';
+  import { liveSketch, place } from '../lib/place.svelte';
   import { caveMode } from '../lib/cave-mode.svelte';
   import { drawGrips } from '../lib/grips';
   import { paneGripHover } from '../lib/grip-menu.svelte';
@@ -134,6 +136,14 @@ import { planFrame } from '../lib/snap-types';
         schedule();
       }
     });
+  });
+  // a sketch being dragged on its scan page moves here too
+  let followed = false; // it was drawn here on the last move: drawn once more when it leaves or is let go
+  $effect(() => {
+    const l = liveSketch();
+    const here = l?.spot?.view === `section:${cave.station}` || !!placed.some((q) => q.sketch && q.sketch === l?.sketch.id);
+    if (here || followed) schedule();
+    followed = here;
   });
   $effect(() => {
     void cave.selected;
@@ -310,7 +320,7 @@ import { planFrame } from '../lib/snap-types';
 
     // scans placed on this section lie under everything drawn here
     if (option('showScansSection', true)) {
-      for (const sp of placed) {
+      for (const sp of liveScans(placed, `section:${cave.station}`, liveSketch())) {
         // each scan's own look in this view (kept in the cave); a picked one is outlined
         const look = sp.look ?? SCAN_LOOK_DEFAULT;
         const img = look.clean ? cleanScan(sp.path, look.strength, c.text, schedule) : scanImage(sp.path, schedule);

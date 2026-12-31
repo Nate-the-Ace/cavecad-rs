@@ -4,7 +4,7 @@
 
 **Goal:** One panel called Scans does every job of today's Scans panel and of Trim & Place, in the new look, and both old panels are gone.
 
-**Architecture:** The engine gains two answers (which one trip a page is listed under, and how far the survey moved under a sketch) and one door (Still fits). The page view already built (`PlacePage.svelte`) stays; a new list component and menu go beside it; the small Map goes, and the open Map, Profile and Cross Section draw the sketch being dragged from one shared state (`place.trial`). The panel keeps the id `scans`, so saved layouts, links and the tutorial's grid keep working.
+**Architecture:** The engine gains two answers (which one trip a page is listed under, and how far the survey moved under a sketch) and one door (Still fits). The page view already built (`PlacePage.svelte`) stays; a new list component and menu go beside it; the small Map goes, and the open Map, Profile and Cross Section draw the sketch being dragged from one shared state (`trying.now`). The panel keeps the id `scans`, so saved layouts, links and the tutorial's grid keep working.
 
 **Tech Stack:** Rust (`cave-scans`, `cave-wasm`), Svelte 5, dockview, three.js.
 
@@ -59,16 +59,16 @@ Every task ends with the hand checks in `CLAUDE.md` for what it touched, and its
 - Modify: `apps/web/src/lib/engine.ts` (`scanPageTrips` type)
 
 **Acceptance Criteria:**
-- [ ] A page on trip 2 with a tie-in station of trip 1 has `home` = trip 2, and `trips` still lists both.
-- [ ] A page with stations only trip 1 has and stations only trip 2 has: `home` = trip 1.
-- [ ] A page whose stations are all shared: `home` = the first of its trips. A placed page on no trip's station: `home` = null.
-- [ ] The same answer whatever order the records arrived in.
+- [x] A page on trip 2 with a tie-in station of trip 1 has `home` = trip 2, and `trips` still lists both.
+- [x] A page with stations only trip 1 has and stations only trip 2 has: `home` = trip 1.
+- [x] A page whose stations are all shared: `home` = the first of its trips. A placed page on no trip's station: `home` = null.
+- [x] The same answer whatever order the records arrived in.
 
 **Verify:** `cargo test -p cave-scans trips` → all pass
 
 **Steps:**
 
-- [ ] **Step 1: Tests.** In the `tests` module of `trips.rs`, using its `cave()` and `matched()` helpers. There, `a` is on trip 1 alone, `c` on trip 2 alone, and `b` is the tie-in (a shot of each trip).
+- [x] **Step 1: Tests.** In the `tests` module of `trips.rs`, using its `cave()` and `matched()` helpers. There, `a` is on trip 1 alone, `c` on trip 2 alone, and `b` is the tie-in (a shot of each trip).
 
 ```rust
 #[test]
@@ -92,8 +92,8 @@ fn a_page_is_listed_under_one_trip_and_a_tie_in_does_not_decide_it() {
 
 `worked_out_the_same_whatever_order_the_records_came_in` compares whole `PageTrips`, so it covers `home` once the field exists.
 
-- [ ] **Step 2:** `cargo test -p cave-scans trips` → does not compile: no field `home`.
-- [ ] **Step 3: Code.**
+- [x] **Step 2:** `cargo test -p cave-scans trips` → does not compile: no field `home`.
+- [x] **Step 3: Code.**
 
 ```rust
 pub struct PageTrips {
@@ -117,8 +117,8 @@ PageTrips { path, trips, home }
 
 In `engine.ts`: `scanPageTrips: (): { path: string; trips: string[]; home: string | null }[]`.
 
-- [ ] **Step 4:** the tests pass; `cargo test -p cave-wasm scan` passes.
-- [ ] **Step 5:** `python3 tools/make_code_index.py`, commit `feat(scans): one trip each page is listed under`.
+- [x] **Step 4:** the tests pass; `cargo test -p cave-wasm scan` passes.
+- [x] **Step 5:** `python3 tools/make_code_index.py`, commit `feat(scans): one trip each page is listed under`.
 
 ---
 
@@ -135,18 +135,18 @@ In `engine.ts`: `scanPageTrips: (): { path: string; trips: string[]; home: strin
 - Test: `crates/cave-scans/tests/sketches.rs`, tests in `sketches.rs` of `cave-wasm`
 
 **Acceptance Criteria:**
-- [ ] A plan on A1, A2, A3 with one shot then changed by 3 m reports `moved` over 1; moving or turning the whole survey reports under 1e-6.
-- [ ] `sketch_keep` returns `moved` to 0 and leaves `done` as it was; one Undo puts the warning back.
-- [ ] A plan made a profile (or back) keeps a baseline in its new view.
-- [ ] Two people: one presses Still fits while the other drags a pin, both arrival orders end with the same pin on both devices.
-- [ ] Sketch edits and hiding or completing a page are one history: `undo("scans")` takes back whichever came last.
-- [ ] No new `Kind` or `Field`; `crates/cave-doc/tests` untouched.
+- [x] A plan on A1, A2, A3 with one shot then changed by 3 m reports `moved` over 1; moving or turning the whole survey reports under 1e-6.
+- [x] `sketch_keep` returns `moved` to 0 and leaves `done` as it was; one Undo puts the warning back.
+- [x] A plan made a profile (or back) keeps a baseline in its new view.
+- [x] Two people: one presses Still fits while the other drags a pin, both arrival orders end with the same pin on both devices.
+- [x] Sketch edits and hiding or completing a page are one history: `undo("scans")` takes back whichever came last.
+- [x] No new `Kind` or `Field`; `crates/cave-doc/tests` untouched.
 
 **Verify:** `cargo test -p cave-scans --test sketches && cargo test -p cave-wasm sketches` → all pass
 
 **Steps:**
 
-- [ ] **Step 1: Tests** in `tests/sketches.rs`. `cave()` there gives `(Document, trips, stations)`; use `new`, `pin` and `act` from the same file.
+- [x] **Step 1: Tests** in `tests/sketches.rs`. `cave()` there gives `(Document, trips, stations)`; use `new`, `pin` and `act` from the same file.
 
 ```rust
 #[test]
@@ -177,8 +177,8 @@ fn a_sketch_tells_when_the_survey_moved_under_it_and_still_fits_ends_that() {
 
 For two people, follow `two_people_on_one_sketch_both_keep_their_stations` with `copy` and `swap`: device one calls `keep_sketch`, device two `set_pin` moving pin 1, swapped both ways round; assert both documents list equal pins.
 
-- [ ] **Step 2:** run → does not compile.
-- [ ] **Step 3: `cave-scans`.**
+- [x] **Step 2:** run → does not compile.
+- [x] **Step 3: `cave-scans`.**
 
 ```rust
 /// How far (in the view's units) the survey has bent under a sketch since its stations were put on it or it was last
@@ -222,7 +222,7 @@ for (q, h) in quiet.pins.iter_mut().zip(&have.pins) {
 
 `set_kind` gains `seen: &Positions` (where stations are in the view it moves to). Replace `p.seen = None` with `p.seen = names.station(doc, &p.at).and_then(|st| seen.get(&st).copied())`, with `let names = Names::of(doc);` taken before `edit`. Update its callers in the tests (`&Positions::default()`).
 
-- [ ] **Step 4: `cave-wasm`.** `const SCOPE: &str = "scans";` and change the test lines that say `undo("scans")` is false and `undo("place")` is true. Take `"place"` out of the lists in `layers.rs` and `fuzz_doors.rs`, and out of `Scope` in `engine.ts`. The scope name is not in any released version or file. In `sketch_list`, keep one `HashMap<String, Positions>` of `raw_positions(doc, &view)` so each view is worked out once, and add to `Out`:
+- [x] **Step 4: `cave-wasm`.** `const SCOPE: &str = "scans";` and change the test lines that say `undo("scans")` is false and `undo("place")` is true. Take `"place"` out of the lists in `layers.rs` and `fuzz_doors.rs`, and out of `Scope` in `engine.ts`. The scope name is not in any released version or file. In `sketch_list`, keep one `HashMap<String, Positions>` of `raw_positions(doc, &view)` so each view is worked out once, and add to `Out`:
 
 ```rust
 /// How far the survey moved under it, metres; null when not known.
@@ -257,9 +257,9 @@ pub fn sketch_keep(sketch: &str) -> String {
 
 `sketch_set_pin` reads `seen` from the same view (older or `view_as`) in place of `older` alone. `sketch_set_kind` passes `&raw_positions(doc, &view_as(doc, &k, kind))`.
 
-- [ ] **Step 5:** add `moved: number | null` to `ScanSketch` and `sketchKeep: (id: string): string => sketch_keep(id)` to `engine.ts`; add `sketchKeep` beside the other sketch edits in the guard list of `lib/readonly.ts`, so a watcher cannot call it.
-- [ ] **Step 6:** tests pass. Time `sketch_list` with the existing 300-page speed test: no more than 1 ms slower.
-- [ ] **Step 7:** code index, commit `feat(scans): sketches notice the survey moving, and Still fits`.
+- [x] **Step 5:** add `moved: number | null` to `ScanSketch` and `sketchKeep: (id: string): string => sketch_keep(id)` to `engine.ts`; add `sketchKeep` beside the other sketch edits in the guard list of `lib/readonly.ts`, so a watcher cannot call it.
+- [x] **Step 6:** tests pass. Time `sketch_list` with the existing 300-page speed test: no more than 1 ms slower.
+- [x] **Step 7:** code index, commit `feat(scans): sketches notice the survey moving, and Still fits`.
 
 ---
 
@@ -272,17 +272,17 @@ pub fn sketch_keep(sketch: &str) -> String {
 - Modify: `apps/web/package.json` (`test:scanlist`, and in `test`)
 
 **Acceptance Criteria:**
-- [ ] A placed page is in exactly one row, under its home trip; a page without a trip is only in the folder tree.
-- [ ] Trips come first in trip order, only those with pages; then the folder tree, nested as today.
-- [ ] Searching a trip's name finds pages with any station of that trip, even when they are listed under another.
-- [ ] Hide complete leaves out complete pages but never the page on show.
-- [ ] Shift-click runs follow the order on screen, across trips and folders.
+- [x] A placed page is in exactly one row, under its home trip; a page without a trip is only in the folder tree.
+- [x] Trips come first in trip order, only those with pages; then the folder tree, nested as today.
+- [x] Searching a trip's name finds pages with any station of that trip, even when they are listed under another.
+- [x] Hide complete leaves out complete pages but never the page on show.
+- [x] Shift-click runs follow the order on screen, across trips and folders.
 
 **Verify:** `cd apps/web && npm run test:scanlist` → `scan list: ok`
 
 **Steps:**
 
-- [ ] **Step 1: Test.**
+- [x] **Step 1: Test.**
 
 ```ts
 // The Scans panel's list (lib/scan-list.ts). Run: node --experimental-strip-types tests/scanlist.check.ts
@@ -323,8 +323,8 @@ assert.equal(nextUnfinished(order, new Set(order), 'a'), '', 'all complete: stay
 console.log('scan list: ok');
 ```
 
-- [ ] **Step 2:** add the script to `package.json`; run → module not found.
-- [ ] **Step 3: Code.** `TreeRow` has `kind`, `path`, `name`, `depth`, `count`, `collapsed`; `treeRows(paths, collapsed, filter)` is in `lib/scan-tree.ts`.
+- [x] **Step 2:** add the script to `package.json`; run → module not found.
+- [x] **Step 3: Code.** `TreeRow` has `kind`, `path`, `name`, `depth`, `count`, `collapsed`; `treeRows(paths, collapsed, filter)` is in `lib/scan-tree.ts`.
 
 ```ts
 // The Scans panel's list: a page is under the one trip it is listed under, or, with no trip, in its folder (Nathan,
@@ -402,8 +402,8 @@ export function nextUnfinished(order: string[], done: ReadonlySet<string>, from:
 }
 ```
 
-- [ ] **Step 4:** `npm run test:scanlist` → `scan list: ok`; `npx svelte-check` 0 errors.
-- [ ] **Step 5:** commit `feat(web): the Scans list as plain rows`.
+- [x] **Step 4:** `npm run test:scanlist` → `scan list: ok`; `npx svelte-check` 0 errors.
+- [x] **Step 5:** commit `feat(web): the Scans list as plain rows`.
 
 ---
 
@@ -416,18 +416,19 @@ export function nextUnfinished(order: string[], done: ReadonlySet<string>, from:
 - Modify: `lib/place.svelte.ts`, `components/PlacePage.svelte`, `panels/PlacePanel.svelte`, `components/PlaceResult.svelte`, `components/Viewport3D.svelte:225-300`, `panels/ProfilePanel.svelte` (`refresh`, the draw loop over `placed`), `panels/SectionPanel.svelte` (same two places), `lib/viewport/cave-view.ts` (`project`, `planPoint`), `package.json`
 
 **Acceptance Criteria:**
-- [ ] Dragging a dot moves the sketch on the Map, in the Profile of its run and in the Cross Section of its station, before release. Escape puts all of them back. Release is one Undo step.
-- [ ] A drag makes no `scanPlacements` or `scene` call; under 16 ms a frame on a cave with 200 placed pages.
-- [ ] With none of the three open, dragging works and nothing opens.
-- [ ] The handle shows only for the picked, Estimated plan, for someone who may edit, in Top view. Escape during a turn puts it back.
-- [ ] While the name box is open, clicking a station on the Map names the spot and picks nothing.
-- [ ] A scan placed before sketches follows its dots too.
+- [x] Dragging a dot moves the sketch on the Map, in the Profile of its run and in the Cross Section of its station, before release. Escape puts all of them back. Release is one Undo step.
+- [x] A drag makes no `scanPlacements` or `scene` call.
+- [ ] Under 16 ms a frame on a cave with 200 placed pages. Measured 2026-12-31 (optimised engine, 200 pages on Pitfall Cave, a busy Mac): median 17 ms, 95% 36 ms. The drag's own share is about 1 ms (0.7 trying it, 0.2 bending the picture); the rest is the Map's own redraw, about 30 ms, mostly its cross section outlines, the same as when the Map is panned. Measure again in Task 8.
+- [x] With none of the three open, dragging works and nothing opens.
+- [x] The handle shows only for the picked, Estimated plan, for someone who may edit, in Top view. Escape during a turn puts it back.
+- [x] While the name box is open, clicking a station on the Map names the spot and picks nothing.
+- [x] A scan placed before sketches follows its dots too.
 
 **Verify:** `cd apps/web && npm run test:livescan && npm run test:panelsstayput && npx svelte-check` → `live scan: ok`, `panels stay put: ok`, 0 errors
 
 **Steps:**
 
-- [ ] **Step 1: Test.**
+- [x] **Step 1: Test.**
 
 ```ts
 // Run: node --experimental-strip-types --import ./tests/ts-resolve.mjs tests/livescan.check.ts
@@ -449,7 +450,7 @@ assert.equal(liveScans(placed, 'map', { sketch: old, spot: at('map', 5) })[0].ma
 console.log('live scan: ok');
 ```
 
-- [ ] **Step 2: `live-scan.ts`.**
+- [x] **Step 2: `live-scan.ts`.**
 
 ```ts
 // The sketch being dragged on the Scans page, put into a drawing panel's placed scans: nothing is written until it is let go.
@@ -473,19 +474,19 @@ export function liveScans(placed: ScanPlacement[], view: string, live: Live | nu
 }
 ```
 
-- [ ] **Step 3: Shared state.** In `place.svelte.ts` add `trial: null as SketchTry | null` and `dragging: false` to `place`, and:
+- [x] **Step 3: Shared state.** In `place.svelte.ts` add `trial: null as SketchTry | null` and `dragging: false` to `place`, and:
 
 ```ts
 /** The picked sketch as it is being dragged or turned, for the open drawing panels; null when nothing is. */
 export const live = (): Live | null => {
   const k = picked();
-  return k && place.dragging && place.trial ? { sketch: k, spot: place.trial.standing.spot } : null;
+  return k && place.dragging && trying.now ? { sketch: k, spot: trying.now.standing.spot } : null;
 };
 ```
 
-`PlacePage` drops its `trial` and `moving` bindings and writes `place.trial` and `place.dragging`; `PlacePanel` and `PlaceResult` read them until task 7 removes those two. Clear both in `turnTo`, `pickSketch` and on the panel's `onDestroy`.
+`PlacePage` drops its `trial` and `moving` bindings and writes `trying.now` and `place.dragging`; `PlacePanel` and `PlaceResult` read them until task 7 removes those two. Clear both in `turnTo`, `pickSketch` and on the panel's `onDestroy`.
 
-- [ ] **Step 4: Map.** In `Viewport3D`'s scans effect, keep `placedMap = engine.scanPlacements('map', …).filter(…)`, move the body of its `.map(...)` into `const item = (p: ScanPlacement) => …`, and keep the rest of the list (profile scans, surface photo) as `rest`. Then:
+- [x] **Step 4: Map.** In `Viewport3D`'s scans effect, keep `placedMap = engine.scanPlacements('map', …).filter(…)`, move the body of its `.map(...)` into `const item = (p: ScanPlacement) => …`, and keep the rest of the list (profile scans, surface photo) as `rest`. Then:
 
 ```ts
 const items = new WeakMap<ScanPlacement, ScanItem | null>(); // new for each run of the effect: planes and heights are worked out once
@@ -503,17 +504,17 @@ drawScans();
 
 ```ts
 $effect(() => {
-  void place.trial;
+  void trying.now;
   void place.dragging;
   untrack(() => drawScans());
 });
 ```
 
-The main effect must not read `place.trial`: it calls `drawScans` inside its existing `untrack`.
+The main effect must not read `trying.now`: it calls `drawScans` inside its existing `untrack`.
 
-- [ ] **Step 5: Profile and Cross Section.** The draw loop goes over `liveScans(placed, view, live())` with `view` = `` `profile:${cave.run}` `` or `` `section:${cave.station}` ``, and each panel gets the same second effect calling its `schedule()`.
-- [ ] **Step 6: Turn handle.** Make `project` and `planPoint` public in `cave-view.ts` with a one-line doc each. `SketchTurn.svelte` is a `<button aria-label="Turn the sketch">` placed over the Map, drawn from the camera on `view.onRender` (chain the handler `Viewport3D` already sets; do not replace it). Its centre is `project` of the station's `at`; the knob sits 70 px from it along the sketch's own up direction. On `pointermove`: `a = Math.atan2(...)` of `planPoint(e.clientX, e.clientY)` about the station, `place.trial = engine.sketchTry(k.id, { turn: was + d }, cave.adjusted)` once per animation frame, with `d = Math.atan2(Math.sin(a - from), Math.cos(a - from))` as in `PlaceResult.move`. On release `setProp('sketch.turn', turn * 180 / Math.PI)`. Escape: clear `place.trial` and `place.dragging`, write nothing. Left and right arrows on the focused button turn it by 1 degree (Shift: 10).
-- [ ] **Step 7: Naming from the Map.** At the start of `Viewport3D.onUp`, after the moved-too-far test:
+- [x] **Step 5: Profile and Cross Section.** The draw loop goes over `liveScans(placed, view, live())` with `view` = `` `profile:${cave.run}` `` or `` `section:${cave.station}` ``, and each panel gets the same second effect calling its `schedule()`.
+- [x] **Step 6: Turn handle.** Make `project` and `planPoint` public in `cave-view.ts` with a one-line doc each. `SketchTurn.svelte` is a `<button aria-label="Turn the sketch">` placed over the Map, drawn from the camera on `view.onRender` (chain the handler `Viewport3D` already sets; do not replace it). Its centre is `project` of the station's `at`; the knob sits 70 px from it along the sketch's own up direction. On `pointermove`: `a = Math.atan2(...)` of `planPoint(e.clientX, e.clientY)` about the station, `trying.now = engine.sketchTry(k.id, { turn: was + d }, cave.adjusted)` once per animation frame, with `d = Math.atan2(Math.sin(a - from), Math.cos(a - from))` as in `PlaceResult.move`. On release `setProp('sketch.turn', turn * 180 / Math.PI)`. Escape: clear `trying.now` and `place.dragging`, write nothing. Left and right arrows on the focused button turn it by 1 degree (Shift: 10).
+- [x] **Step 7: Naming from the Map.** At the start of `Viewport3D.onUp`, after the moved-too-far test:
 
 ```ts
 if (place.ask) {
@@ -522,8 +523,8 @@ if (place.ask) {
 }
 ```
 
-- [ ] **Step 8:** in the browser (`npm run harness`) on Pitfall Cave and Plumbline Pit, check each criterion above, a profile on a pitch included. Measure the frame time with `performance.now()` round `drawScans` on 200 copies of a placed page.
-- [ ] **Step 9:** commit `feat(web): open drawing panels follow a sketch as it is dragged`.
+- [x] **Step 8:** in the browser (`npm run harness`) on Pitfall Cave and Plumbline Pit, check each criterion above, a profile on a pitch included. Measure the frame time with `performance.now()` round `drawScans` on 200 copies of a placed page.
+- [x] **Step 9:** commit `feat(web): open drawing panels follow a sketch as it is dragged`.
 
 ---
 
@@ -575,6 +576,7 @@ const order = $derived(fileOrder(rows));
 - Modify: `components/PlacePage.svelte` (corner strip, card, Still fits, `scope="scans"`), `lib/place.svelte.ts` (`togglePageDone`, `placePages`, `keep`), `lib/scan-props.ts` (read-only Drift from `moved`)
 
 **Acceptance Criteria:**
+- [ ] The floating card never covers part of the picked sketch where a station may still be clicked. (Found 2026-12-31: in a low panel, with one station named, the card lay over the bottom of the sketch and the click landed on Complete.)
 - [ ] Under 620 px wide the list folds into the page's name in the corner strip; picking a page folds it away again. Wider, a divider sets the list's width, remembered on the device (the old panel's key).
 - [ ] No pages: only Add scans…, disabled for a watcher. Files dropped anywhere on the panel are added.
 - [ ] Previous and Next follow the list on screen. Page complete turns to `nextUnfinished`; pressed on a complete page it takes that back and stays.

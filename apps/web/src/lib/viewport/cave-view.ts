@@ -1279,6 +1279,7 @@ export class CaveView {
     for (const key of [...this.scanWanted.keys()]) if (!keep.has(key)) this.scanWanted.delete(key);
     for (const request of list) {
       const have = this.scans.get(request.key);
+      if (have && this.scanWanted.get(request.key)?.item === request) continue; // the very same one is there already
       const sig = request.url + '|' + (request.trim ? request.trim.join(';') : '');
       this.scanWanted.set(request.key, { sig, item: request });
       if (have && have.url === sig) {
@@ -1904,7 +1905,7 @@ export class CaveView {
   }
 
   /** The plan position (east, north) under a screen point, on the level of what the camera looks at. */
-  private planPoint(clientX: number, clientY: number): [number, number] | null {
+  planPoint(clientX: number, clientY: number): [number, number] | null {
     const rect = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     const ray = new THREE.Raycaster();
@@ -3221,7 +3222,8 @@ export class CaveView {
     this.onRender(this.camera, this.controls.target);
   }
 
-  private project(p: number[]): [number, number] | null {
+  /** Where a place in the cave is on the canvas (px), or null when it is out of the view's depth. */
+  project(p: number[]): [number, number] | null {
     const v = new THREE.Vector3(p[0], p[1], p[2]).project(this.camera);
     if (v.z > 1 || v.z < -1) return null;
     return [(v.x * 0.5 + 0.5) * this.width, (-v.y * 0.5 + 0.5) * this.height];

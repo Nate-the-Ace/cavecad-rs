@@ -49,6 +49,9 @@
   import { cleanUrl, cleaned, have, mapUrl, refreshCavePages, scans } from '../lib/scans.svelte';
   import { room as caveRoom } from '../lib/room.svelte';
   import { sketchTitle } from '../lib/place-words';
+  import { liveSketch, place, take, trying } from '../lib/place.svelte';
+  import { liveScans } from '../lib/live-scan';
+  import SketchTurn from './SketchTurn.svelte';
   import { SKETCH, parseScanRef, piecePath, placedRef } from '../lib/scan-ref';
   import { locateEntrance, entrancePick, pickEntrance, pickUndoable, surface, undoEntrancePick } from '../lib/surface.svelte';
   import { passageLog } from '../lib/passage-log';
@@ -65,6 +68,8 @@
   let themeTick = $state(0);
   /** Set once the view exists, so the effects that feed it run again then. */
   let viewReady = $state(false);
+  /** The view once it is up, for what is laid over it. */
+  let drawnView = $state.raw<CaveView | null>(null);
 
   let depthColor = $state(false);
   // The Show menu's switches are settings that follow the account (Nathan, 2026-12-20: visibility is a preference).
@@ -207,6 +212,12 @@
     });
   });
 
+  type ScanPlacement = ReturnType<typeof engine.scanPlacements>[number];
+  type ScanItem = Parameters<CaveView['setScans']>[0][number];
+  /** Counts the view's drawings while a sketch is picked, so the handle over it moves along. */
+  let frames = $state(0);
+  /** Draws the placed scans again as they stand now. */
+  let drawScans = () => {};
   // Scans placed under the map follow every edit, adjustment, filter, and the settings in the Scans panel.
   $effect(() => {
     void cave.version;
@@ -253,18 +264,18 @@
         return pts.length >= 3 ? heightSurface(pts, surveyZ) : null;
       };
       const scanInk = getComputedStyle(document.documentElement).getPropertyValue('--text').trim();
-      const list: Parameters<CaveView['setScans']>[0] = engine
-            .scanPlacements('map', cave.adjusted)
-            .filter((p) => scanTripShown(p.trip) && have(p.path))
-            .map((p) => {
-              const look = p.look ?? SCAN_LOOK_DEFAULT;
-              const named = piecePath(p.path, p.piece);
-              const ref = placedRef(p, 'map');
-              const url = look.clean ? cleanUrl(p.path, look.strength, scanInk) : mapUrl(p.path);
-              // a cleaned page gets its own key, so the view loads it as a new picture
-              return url ? { key: `${p.trip}/${named}${look.clean ? `#clean${look.strength}${scanInk}` : ''}`, url, matrix: p.matrix, z: surveyZ, plane: planeFor(p.stations), height: heightFor(p.stations), opacity: look.opacity, trim: p.trim, warp: p.warp, ref, selected: pickedScans.has(ref) } : null;
-            })
-            .filter((p): p is NonNullable<typeof p> => p !== null);
+      const item = (p: ScanPlacement): ScanItem | null => {
+        const look = p.look ?? SCAN_LOOK_DEFAULT;
+        const named = piecePath(p.path, p.piece);
+        const ref = placedRef(p, 'map');
+        const url = look.clean ? cleanUrl(p.path, look.strength, scanInk) : mapUrl(p.path);
+        // a cleaned page gets its own key, so the view loads it as a new picture
+        return url ? { key: `${p.trip}/${named}${look.clean ? `#clean${look.strength}${scanInk}` : ''}`, url, matrix: p.matrix, z: surveyZ, plane: planeFor(p.stations), height: heightFor(p.stations), opacity: look.opacity, trim: p.trim, warp: p.warp, ref, selected: pickedScans.has(ref) } : null;
+      };
+      const placedMap = engine.scanPlacements('map', cave.adjusted).filter((p) => scanTripShown(p.trip) && have(p.path));
+      // what each placement comes to is worked out once, so a drag works out only the sketch that moves
+      const items = new WeakMap<ScanPlacement, ScanItem | null>();
+      const list: ScanItem[] = []; // what is under or over the placed scans: the Profile's, the surface photo
       for (const { run, axes, scans: placed } of profileOn ? engine.scanProfilePlacements(cave.adjusted) : []) {
         for (const p of placed) {
           if (!scanTripShown(p.trip) || !have(p.path)) continue;
@@ -289,8 +300,22 @@
         const height = ground ? (x: number, y: number) => ground(x, y) ?? surveyZ : null;
         list.push({ key: 'surface-photo', url: photoUrl, matrix: m, z: surveyZ, plane: null, height, opacity: 0.5, trim: null, warp: null, order: -11 });
       }
-      view.setScans(list);
+      drawScans = () => {
+        const own = liveScans(placedMap, 'map', liveSketch()).map((p) => {
+          if (!items.has(p)) items.set(p, item(p));
+          return items.get(p) ?? null;
+        });
+        view?.setScans([...own.filter((i) => i !== null), ...list]);
+      };
+      drawScans();
     });
+  });
+
+  // A sketch being dragged on its page, or turned here, is drawn where it stands on every move.
+  $effect(() => {
+    void trying.now;
+    void place.dragging;
+    untrack(() => drawScans());
   });
 
   // The photo's received size, read once per picture (it may differ from the size recorded).
@@ -607,8 +632,9 @@
   // phone cave mode: a tap on a station picks it; the cross sections beside stations are not dragged there
   $effect(() => {
     const on = caveMode.on;
+    const naming = !!place.ask; // a click on a station names a spot on a scan page, even under a cross section
     if (view) {
-      view.dragSections = !on;
+      view.dragSections = !on && !naming;
       view.bottomInset = on ? 52 : 0;
       view.requestRender();
     }
@@ -625,6 +651,12 @@
     const lines = view?.takePressStack() ?? [];
     // a click during Copy or Paste is a point for that command: it picks nothing under it (picking would end the Copy)
     if (!d || !view || cave.tool || copyOp.on || pasteOp.on || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
+    // a spot on a scan page is waiting for its station's name: the station clicked is it, and nothing is picked
+    if (place.ask) {
+      const st = view.stationsAt(e.clientX, e.clientY)[0];
+      if (st) take(st.label);
+      return;
+    }
     // Everything under the click, topmost first: drawn lines (drawn over the survey), then stations, then legs and splays.
     // The first is selected; when there is more than one, the selection cycling list offers the rest.
     // the nearest station within the usual reach, and others only when they truly sit on the same spot (two levels in plan)
@@ -895,6 +927,7 @@
     cube = cubeView;
     cubeView.setSize(cubePx(option('cubeSize', 'medium')));
     v.onRender = (camera, target) => {
+      if (place.sel) frames += 1; // the turn handle follows the view
       cubeView.sync(camera, target);
       const hint = cave.tool && !v.canDrawHere ? 'Top view to draw' : '';
       if (hint !== drawHint) drawHint = hint;
@@ -902,6 +935,7 @@
       if (k !== clipKeep) clipKeep = k;
     };
     v.onSelectLine = (id, how) => {
+      if (place.ask) return; // the click names a spot on a scan page
       if (how === 'add') selectIds([...selectedIds(), id]);
       else if (how === 'remove') selectIds(selectedIds().filter((i) => i !== id));
       else if (how && id) toggleSelected(id);
@@ -1030,6 +1064,7 @@
     v.dragSections = !caveMode.on;
     v.bottomInset = caveMode.on ? 52 : 0;
     viewReady = true;
+    drawnView = view;
     v.setShowPassage(passage);
     v.setShowWalls(walls);
     if (CAPTURE) (window as unknown as { __view: CaveView }).__view = v; // for tests and the Handbook's clips
@@ -1075,6 +1110,7 @@
 <div class="vp" role="application" aria-label="Map" bind:this={wrap} bind:clientHeight={vpHeight} tabindex="-1" onkeydown={onKey} onpointerdowncapture={() => (markViewUsed('map'), (pressBase = { lines: selectedIds(), picks: cave.picks.map((p) => ({ ...p })) }))}>
   <canvas bind:this={gl} onpointerdown={onDown} onpointerup={onUp}></canvas>
   <canvas bind:this={overlay} class="overlay"></canvas>
+  <SketchTurn view={drawnView} stations={scene?.stations ?? []} frame={frames} />
   {#if timelineTrips}
     <TripTimeline trips={timelineTrips} onChange={refresh} onClose={() => (timelineTrips = null)} />
   {/if}

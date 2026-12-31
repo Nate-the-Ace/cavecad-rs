@@ -3,13 +3,13 @@
   // 2026-12-31-trim-and-place-design). Left, the pages with the sketches on the one on show; the page itself
   // (PlacePage); and where it all lands on the survey (PlaceResult). Its settings are in its ribbon tab (tabs/PlaceTab).
   import { Activity, AlertTriangle, Check, Clock, ImagePlus, Map as MapIcon, RectangleVertical, Scissors } from '@lucide/svelte';
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import PlacePage from '../components/PlacePage.svelte';
   import PlaceResult from '../components/PlaceResult.svelte';
   import { cave, changed } from '../lib/cave.svelte';
-  import { engine, loadEngine, type SketchKind, type SketchTry } from '../lib/engine';
+  import { engine, loadEngine, type SketchKind } from '../lib/engine';
   import { inOrder, sketchTitle, stateWords } from '../lib/place-words';
-  import { pageOn, picked, pickSketch, place, placePages, refreshPlace, turnTo, watching } from '../lib/place.svelte';
+  import { letGo, pageOn, picked, pickSketch, place, placePages, refreshPlace, turnTo, watching, trying } from '../lib/place.svelte';
   import { panelState } from '../lib/workspace.svelte';
   import { addScans, checkRemembered, refreshCavePages } from '../lib/scans.svelte';
 
@@ -25,9 +25,7 @@
     if (ready) untrack(refreshPlace);
   });
 
-  let trial = $state<SketchTry | null>(null);
-  let turning = $state(false);
-  let moving = $state(false);
+  onDestroy(letGo);
   let page = $state<ReturnType<typeof PlacePage>>();
   let result = $state<ReturnType<typeof PlaceResult>>();
   let width = $state(900);
@@ -112,8 +110,8 @@
       {/each}
     </div>
     {#if ready}
-      <PlacePage bind:this={page} bind:trial bind:moving {surveyed} {walls} />
-      <div class="right"><PlaceResult bind:this={result} bind:trial bind:dragging={turning} coarse={moving} /></div>
+      <PlacePage bind:this={page} {surveyed} {walls} />
+      <div class="right"><PlaceResult bind:this={result} bind:trial={trying.now} bind:dragging={place.dragging} /></div>
     {/if}
   {/if}
 </div>

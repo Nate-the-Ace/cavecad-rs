@@ -11,7 +11,7 @@
   import { waitingFor } from '../lib/place-words';
   import { have, scanImage, scans } from '../lib/scans.svelte';
 
-  let { trial = $bindable(null), dragging = $bindable(false), coarse = false }: { trial?: SketchTry | null; dragging?: boolean; /** Something is being dragged on the page. */ coarse?: boolean } = $props();
+  let { trial = $bindable(null), dragging = $bindable(false)}: { trial?: SketchTry | null; dragging?: boolean } = $props();
 
   const TABS: [SketchKind, string][] = [['plan', 'Map'], ['profile', 'Profile'], ['section', 'Cross Section']];
   let canvas = $state<HTMLCanvasElement>();
@@ -49,7 +49,7 @@
   let held: { x0: number; y0: number; x1: number; y1: number } | null = null;
   const extent = $derived.by(() => {
     // while something is dragged the view stands still under it
-    if ((dragging || coarse) && held) return held;
+    if (dragging && held) return held;
     let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
     const add = (x: number, y: number) => ([x0, y0, x1, y1] = [Math.min(x0, x), Math.min(y0, y), Math.max(x1, x), Math.max(y1, y)]);
     // about the sketch when it is placed, so a long cave does not make it a speck
@@ -102,7 +102,7 @@
     const again = () => (drawn += 1);
     const one = (page: string, outline: [number, number][], at: SketchSpot, on: boolean, guess: boolean) => {
       const img = scanImage(page, again);
-      if (img) drawSketch(g, img, outline, at, to, { dragging: on && (dragging || coarse), edge: on ? c('--accent') : c('--muted'), dashed: guess });
+      if (img) drawSketch(g, img, outline, at, to, { dragging: on && dragging, edge: on ? c('--accent') : c('--muted'), dashed: guess });
     };
     for (const q of shown) one(q.page, q.outline, q.spot!, false, q.state.state === 'estimated');
     if (k && spot) one(k.page, k.outline, spot, true, trial?.standing.state.state === 'estimated');

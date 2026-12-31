@@ -5,27 +5,21 @@
   import { Activity, AlertTriangle, Check, Clock, Expand, Map as MapIcon, Scissors, Trash2, X } from '@lucide/svelte';
   import { untrack } from 'svelte';
   import { cave } from '../lib/cave.svelte';
-  import { engine, type ScanSketch, type SketchKind, type SketchTry } from '../lib/engine';
+  import { engine, type ScanSketch, type SketchKind } from '../lib/engine';
   import { formatLength } from '../lib/units';
   import { mapUrl, scans } from '../lib/scans.svelte';
-  import { act, addSketch, complete, pageOn, picked, pickSketch, place, removeSketch, setKind, take, watching } from '../lib/place.svelte';
+  import { act, addSketch, complete, pageOn, picked, pickSketch, place, removeSketch, setKind, take, watching, trying } from '../lib/place.svelte';
   import { area, boxOf, nextName, offers, sketchTitle, snapWall, stateWords } from '../lib/place-words';
   import PanelUndo from './PanelUndo.svelte';
 
   let {
     surveyed,
     walls,
-    trial = $bindable(null),
-    moving = $bindable(false),
   }: {
     /** Every station's name. */
     surveyed: string[];
     /** Left, right, up and down measured at the picked section's station. */
     walls: [number | null, number | null, number | null, number | null] | null;
-    /** The picked sketch as it stands with the point being dragged, for the small view. */
-    trial?: SketchTry | null;
-    /** A point is being dragged: the small view draws the bend coarsely to keep up. */
-    moving?: boolean;
   } = $props();
 
   let box = $state<HTMLDivElement>();
@@ -56,7 +50,7 @@
     return { ...kept, names, wall: kept.wall && slid(kept.wall, drag.x, drag.y) };
   });
   const slid = (wall: NonNullable<ScanSketch['wall']>, x: number, y: number) => (wall.side === 'left' || wall.side === 'right' ? { ...wall, y } : { ...wall, x });
-  const standing = $derived(trial?.standing ?? k);
+  const standing = $derived(trying.now?.standing ?? k);
   const words = $derived(k && standing ? stateWords(standing.state, { ...k, ready: standing.ready }) : null);
   const twin = $derived(k?.twin ? list.find((q) => q.id === k.twin) : null);
   const next = $derived(k && k.kind && k.kind !== 'section' ? nextName(k.names.map((n) => n.label), surveyed) : '');
@@ -67,12 +61,12 @@
     void cave.adjusted;
     const id = kept?.id;
     untrack(() => {
-      if (!drag) trial = id ? engine.sketchTry(id, {}, cave.adjusted) : null;
+      if (!drag) trying.now = id ? engine.sketchTry(id, {}, cave.adjusted) : null;
     });
   });
 
   $effect(() => {
-    moving = drag !== null;
+    place.dragging = drag !== null;
   });
 
   let asked = 0;
@@ -82,7 +76,7 @@
       asked = 0;
       if (!drag || !kept) return;
       const m = k!;
-      trial = engine.sketchTry(kept.id, { ...(drag.what === 'wall' ? {} : { pin: [drag.what, drag.x, drag.y] as [number, number, number] }), ...(m.wall ? { wall: [m.wall.x, m.wall.y] as [number, number] } : {}) }, cave.adjusted);
+      trying.now = engine.sketchTry(kept.id, { ...(drag.what === 'wall' ? {} : { pin: [drag.what, drag.x, drag.y] as [number, number, number] }), ...(m.wall ? { wall: [m.wall.x, m.wall.y] as [number, number] } : {}) }, cave.adjusted);
     });
   }
 
@@ -237,7 +231,7 @@
     loop = null;
     if (drag) {
       drag = null;
-      trial = kept ? engine.sketchTry(kept.id, {}, cave.adjusted) : null;
+      trying.now = kept ? engine.sketchTry(kept.id, {}, cave.adjusted) : null;
     }
   }
   /** Escape: puts back a point being moved, else closes the name box, else lets go of the sketch. */
@@ -271,7 +265,7 @@
       return;
     }
     // the nearest station likely there; with nothing to go by, the next in order
-    const near = [...(trial?.predicted ?? [])].sort((a, b) => Math.hypot(a[2] - x, a[3] - y) - Math.hypot(b[2] - x, b[3] - y))[0];
+    const near = [...(trying.now?.predicted ?? [])].sort((a, b) => Math.hypot(a[2] - x, a[3] - y) - Math.hypot(b[2] - x, b[3] - y))[0];
     place.ask = { x, y, text: near ? near[1] : next, guess: true };
   }
 
@@ -285,7 +279,7 @@
       guess: a.guess,
       kind: k.kind,
       at: [a.x, a.y],
-      near: (trial?.predicted ?? []).map(([, n, x, y]): [string, number, number] => [n, x, y]),
+      near: (trying.now?.predicted ?? []).map(([, n, x, y]): [string, number, number] => [n, x, y]),
       surveyed,
       on: k.names.map((n) => n.label).filter((n) => n !== a.was),
       sections: place.list.filter((q) => q.kind === 'section' && q.id !== k!.id).flatMap((q) => q.names.map((n) => n.label)),
@@ -323,7 +317,7 @@
     const [a, b, c] = [toBox(x0, y0), toBox(x0, y1), toBox(x1, y0)];
     const left = Math.max(6, Math.min(w - cardW - 6, a[0]));
     const [low, far] = [h - cardH - 8, w - cardW - 6];
-    const spots = [...k.names.map((n) => toBox(n.x, n.y)), ...(k.wall ? [toBox(k.wall.x, k.wall.y)] : []), ...(trial?.predicted ?? []).map((q) => toBox(q[2], q[3]))];
+    const spots = [...k.names.map((n) => toBox(n.x, n.y)), ...(k.wall ? [toBox(k.wall.x, k.wall.y)] : []), ...(trying.now?.predicted ?? []).map((q) => toBox(q[2], q[3]))];
     const places = [[left, b[1] + 8], [left, a[1] - cardH - 8], [c[0] + 8, a[1]], [6, low], [far, low], [far, 40], [6, 40]].filter(([x, y]) => x >= 6 && x <= Math.max(6, far) && y >= 6 && y <= Math.max(6, low));
     const hides = ([x, y]: number[]) => spots.filter((s) => s[0] > x - 14 && s[0] < x + cardW + 14 && s[1] > y - 14 && s[1] < y + cardH + 14).length;
     const best = places.reduce((m, q) => (hides(q) < hides(m) ? q : m), places[0] ?? [6, Math.max(6, low)]);
@@ -361,7 +355,7 @@
         {/if}
       {/each}
       {#if k && !loop}
-        {#each trial?.predicted ?? [] as [id, n, x, y] (id)}
+        {#each trying.now?.predicted ?? [] as [id, n, x, y] (id)}
           <circle cx={x} cy={y} r={9 * z} class="ghost" style="stroke-width:{1.6 * z}px;stroke-dasharray:{3 * z} {3 * z}" />
           <text {x} {y} dx={-10 * z} dy={-7 * z} class="ghosttext" style="font-size:{12 * z}px;stroke-width:{3 * z}px">{n}</text>
         {/each}

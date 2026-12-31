@@ -75,7 +75,7 @@ export const PANELS: Record<string, PanelDef> = {
   ...(showInstruments ? { survey: { title: 'Device Capture', component: SurveyPanel, width: 380 } } : {}),
   scans: { title: 'Scans', component: ScansPanel, width: 520, tab: scansTab },
   // the pages Scans keeps, looped and matched to stations (spec 2026-12-31-trim-and-place-design)
-  place: { title: 'Trim & Place', component: PlacePanel, width: 900, tab: placeTab, openWithin: 'map' }, // a whole page needs the Map's space
+  place: { title: 'Trim & Place', component: PlacePanel, width: 900, tab: placeTab, openWithin: 'notebook' }, // never over the Map: it shows the sketch being dragged
   photos: { title: 'Photos', component: PhotosPanel, width: 420, openWithin: 'scans' },
   videos: { title: 'Videos', component: VideosPanel, width: 420, openWithin: 'photos' },
   notes: { title: 'Notes', component: NotesPanel, width: 380, openWithin: 'scans' },

@@ -2,8 +2,9 @@
 // (spec 2026-12-31-trim-and-place-design). Everything about a sketch is kept in the cave by the engine's own doors, each
 // a small edit of its own, so two people on one page both keep what they did.
 import { cave, changed } from './cave.svelte';
-import { engine, type ScanSketch, type SketchKind } from './engine';
+import { engine, type ScanSketch, type SketchKind, type SketchTry } from './engine';
 import { currentIdentity } from './identity';
+import type { Live } from './live-scan';
 import { loadSubjects, writeById } from './property-defs';
 import { room } from './room.svelte';
 import { SKETCH, scanRefId } from './scan-ref';
@@ -33,6 +34,8 @@ export const place = $state({
   message: '',
   /** The size of the page on show (scan pixels), once its picture is here. */
   size: null as { w: number; h: number } | null,
+  /** A point of it is being dragged, or it is being turned. */
+  dragging: false,
 });
 
 /** Nothing here can be changed by someone who only watches. */
@@ -43,6 +46,26 @@ export const placePages = (): string[] => scans.shown.filter((p) => scanKind(p) 
 /** The page on show ('' for none): the one Scans has too. */
 export const pageOn = (): string => (scanKind(scans.selected) === 'pdf' ? '' : scans.selected);
 export const picked = (): ScanSketch | null => place.list.find((k) => k.id === place.sel && k.page === pageOn()) ?? null;
+
+/** The picked sketch as it stands (`now`), with the change being made by hand tried on it. Kept as a plain value: its
+ *  bend is read thousands of times a frame, which watched state would make a hundred times slower. */
+export const trying = new (class {
+  now = $state.raw<SketchTry | null>(null);
+})();
+
+/** The picked sketch while it is being dragged or turned, for the open Map, Profile and Cross Section (lib/live-scan.ts); null when nothing is. */
+export const liveSketch = (): Live | null => {
+  const k = picked();
+  return k && place.dragging && trying.now ? { sketch: k, spot: trying.now.standing.spot } : null;
+};
+
+/** Nothing is picked, asked about or being moved any more. */
+export function letGo(): void {
+  place.sel = '';
+  place.ask = null;
+  trying.now = null;
+  place.dragging = false;
+}
 
 /** Reads the sketches again after any change to the cave. */
 export function refreshPlace(): void {
@@ -66,8 +89,7 @@ export function act(run: () => string): boolean {
 export function turnTo(path: string): void {
   if (path === scans.selected) return;
   select(path);
-  place.sel = '';
-  place.ask = null;
+  letGo();
   place.message = '';
 }
 
