@@ -58,7 +58,7 @@ export async function openCave(p, base, name = 'Pitfall Cave', theme = 'dark') {
   await sleep(300);
   await press(`/agree/i.test(b.innerText)`);
   await sleep(300);
-  await p.js(`localStorage.setItem('cavecad.landed', '1'); localStorage.setItem('cavecad.theme', '${JSON.stringify({ mode: theme, id: 'ocean', custom: '#188cff' })}')`);
+  await p.js(`localStorage.setItem('cavecad.landed', '1'); localStorage.setItem('cavecad.guestId', '11111111-1111-4111-8111-111111111111'); localStorage.setItem('cavecad.theme', '${JSON.stringify({ mode: theme, id: 'ocean', custom: '#188cff' })}')`);
   await p.send('Page.reload');
   await sleep(1000);
   await until(`[...document.querySelectorAll('button')].some((b) => b.innerText === 'Skip tutorial')`);
@@ -69,3 +69,6 @@ export async function openCave(p, base, name = 'Pitfall Cave', theme = 'dark') {
   await until(`document.title && window.__view && [...document.querySelectorAll('.dv-tab')].some((t) => t.innerText.includes(${JSON.stringify(name)}))`);
   await sleep(1500);
 }
+
+/** The page's own copy of a module (after live edits the dev server serves it under a stamped address, and a plain import would be a second copy). */
+export const mod = (path) => `import(performance.getEntriesByType('resource').map((r) => r.name).filter((n) => n.includes('${path}')).at(-1) ?? '${path}')`;

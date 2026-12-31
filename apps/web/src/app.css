@@ -7,6 +7,19 @@
 /* The ribbon has one fixed height, whatever tab is showing, so the panels below never move. Every
    group and every control inside it is sized from these: the bar, a group's body, a group's name. */
 :root { --ribbon-h: 98px; --ribbon-name: 20px; --ribbon-body: 59px; }
+/* The desktop's look (docs/superpowers/specs/2026-12-31-desktop-look-design.md): controls meet edge to edge with a one-pixel
+   line between them, square corners, what is on is solid accent. Everything is sized from these. App.svelte sets `desk` on the
+   page when the docked layout shows, `roomy` and `nowords` from Settings > Display. The phone and the in-cave screen never
+   have `desk` sizes: `.notdesk` puts the plain ones back round anything of theirs that sits inside the docked shell. */
+:root.desk {
+  --radius: 0px; --on-accent: #fff;
+  --row: 26px; /* a control, a list row */ --fs: 13px; --fs-num: 14px; /* words, numbers */
+  --tabs-h: 38px; --dock-tab: 30px; --foot: 24px;
+  --ribbon-name: 19px; --ribbon-body: calc(2 * var(--row) + 1px); --ribbon-h: calc(var(--ribbon-body) + var(--ribbon-name));
+  --lit: inset 0 0 0 2px var(--accent); /* round a picked row or tile, on --accent-bg */
+}
+:root.desk.roomy { --row: 32px; --fs: 14px; --fs-num: 16px; --tabs-h: 42px; --dock-tab: 36px; --foot: 26px; --ribbon-name: 20px; }
+.notdesk { display: contents; --radius: 8px; --on-accent: initial; }
 * { box-sizing: border-box; }
 html, body, #app { height: 100%; margin: 0; background: var(--bg); }
 /* No rubber-band: scrolling over the app must never drag the whole window (the desktop app's WebKit view bounces the page otherwise). Panels scroll themselves. */

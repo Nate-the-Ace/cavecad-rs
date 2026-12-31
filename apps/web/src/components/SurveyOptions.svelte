@@ -17,16 +17,16 @@
   {/if}
   <div class="row">
     {#if survey.groupsLegs}
-      <label class="opt" title="The next shots are wall dimensions of the station (aim left, right, up or down), not splays">
+      <label class="chk" title="The next shots are wall dimensions of the station (aim left, right, up or down), not splays">
         <input type="checkbox" checked={survey.state.mode === 'lrud'} onchange={(e) => live.setMode(e.currentTarget.checked ? 'lrud' : 'auto')} />
         <span>LRUD</span>
       </label>
     {/if}
-    <label class="opt" title="Take a backsight after each leg, from the new station looking back">
+    <label class="chk" title="Take a backsight after each leg, from the new station looking back">
       <input type="checkbox" checked={survey.state.backsights} onchange={(e) => live.setBacksights(e.currentTarget.checked)} />
       <span>Backsights</span>
     </label>
-    <label class="opt" title="Off: each shot waits for Accept in the Survey panel before it is written">
+    <label class="chk" title="Off: each shot waits for Accept in the Survey panel before it is written">
       <input type="checkbox" checked={survey.auto} onchange={(e) => live.setAuto(e.currentTarget.checked)} />
       <span>Write at once</span>
     </label>
@@ -34,13 +34,5 @@
 </div>
 
 <style>
-  .opts { display: flex; flex-direction: column; gap: 6px; justify-content: center; height: 100%; min-width: 190px; font-size: 12px; overflow: hidden; }
-  .seg { display: inline-flex; height: 24px; }
-  .seg button { min-width: 56px; padding: 0 10px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); cursor: pointer; font: inherit; }
-  .seg button:first-child { border-radius: var(--radius) 0 0 var(--radius); }
-  .seg button + button { border-left: none; }
-  .seg button:last-child { border-radius: 0 var(--radius) var(--radius) 0; }
-  .seg button.sel { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
-  .row { display: flex; gap: 14px; }
-  .opt { display: flex; align-items: center; gap: 6px; height: 22px; color: var(--text); white-space: nowrap; }
+  .seg button, .chk { flex: 1 1 auto; }
 </style>

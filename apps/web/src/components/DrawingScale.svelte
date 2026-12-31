@@ -76,9 +76,8 @@
 </div>
 
 <style>
-  .scale { display: flex; flex-direction: column; justify-content: center; gap: 4px; height: 100%; font-size: 12px; }
-  label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
-  select, input { font: inherit; font-size: 13px; height: 24px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); }
-  input { width: 78px; }
-  .msg { color: var(--danger); font-size: 11px; }
+  label { display: flex; align-items: center; height: var(--row); color: var(--muted); }
+  label > span { padding: 0 8px; }
+  select, input { width: 90px; }
+  .msg { padding: 0 8px; color: var(--danger); font-size: 13px; }
 </style>

@@ -47,6 +47,13 @@
       <button class:on={cave.units === 'imperial'} aria-pressed={cave.units === 'imperial'} onclick={() => setUnits('imperial')}>Imperial</button>
     </div>
   </div>
+  <div class="row"><span class="lab">Size</span>
+    <div class="seg" role="group" aria-label="Size of the controls">
+      <button class:on={!option('roomy', false)} aria-pressed={!option('roomy', false)} onclick={() => setOption('roomy', false)}>Compact</button>
+      <button class:on={option('roomy', false)} aria-pressed={option('roomy', false)} onclick={() => setOption('roomy', true)}>Roomy</button>
+    </div>
+  </div>
+  <label class="row check" title="Off, the ribbon's buttons close up round their icons. A button without an icon keeps its word."><input type="checkbox" checked={option('buttonWords', true)} onchange={(e) => setOption('buttonWords', e.currentTarget.checked)} /> Button text</label>
   <label class="row check" title="The Map, Profile and Cross Section draw every line in its layer's look, as sheets do"><input type="checkbox" checked={option('layerLooks', false)} onchange={(e) => setOption('layerLooks', e.currentTarget.checked)} /> Layer looks</label>
   <label class="row check"><input type="checkbox" checked={cave.compactRibbon} onchange={(e) => setCompactRibbon(e.currentTarget.checked)} /> Compact ribbon (every group folds into a dropdown)</label>
   {#if inCaveHere}<label class="row check"><input type="checkbox" checked={option('inCaveText', true)} onchange={(e) => setOption('inCaveText', e.currentTarget.checked)} /> Button text in the cave</label>

@@ -339,7 +339,7 @@
   {/each}
   {#each blocks as p (p.id)}
     {#if p.control === 'team'}
-      <div class="block"><TeamField trips={subjects.map((s) => s.id)} compact /></div>
+      <div class="block pad"><TeamField trips={subjects.map((s) => s.id)} compact /></div>
     {:else}
       <div class="block multi" role="group" aria-label={p.label}>
         <span class="lb">{p.label}</span>
@@ -358,7 +358,7 @@
   {/each}
   {#if moreAt}
     <!-- fixed, so the ribbon's clipping never cuts it; it closes on Escape, a click outside, or Close -->
-    <div class="more" role="dialog" aria-label={`${part}: all fields`} style:left="{moreAt.x}px" style:top="{moreAt.y}px">
+    <div class="more fields" role="dialog" aria-label={`${part}: all fields`} style:left="{moreAt.x}px" style:top="{moreAt.y}px">
       {#each moreList as p (p.id)}
         {@const off = why(p)}
         <fieldset class="dis" disabled={!!off} title={off ?? undefined}>
@@ -383,54 +383,41 @@
 <svelte:window onpointerdown={(e) => moreAt && !(e.target as Element | null)?.closest?.('.more, .morebtn') && (moreAt = null)} onkeydown={(e) => moreAt && e.key === 'Escape' && (moreAt = null)} />
 
 <style>
-  .reg { display: flex; align-items: center; gap: 8px; height: 100%; font-size: 12px; }
-  .grid { display: grid; grid-template-rows: repeat(2, auto); grid-template-columns: repeat(var(--cols), auto); grid-auto-flow: column; align-content: center; gap: 4px 12px; height: 100%; }
-  .cell { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-  .chk { display: inline-flex; align-items: center; gap: 4px; }
-  .num { display: inline-flex; align-items: center; gap: 6px; }
-  .num b { color: var(--text); font-weight: 600; }
-  .num input { width: 4.6em; padding: 3px 6px; text-align: right; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; }
-  input.txt { width: 16em; text-align: left; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); font: inherit; }
+  /* the settings of what is picked: cells in two rows, a name then its field; ribbon.css has the controls themselves */
+  .reg { display: flex; align-items: stretch; height: 100%; }
+  .grid { grid-template-columns: repeat(var(--cols), auto); }
+  .cell { display: flex; align-items: stretch; justify-content: space-between; height: var(--row); white-space: nowrap; }
+  .num { display: flex; flex: 1 1 auto; align-items: stretch; justify-content: space-between; }
+  .num > span { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; color: var(--muted); }
+  .num b { align-self: center; padding: 0 8px 0 0; color: var(--text); font-weight: 600; }
+  .num span b { padding: 0; }
+  .num input { width: 5em; text-align: right; font-size: var(--fs-num); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .cell input.txt { width: 16em; text-align: left; font-weight: 500; }
+  .cell select { max-width: 16em; flex: 1 1 auto; }
   .num input[type='range'] { width: 110px; padding: 0; }
-  .num input[type='color'] { width: 34px; height: 22px; padding: 0; }
-  select { font: inherit; padding: 2px 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); max-width: 16em; }
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-  .seg button { min-width: 24px; height: 22px; padding: 0 6px; border: 0; border-right: 1px solid var(--line); background: var(--panel); color: var(--text); font: inherit; font-weight: 600; cursor: pointer; }
-  .seg button:last-child { border-right: 0; }
-  .seg button.pressed { background: var(--accent-bg); color: var(--accent); }
-  .seg button.mixed { background: linear-gradient(135deg, var(--accent-bg) 50%, var(--panel) 50%); }
-  .seg.mixed { outline: 1px dashed var(--accent); }
-  .small { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; }
-  .small[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
-  .small.mixed { outline: 1px dashed var(--accent); }
-  .small:disabled { opacity: 0.5; }
+  .num input[type='color'] { width: 34px; }
+  .cell :global(.field) { flex: 1 1 auto; }
+  .chk, .cell > .dis > .small, .cell .seg { flex: 1 1 auto; }
+  .cell .seg button { flex: 1 1 auto; }
+  .seg button.mixed { background: linear-gradient(135deg, var(--accent) 50%, var(--panel) 50%); }
   .num b.byk { color: var(--muted); font-weight: normal; font-style: italic; }
-  .num input.hex { width: 7ch; font: inherit; font-size: 12px; }
-  .small.ico { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; flex: none; }
-  .small.ico[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
-  .compact { gap: 6px; }
-  .compact .grid { gap: 4px 8px; }
-  .compact .cell, .compact .num { gap: 4px; }
-  .compact .num input { width: 4.2em; padding: 2px 4px; }
-  .tool { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 58px; box-sizing: border-box; height: calc(var(--ribbon-body) - 1px); justify-content: center; overflow: hidden; padding: 4px 8px; background: none; border: 0; border-radius: var(--radius); cursor: pointer; font-size: 12px; color: var(--text); }
-  .tool:hover { background: var(--panel-2); }
-  .tool.pressed { background: var(--accent-bg); outline: 1px solid var(--accent); }
-  .tool.mixed { outline: 1px dashed var(--accent); }
-  .msg { color: var(--danger); font-size: 11px; }
-  .num input.when { width: 13em; text-align: left; }
-  .none { color: var(--muted); font-style: normal; }
-  .lb { color: var(--muted); }
+  .num input.hex { width: 9ch; }
+  .num input.when { width: 15em; text-align: left; }
+  .num input.date { width: 10.5em; text-align: left; }
+  .none { align-self: center; padding: 0 8px; color: var(--muted); font-style: normal; }
+  .lb { display: inline-flex; align-items: center; }
   .block { display: flex; align-items: center; height: 100%; }
-  .multi { gap: 6px; }
-  .ticks { display: grid; grid-template-rows: repeat(2, auto); grid-auto-flow: column; gap: 2px 10px; }
-  .chk.part { outline: 1px dashed var(--accent); outline-offset: 1px; border-radius: 4px; }
-  .warn { color: var(--warn); cursor: help; display: inline-flex; align-items: center; }
-  .said { color: var(--muted); font-size: 11px; max-width: 200px; white-space: normal; }
-  .num input.date { width: 9.5em; text-align: left; }
+  .block.pad { padding: 0 8px; }
+  .multi { align-items: stretch; }
+  .ticks { display: grid; grid-template-rows: var(--row) var(--row); grid-auto-flow: column; row-gap: 1px; }
+  .chk.part { box-shadow: inset 0 0 0 2px var(--accent); }
+  .warn { color: var(--warn); cursor: help; display: inline-flex; align-items: center; padding-right: 6px; }
+  .msg { align-self: center; padding: 0 8px; color: var(--danger); font-size: 13px; }
+  .said { align-self: center; padding: 0 8px; color: var(--muted); font-size: 13px; max-width: 220px; white-space: normal; }
   .dis { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }
   fieldset.dis:disabled :is(input, select, button, label, span) { opacity: 0.5; cursor: not-allowed; }
-  button:disabled { opacity: 0.45; cursor: not-allowed; }
   input.linked::placeholder { color: var(--accent); }
-  .more { position: fixed; z-index: 60; display: grid; grid-template-columns: repeat(2, auto); gap: 6px 14px; align-items: center; padding: 10px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); font-size: 12px; }
-  .hint { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; max-width: 170px; color: var(--muted); font-size: 11px; white-space: normal; }
+  .fields { display: grid; grid-template-columns: repeat(2, auto); gap: 1px; align-items: stretch; background: var(--line); }
+  .fields > :global(*) { background: var(--panel); min-height: var(--row); }
+  .hint { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; max-width: 190px; padding: 0 8px; color: var(--muted); font-size: 13px; line-height: 1.2; white-space: normal; }
 </style>

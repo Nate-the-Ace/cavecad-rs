@@ -36,8 +36,5 @@
 {/if}
 
 <style>
-  .tool { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 58px; box-sizing: border-box; height: calc(var(--ribbon-body) - 1px); justify-content: center; overflow: hidden; padding: 4px 8px; background: none; border: 0; border-radius: var(--radius); cursor: pointer; font-size: 12px; color: var(--text); }
-  .tool:hover { background: var(--panel-2); }
   .said { align-self: center; max-width: 160px; white-space: normal; font-size: 12px; color: var(--muted); }
-  .tool.pressed { background: var(--accent-bg); outline: 1px solid var(--accent); }
 </style>

@@ -41,12 +41,3 @@
     </div>
   </div>
 {/if}
-
-<style>
-  .col { display: flex; flex-direction: column; gap: 4px; justify-content: center; height: 100%; font-size: 12px; overflow: hidden; }
-  .row { display: flex; align-items: center; gap: 6px; height: 22px; color: var(--text); white-space: nowrap; }
-  label.row { gap: 4px; }
-  .btn { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; background: none; border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); font: inherit; cursor: pointer; }
-  .btn:hover:not(:disabled) { background: var(--panel-2); }
-  .btn:disabled { opacity: 0.4; cursor: default; }
-</style>

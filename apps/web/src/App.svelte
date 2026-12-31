@@ -34,7 +34,7 @@
   import { retryStorage } from './lib/shelf.svelte';
   import { can } from './lib/can.svelte';
   import { copyNudgeDue, outsideCopyNeeded } from './lib/storage-guard';
-  import { cave, setUnits, unsaved } from './lib/cave.svelte';
+  import { cave, option, setUnits, unsaved } from './lib/cave.svelte';
   import { guardUnload, saveCave } from './lib/files';
   import { appLabel, appVersion, saveBeforeClose, isDesktop } from './lib/desktop';
   import { installDiagnostics } from './lib/diagnostics';
@@ -408,13 +408,23 @@
         startTour();
       });
   });
+
+  // The desktop's look and its two settings (Settings > Display): classes the sizes in app.css hang on.
+  $effect.pre(() => {
+    const on = document.documentElement.classList;
+    on.toggle('desk', !phone.on);
+    on.toggle('roomy', !phone.on && option('roomy', false));
+    on.toggle('nowords', !phone.on && !option('buttonWords', true));
+  });
 </script>
 
 <div class="shell" class:docked={!phone.on} class:phone={phone.on} inert={!open}>
   <UpdateBar />
   {#if !phone.on}<Ribbon />{/if}
-  {#if padCave.on && !phone.on}<PadCave />{/if}
-  {#if caveMode.ready && !phone.on}<div class="padready"><div><PhoneGetReady /></div></div>{/if}
+  <div class="notdesk">
+    {#if padCave.on && !phone.on}<PadCave />{/if}
+    {#if caveMode.ready && !phone.on}<div class="padready"><div><PhoneGetReady /></div></div>{/if}
+  </div>
   <SnapMenu />
   <NewCave />
   <SurfaceData />

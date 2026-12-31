@@ -23,14 +23,14 @@
   }
 </script>
 
-<div class="sim">
-  <label title="Which instrument to pretend to be: each one sends its own bytes, and they go through that instrument's real decoder">
+<div class="col">
+  <label class="row" title="Which instrument to pretend to be: each one sends its own bytes, and they go through that instrument's real decoder">
     <span>Device</span>
     <select value={survey.sim.device} aria-label="Instrument to simulate" onchange={(e) => pickDevice(e.currentTarget.value)}>
       {#each live.simDevices() as d}<option value={d.kind}>{d.label}</option>{/each}
     </select>
   </label>
-  <label title={quirk?.expect ?? ''}>
+  <label class="row" title={quirk?.expect ?? ''}>
     <span>Quirk</span>
     <select value={survey.sim.quirk} aria-label="Quirk of the simulated instrument" onchange={(e) => pickQuirk(e.currentTarget.value)}>
       {#each device?.quirks ?? [] as q}<option value={q.id}>{q.label}</option>{/each}
@@ -39,8 +39,6 @@
 </div>
 
 <style>
-  .sim { display: flex; flex-direction: column; justify-content: center; gap: 6px; height: 100%; font-size: 12px; min-width: 230px; }
-  label { display: flex; align-items: center; gap: 8px; height: 24px; color: var(--text); }
-  span { width: 44px; color: var(--muted); }
-  select { flex: 1; min-width: 0; height: 24px; font: inherit; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); }
+  .col { min-width: 230px; }
+  .row > span { width: 64px; }
 </style>

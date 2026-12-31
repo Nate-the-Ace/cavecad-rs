@@ -45,14 +45,9 @@
 </div>
 
 <style>
-  .slots { display: flex; flex-direction: column; justify-content: center; gap: 5px; height: 100%; font-size: 12px; }
-  .row { display: flex; gap: 4px; align-items: center; }
-  .slot { width: 30px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: none; color: var(--muted); cursor: pointer; font: inherit; position: relative; }
-  .slot.full { color: var(--text); background: var(--panel-2); }
-  .slot.full::after { content: ''; position: absolute; right: 3px; bottom: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
-  .slot.sel { border-color: var(--accent); background: var(--accent-bg); color: var(--text); }
-  .name { flex: 1; min-width: 0; width: 94px; height: 22px; box-sizing: border-box; padding: 0 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font: inherit; }
-  .mini { height: 22px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--radius); background: none; color: var(--text); cursor: pointer; font: inherit; }
-  .mini:hover:not(:disabled) { background: var(--panel-2); }
-  .mini:disabled { opacity: 0.4; cursor: default; }
+  .slot { position: relative; flex: 1 1 auto; min-width: 34px; color: var(--muted); }
+  .slot.full { color: var(--text); }
+  .slot.full::after { content: ''; position: absolute; right: 4px; bottom: 4px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+  .slot.full.sel::after { background: var(--on-accent); }
+  .name { flex: 1; min-width: 0; width: 100px; }
 </style>

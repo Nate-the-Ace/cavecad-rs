@@ -178,18 +178,6 @@
 {/if}
 
 <style>
-  .col { display: flex; flex-direction: column; gap: 4px; justify-content: center; height: 100%; font-size: 12px; overflow: hidden; }
-  .row { display: flex; align-items: center; gap: 4px; height: 22px; color: var(--text); white-space: nowrap; }
-  .home { display: flex; align-items: center; gap: 6px; height: 100%; }
-  .lbl { color: var(--muted); font-size: 11px; }
-  select, .name { height: 22px; width: 170px; box-sizing: border-box; padding: 0 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font: inherit; }
-  .name { background: var(--field); border-color: var(--accent); }
-  select:disabled { opacity: 0.4; }
-  .btn { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; background: none; border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); font: inherit; cursor: pointer; }
-  .btn:hover:not(:disabled), .ib:hover:not(:disabled) { background: var(--panel-2); }
-  .btn:disabled, .ib:disabled { opacity: 0.4; cursor: default; }
-  .btn.on { background: var(--accent-bg); border-color: var(--accent); }
-  .ib { width: 26px; height: 22px; display: inline-flex; align-items: center; justify-content: center; padding: 0; background: none; border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); cursor: pointer; }
-  .tool { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-width: 58px; height: calc(var(--ribbon-body) - 1px); box-sizing: border-box; padding: 4px 8px; background: none; border: 0; border-radius: var(--radius); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
-  .tool:hover { background: var(--panel-2); }
+  select, .name { width: 170px; }
+  .name { box-shadow: inset 0 0 0 2px var(--accent); }
 </style>

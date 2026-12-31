@@ -67,17 +67,3 @@
     </div>
   </div>
 {/if}
-
-<style>
-  .col { display: flex; flex-direction: column; gap: 4px; justify-content: center; height: 100%; font-size: 12px; overflow: hidden; }
-  .grid { display: grid; grid-template-rows: 22px 22px; grid-auto-flow: column; column-gap: 12px; row-gap: 4px; align-content: center; height: 100%; font-size: 12px; }
-  .row { display: flex; align-items: center; gap: 6px; height: 22px; color: var(--text); white-space: nowrap; }
-  label.row { gap: 4px; }
-  select { flex: 1; min-width: 0; height: 22px; box-sizing: border-box; padding: 0 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font: inherit; }
-  .btn { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; background: none; border: 1px solid var(--line); border-radius: var(--radius); color: var(--text); font: inherit; cursor: pointer; white-space: nowrap; }
-  .btn:hover:not(:disabled) { background: var(--panel-2); }
-  .btn.on { background: var(--accent-bg); }
-  .btn:disabled { opacity: 0.4; cursor: default; }
-  .undo :global(button) { height: 22px; }
-  .snap :global(button) { height: 22px; font: inherit; }
-</style>

@@ -254,19 +254,10 @@
 </div>
 
 <style>
-  .acts { display: flex; align-items: center; gap: 4px; height: 100%; font-size: 12px; }
-  .col { display: grid; grid-auto-flow: column; grid-template-rows: repeat(2, auto); gap: 2px 4px; align-content: center; }
+  /* short words for one picked thing: two rows, filled down then across */
+  .col { display: grid; grid-auto-flow: column; grid-template-rows: var(--row) var(--row); }
   .col:empty { display: none; }
-  .undo { display: flex; flex-direction: column; gap: 2px; }
-  .undo :global(button) { padding: 2px 6px; }
-  .detail { display: flex; flex-direction: column; gap: 2px; white-space: nowrap; }
+  .detail { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 0 10px; white-space: nowrap; }
   .detail input { width: 110px; margin: 0; }
-  .tool { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 58px; box-sizing: border-box; height: calc(var(--ribbon-body) - 1px); justify-content: center; overflow: hidden; padding: 4px 8px; background: none; border: 0; border-radius: var(--radius); cursor: pointer; font-size: 12px; color: var(--text); }
-  .tool:hover:not(:disabled) { background: var(--panel-2); }
-  .tool[aria-pressed='true'] { background: var(--accent-bg); outline: 1px solid var(--accent); }
-  .tool:disabled { opacity: 0.45; cursor: default; }
-  .small { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; white-space: nowrap; }
-  .small:disabled { opacity: 0.45; cursor: default; }
-  .small.on { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
-  .msg { color: var(--muted); font-size: 11px; max-width: 160px; white-space: normal; }
+  .msg { align-self: center; padding: 0 10px; color: var(--muted); font-size: 13px; max-width: 180px; white-space: normal; }
 </style>

@@ -20,5 +20,5 @@
 {/if}
 
 <style>
-  .info { display: flex; align-items: center; height: 100%; font-size: 12px; white-space: nowrap; }
+  .info { display: flex; align-items: center; height: 100%; padding: 0 10px; white-space: nowrap; }
 </style>
