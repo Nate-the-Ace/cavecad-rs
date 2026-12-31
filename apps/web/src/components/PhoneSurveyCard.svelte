@@ -334,7 +334,7 @@
   .dock button:disabled { opacity: 0.45; }
 
   /* the iPad's strip: one row lying down, two held upright; controls edge to edge, words as large as they fit */
-  .pad { --p-gap: 6px; --p-pad: 6px; --p-row: 40px; --p-radius: 0px; --p-font: 16px; --p-font-small: 16px; --p-hit: 44px; position: relative; display: flex; }
+  .pad { --p-gap: 6px; --p-pad: 6px; --p-row: 40px; --p-radius: 0px; --p-font: 16px; --p-font-small: 16px; --p-hit: 44px; position: relative; display: flex; border-bottom: 1px solid var(--line); } /* the line under the buttons: where they end above the home bar */
   .up { position: absolute; left: 0; bottom: 100%; width: min(460px, 100%); padding: 6px; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); }
   .up .small { min-height: 44px; min-width: 44px; justify-content: center; }
   .nums, .acts { display: flex; height: var(--bar, 48px); min-width: 0; }
@@ -394,6 +394,11 @@
     .one .acts > :global(.cam), .one .acts > :global(.note), .one .acts > .act { flex: 0 0 62px; }
     .one.icons .acts > :global(.cam), .one.icons .acts > :global(.note), .one.icons .acts > .act { flex: 0 0 44px; }
     .one .next, .one .ahead { flex: none; }
+    /* widths as well as bases: Safari adds up the row from what is in the buttons, not from their flex basis */
+    .one .acts > :global(.cam), .one .acts > :global(.note), .one .acts > .act { width: 62px; }
+    .one .acts > :global(.cam > button), .one .acts > :global(.note > button) { flex: none; width: 62px; }
+    .one.icons .acts > :global(.cam), .one.icons .acts > :global(.note), .one.icons .acts > .act { width: 44px; }
+    .one.icons .acts > :global(.cam > button), .one.icons .acts > :global(.note > button) { width: 44px; }
   }
   /* no button text on the 11 and 13 inch held upright: one row. The walls leave their unit to the tape. */
   @media (orientation: portrait) and (min-width: 800px) {

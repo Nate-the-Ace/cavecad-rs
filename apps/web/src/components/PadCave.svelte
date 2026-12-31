@@ -203,7 +203,7 @@
   .back { position: fixed; inset: 0; z-index: 35; background: var(--panel-2); opacity: 0; transition: opacity var(--slide); }
   .back.open { opacity: 1; }
   /* over the lifted Map (40), under every sheet and window (60 and up) */
-  .pad { --tool: 52px; --rail: 68px; --bar: 48px; --strip: calc(var(--bar) + 1px); position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; pointer-events: none; color: var(--text); overflow: hidden; user-select: none; -webkit-user-select: none; }
+  .pad { --tool: 52px; --rail: 68px; --bar: 48px; --strip: calc(var(--bar) + 2px); position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; pointer-events: none; color: var(--text); overflow: hidden; user-select: none; -webkit-user-select: none; }
   .pad > :not(.slot) { pointer-events: auto; }
   button { font: inherit; color: inherit; touch-action: manipulation; cursor: pointer; }
   header { flex: none; order: 0; box-sizing: border-box; height: calc(45px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); display: flex; align-items: center; gap: 8px; padding-left: 6px; padding-right: 10px; background: var(--panel); border-bottom: 1px solid var(--line); transform: translateY(-100%); transition: transform var(--slide) cubic-bezier(0.65, 0, 0.35, 1); }
@@ -273,10 +273,10 @@
 
   /* held upright the tools stay in the same dock (Nathan, 2026-12-31); only the strip takes a second row */
   @media (orientation: portrait) {
-    .pad:not(.one) { --strip: calc(2 * var(--bar) + 2px); }
+    .pad:not(.one) { --strip: calc(2 * var(--bar) + 3px); }
   }
   @media (max-width: 900px) { .test { display: none; } }
   @media (orientation: portrait) and (min-width: 800px) {
-    .pad.icons { --strip: calc(var(--bar) + 1px); }
+    .pad.icons { --strip: calc(var(--bar) + 2px); }
   }
 </style>

@@ -120,6 +120,8 @@ Button text can be switched there, in Options > Display, without leaving the cav
 
 The cave is entered in the installed app only: the switch is not on the website (Nathan, 2026-12-31).
 
+The switch is **held** (0.6 s, the side fills while held), both ways: a tap switches nothing (Nathan, 2026-12-31).
+
 ## After the first test in hand (Nathan, 2026-12-31)
 
 - **Views**: Plan | Profile | Section in the header, one at a time. Profile and Section are the dock's own panels laid over
@@ -135,7 +137,7 @@ The cave is entered in the installed app only: the switch is not on the website 
 
 ## Trip, roles and sync on the iPad (2026-12-31)
 
-Get ready (the phone's, `PhoneGetReady.svelte`) opens in a box when the switch is tapped to go in: at Cave the first time, at
+Get ready (the phone's, `PhoneGetReady.svelte`) opens in a box when the switch is held to go in: at Cave the first time, at
 Check once this iPad was set up for a trip of the open cave. The footprints button in the header opens it again for the trip
 and team, and the sync button beside it is the phone's own sheet. Status lines (sync stop due, apart, who changed a shot)
 stand just above the strip. The iPad opens on the first view its holder draws; the other views stay open and drawable.
