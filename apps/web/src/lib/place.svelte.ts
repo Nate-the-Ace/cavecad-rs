@@ -1,4 +1,4 @@
-// Trim & Place's state and what it does, shared by the panel, its page and small view, and its ribbon tab
+// The Scans panel's state and what it does, shared by the panel, its list and page, and its ribbon tab
 // (spec 2026-12-31-trim-and-place-design). Everything about a sketch is kept in the cave by the engine's own doors, each
 // a small edit of its own, so two people on one page both keep what they did.
 import { cave, changed } from './cave.svelte';
@@ -8,6 +8,7 @@ import type { Live } from './live-scan';
 import { loadSubjects, writeById } from './property-defs';
 import { room } from './room.svelte';
 import { SKETCH, scanRefId } from './scan-ref';
+import { nextUnfinished } from './scan-list';
 import { scanKind } from './scan-tree';
 import { scans, select } from './scans.svelte';
 import { area } from './place-words';
@@ -30,6 +31,11 @@ export const place = $state({
   /** A spot waiting for its station's name. */
   ask: null as Ask | null,
   tab: 'plan' as SketchKind,
+  /** The pages on the list, in the order they are on screen. */
+  order: [] as string[],
+  find: '',
+  /** Touch: a tap adds a page to what is picked, or takes it out. */
+  several: false,
   hideDone: false,
   message: '',
   /** The size of the page on show (scan pixels), once its picture is here. */
@@ -41,9 +47,9 @@ export const place = $state({
 /** Nothing here can be changed by someone who only watches. */
 export const watching = (): boolean => room.role === 'watcher';
 
-/** The pages that can be worked on: pictures (a PDF is brought in as pictures). */
+/** The pages Trim & Place lists. */
 export const placePages = (): string[] => scans.shown.filter((p) => scanKind(p) !== 'pdf' && !(place.hideDone && place.done.includes(p) && p !== scans.selected));
-/** The page on show ('' for none): the one Scans has too. */
+/** The page on show ('' for none): none for a PDF kept before they were brought in as pictures. */
 export const pageOn = (): string => (scanKind(scans.selected) === 'pdf' ? '' : scans.selected);
 export const picked = (): ScanSketch | null => place.list.find((k) => k.id === place.sel && k.page === pageOn()) ?? null;
 
@@ -94,8 +100,8 @@ export function turnTo(path: string): void {
 }
 
 export function step(by: number): void {
-  const all = placePages();
-  const next = all[all.indexOf(pageOn()) + by];
+  const at = place.order.indexOf(scans.selected);
+  const next = at < 0 ? undefined : place.order[at + by];
   if (next) turnTo(next);
 }
 
@@ -165,8 +171,43 @@ export function take(name: string): void {
   if (ok) place.ask = null;
 }
 
+/** Says the sketch still fits the survey as it is now. */
+export const stillFits = (): boolean => act(() => engine.sketchKeep(place.sel));
+
+/** The survey moved this far (metres) under a sketch before it is worth saying: about a foot, less is the slack of a hand-drawn sketch. */
+export const MOVED_M = 0.3;
+
+/** Page complete: marks it and turns to the next that is not; on a complete page, takes that back and stays. */
 export function togglePageDone(): void {
-  const page = pageOn();
+  const page = scans.selected;
   const was = place.done.includes(page);
-  if (page && act(() => writeById('scanpage.complete', loadSubjects({ scanPages: [page] }), !was).result) && !was) step(1);
+  if (!page || !act(() => writeById('scanpage.complete', loadSubjects({ scanPages: [page] }), !was).result) || was) return;
+  const next = nextUnfinished(place.order, new Set([...place.done, page]), page);
+  if (next) turnTo(next);
+}
+
+/** Quarter turns each page is looked at with (kept on this device: nothing about the cave changes). */
+const TURNS = 'cavecad.scans.turns';
+function savedTurns(): Record<string, number> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TURNS) ?? 'null');
+    return raw && typeof raw === 'object' ? raw : {};
+  } catch {
+    return {};
+  }
+}
+const turns = $state<Record<string, number>>(savedTurns());
+const turnKey = (path: string) => `${cave.name}\t${path}`;
+export const turnOf = (path: string): number => turns[turnKey(path)] ?? 0;
+export function turnPage(): void {
+  const page = pageOn();
+  if (!page) return;
+  const n = (turnOf(page) + 1) % 4;
+  if (n) turns[turnKey(page)] = n;
+  else delete turns[turnKey(page)];
+  try {
+    localStorage.setItem(TURNS, JSON.stringify(Object.fromEntries(Object.entries(turns).slice(-500))));
+  } catch {
+    /* not remembered */
+  }
 }
