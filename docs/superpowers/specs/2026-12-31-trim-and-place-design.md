@@ -102,11 +102,13 @@ lines over the old bend until they update.
 ## What leaves Scans
 
 **Superseded (Nathan, 2026-12-31): one panel, called Scans.** On the desktop dock (desktop, web, iPad) this panel takes over
-every job of the old Scans panel and its name; the old panel goes once every job below works. The phone keeps its Scans panel.
-Mockup: `docs/prototypes/one-scans-panel-mockup.html`.
+every job of the old Scans panel and its name; the old panel goes once every job below works. The phone has no Scans screen and gets none here.
+Mockup: `docs/prototypes/one-scans-panel-mockup.html`. Plan: `docs/superpowers/plans/2026-12-31-one-scans-panel.md`.
 
 - **List:** a page with stations is under its trip and nowhere else; a page without any stays in its folder tree. No switch between
-  two lists. Open: a page with stations from two trips (drawn under both, each showing only its own trip's sketches).
+  two lists. A page with stations from two trips is under the first of them only, in the cave's trip order (a tie-in station
+  both trips surveyed does not decide it), with all its
+  sketches (Nathan, 2026-12-31); searching for the other trip still finds it.
 - **Page complete** turns to the next unfinished page.
 - **No small Map in the panel** (`PlaceResult.svelte` goes). The open Map, Profile and Cross Section panels draw the sketch live
   while a dot is dragged, and the turn handle of a one-station plan moves there. Scans never opens them: where panels go is the

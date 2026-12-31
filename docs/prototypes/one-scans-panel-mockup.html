@@ -78,7 +78,7 @@
 <h2>Your answers, as drawn</h2>
 <ol>
   <li><b>Name:</b> Scans. Trim &amp; Place goes away as a name.</li>
-  <li><b>List:</b> a page with stations is under its trip and nowhere else. A page without any stays in its folder. There is no switch between two lists.</li>
+  <li><b>List:</b> a page with stations is under its trip and nowhere else. With stations from two trips it is under the first of them (Summer's Page 2 is under Lower Maze, with its Sump sketch). A page without any stays in its folder. There is no switch between two lists.</li>
   <li><b>Page complete</b> turns to the next unfinished page.</li>
   <li><b>No small Map in the panel.</b> The Map, Profile and Cross Section panels show the sketch live wherever you keep them. Scans never opens them.</li>
 </ol>
@@ -94,10 +94,8 @@
   <li><b>Check matches:</b> gone, since dots can always be dragged. <b>Keep matches</b> is Still fits on the sketch's card.</li>
   <li><b>Keep with cave:</b> at the foot of the list, only while a page needs it. <b>Choose folders…</b> opens the same window as today.</li>
   <li><b>Undo:</b> one for the whole panel. Deleting asks first and cannot be undone.</li>
-  <li><b>Phone:</b> keeps the Scans panel it has.</li>
+  <li><b>Phone:</b> has no Scans screen today, and that does not change.</li>
 </ol>
-<h2>One question left</h2>
-<ol><li><b>A page with stations from two trips.</b> Here it is listed under both, each showing only its own trip's sketches (Summer's Page 2, under Lower Maze and Sump). Or should it be under the first trip only?</li></ol>
 <p class="muted">Drawing a loop and naming stations is left out here: it works as in the built panel. All names and drawings are made up.</p>
 <script>
 const $ = (s, el = document) => el.querySelector(s), I = (n, c = '') => `<svg class="i ${c}"><use href="#${n}"/></svg>`, app = $('#app');
@@ -119,7 +117,7 @@ const toast = (text, undo = false) => { u.toast = { text, undo }; clearTimeout(t
 const pg = (id = u.on) => d.pages.find((p) => p.id === id);
 const seen = () => d.pages.filter((p) => !p.hidden && !d.off.includes(p.folder));
 const inList = () => seen().filter((p) => (!u.hideDone || !p.done || p.id === u.on) && (p.name + ' ' + p.folder + ' ' + p.trips.map((t) => TRIPS[t]).join(' ') + ' ' + p.sk.map((s) => s.names).join(' ')).toLowerCase().includes(u.q.toLowerCase()));
-const groups = () => { const l = inList(), g = []; for (const t in TRIPS) { const m = l.filter((p) => p.trips.includes(+t)); if (m.length) g.push([`${t}. ${TRIPS[t]}`, 'trip', m]); } const n = l.filter((p) => !p.trips.length); for (const f of [...new Set(n.map((p) => p.folder))]) g.push([f, 'folder', n.filter((p) => p.folder === f)]); return g; };
+const groups = () => { const l = inList(), g = []; for (const t in TRIPS) { const m = l.filter((p) => p.trips[0] === +t); if (m.length) g.push([`${t}. ${TRIPS[t]}`, 'trip', m]); } const n = l.filter((p) => !p.trips.length); for (const f of [...new Set(n.map((p) => p.folder))]) g.push([f, 'folder', n.filter((p) => p.folder === f)]); return g; };
 const order = () => [...new Set(groups().flatMap(([, , l]) => l.map((p) => p.id)))];
 function turnTo(id) { u.on = id; u.sel = new Set(id ? [id] : []); u.last = id; const p = pg(); u.sk = p ? p.sk.findIndex((s) => s.moved) : -1; u.zoom = 1; }
 const plural = (n) => (n === 1 ? '1 page' : `${n} pages`);
@@ -164,18 +162,17 @@ function ribbon() {
     + g('Sketch', b('whole', 'page', 'Whole page is one sketch', !p || w || !!p.sk.length), `<select aria-label="Fit" title="How the sketch is fitted from the third station on" ${k && k.kind !== 'section' && !w ? '' : 'disabled'}><option>Rubber sheet</option><option>Stretch</option><option>Rigid</option></select>` + b('delsk', 'trash', 'Delete sketch', !k || w))
     + g('List', b('hidedone', 'eyeoff', 'Hide complete', false, u.hideDone, `aria-pressed="${u.hideDone}"`), b('folders', 'gear', 'Choose folders…', w));
 }
-const tripOf = (s) => ({ A: 1, B: 2 })[s.names[0]] ?? 3;
-function row(p, icon, n) {
+function row(p, icon) {
   const moved = p.sk.some((s) => s.moved), wait = p.sk.some((s) => s.st === 'wait');
   const end = `${moved ? `<span class="warn" title="The survey moved under this page">${I('moved')}</span>` : ''}${wait ? `<span class="warn" title="Waiting for the survey">${I('clock')}</span>` : ''}${p.local ? `<span title="Not kept with the cave yet">${I('cloud')}</span>` : ''}${icon === 'trip' ? `<span>${p.folder}</span>` : ''}`;
   let h = `<button class="pg ${p.id === u.on && !u.multi ? 'on' : u.sel.has(p.id) ? 'sel' : ''}" data-p="${p.id}" title="${label(p)}">${u.multi ? I(u.sel.has(p.id) ? 'check' : 'page', u.sel.has(p.id) ? 'ok' : '') : p.done ? I('check', 'ok') : I('page')}<span class="nm">${p.name}</span><span class="end">${end}</span></button>`;
-  if (p.id === u.on && !u.multi) h += p.sk.map((s, i) => icon === 'trip' && tripOf(s) !== parseInt(n) ? '' : `<button class="sk ${i === u.sk ? 'on' : ''}" data-sk="${i}">${I(s.kind)}<span class="nm">${s.names}</span><span class="end">${s.moved ? I('moved', 'warn') : s.st === 'wait' ? I('clock', 'warn') : s.st === 'est' ? 'Estimated' : I('check', 'ok')}</span></button>`).join('');
+  if (p.id === u.on && !u.multi) h += p.sk.map((s, i) => `<button class="sk ${i === u.sk ? 'on' : ''}" data-sk="${i}">${I(s.kind)}<span class="nm">${s.names}</span><span class="end">${s.moved ? I('moved', 'warn') : s.st === 'wait' ? I('clock', 'warn') : s.st === 'est' ? 'Estimated' : I('check', 'ok')}</span></button>`).join('');
   return h;
 }
 function side() {
   const hid = d.pages.filter((p) => p.hidden), local = seen().filter((p) => p.local).length, g = groups();
   return `<div class="find">${I('find')}<input id="q" type="search" placeholder="Find a page" value="${u.q}" aria-label="Find a page"></div>
-  <div class="list">${g.map(([n, icon, l]) => { const shut = u.shut.has(n) && !u.q; return `<button class="fd" data-f="${n}" aria-expanded="${!shut}">${I(shut ? 'right' : 'down')}${I(icon)}<span class="nm">${n}</span><span class="end" title="Complete / pages">${l.every((p) => p.done) ? I('check', 'ok') : ''}${l.filter((p) => p.done).length}/${l.length}</span></button>${shut ? '' : l.map((p) => row(p, icon, n)).join('')}`; }).join('') || (d.pages.length ? '<div class="none">No page matches</div>' : '')}
+  <div class="list">${g.map(([n, icon, l]) => { const shut = u.shut.has(n) && !u.q; return `<button class="fd" data-f="${n}" aria-expanded="${!shut}">${I(shut ? 'right' : 'down')}${I(icon)}<span class="nm">${n}</span><span class="end" title="Complete / pages">${l.every((p) => p.done) ? I('check', 'ok') : ''}${l.filter((p) => p.done).length}/${l.length}</span></button>${shut ? '' : l.map((p) => row(p, icon)).join('')}`; }).join('') || (d.pages.length ? '<div class="none">No page matches</div>' : '')}
   ${hid.length ? `<button class="fd" data-hid="1" aria-expanded="${u.hid}">${I(u.hid ? 'down' : 'right')}${I('eyeoff')}<span class="nm">Hidden</span><span class="end">${hid.length}</span></button>${u.hid ? hid.map((p) => `<button class="pg hid ${u.sel.has(p.id) ? 'sel' : ''}" data-h="${p.id}" title="${label(p)}">${I('page')}<span class="nm">${p.name}</span><span class="end">${p.folder}</span></button>`).join('') : ''}` : ''}</div>
   ${u.multi ? `<div class="foot"><b>${u.sel.size} picked</b><button data-a="picked" ${u.sel.size ? '' : 'disabled'}>Actions</button><button data-a="endmulti" style="margin-left:0">Done</button></div>` : local && !u.watch ? `<div class="foot" title="Your other devices, and people you share the cave with, do not see these pages yet">${I('cloud')}<span>${local} not kept yet</span><button data-a="keep">Keep with cave</button></div>` : ''}`;
 }
