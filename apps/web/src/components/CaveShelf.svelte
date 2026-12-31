@@ -16,7 +16,7 @@
   import { untrack } from 'svelte';
   import { can } from '../lib/can.svelte';
   import { outsideCopyNeeded } from '../lib/storage-guard';
-  import { Archive, ChevronDown, ChevronRight, Cloud, Download, Ellipsis, EllipsisVertical, FolderPlus, Import, LayoutGrid, List, Pencil, Plus, Search, SlidersHorizontal, Star, TriangleAlert, Users, X } from '@lucide/svelte';
+  import { Archive, BookOpen, ChevronDown, ChevronRight, Cloud, Download, Ellipsis, EllipsisVertical, Footprints, FolderPlus, Import, LayoutGrid, List, PenLine, Pencil, Plus, ScanLine, Search, SlidersHorizontal, Star, TriangleAlert, Users, X } from '@lucide/svelte';
   import { cave, setPicks, type PickKind } from '../lib/cave.svelte';
   import { listClick } from '../lib/pick-run';
   import { DAMAGED_SAMPLE, DEMOS } from '../lib/demos';
@@ -38,6 +38,10 @@
   import CaveHistory from './CaveHistory.svelte';
   import { tour } from '../lib/tour.svelte';
   import CaveLines from './CaveLines.svelte';
+  import { onPad } from '../lib/on-pad';
+  import { pad, type PadJob } from '../lib/pad.svelte';
+  import { switchCave } from '../lib/pad-cave.svelte';
+  import { openReady } from '../lib/cave-mode.svelte';
   import { blank, fly, flying, frames, soon } from '../lib/flight';
   import { inApp, shade, up } from '../lib/motion';
   import { mapCommands } from '../lib/map-commands';
@@ -166,7 +170,8 @@
       picked =
         shelf.records.find((r) => r.id === shelf.currentId)?.id ??
         (last ? (shelf.records.find((r) => r.roomId === last)?.id ?? (serverCaves.list.some((c) => c.id === last) ? `server:${last}` : undefined)) : undefined) ??
-        (picked && (record || sample || remote) ? picked : undefined) ??
+        // the iPad: a sample picked only because the kept caves were not read yet gives way to them
+        (picked && (record || (sample && (chosen || !onPad())) || remote) ? picked : undefined) ??
         listed(shelf.records)[0]?.id ??
         `sample:${DEMOS[0].id}`;
     });
@@ -306,6 +311,7 @@
 
   /** Opens the picked cave. On the iPad its picture on the shelf grows into the Map (lib/flight.ts). */
   async function open() {
+    if (onPad() && !embedded) return goTo(bare ? 'scans' : 'draw');
     const flies = inApp() && !embedded && !!record;
     const from = flies ? [...document.querySelectorAll(`[data-picture="${CSS.escape(record!.id)}"]`)].map((n) => n.getBoundingClientRect()).sort((a, b) => b.width - a.width)[0] : undefined;
     const seen = record?.summary ?? null;
@@ -322,6 +328,45 @@
       await flight;
     }).finally(lift);
   }
+  /**
+   * The iPad: opens the picked cave (at the picked trip) for a job, or for a trip. Draw grows the cave's picture into the
+   * drawing. The cave open already is not opened again.
+   */
+  async function goTo(job: PadJob | 'trip') {
+    if (pad.job || serverCaves.opening) return;
+    const from = record && document.querySelector(`.leaf [data-picture="${CSS.escape(record.id)}"]`)?.getBoundingClientRect();
+    const seen = record?.summary ?? null;
+    if (job !== 'trip') pad.job = job; // first: with no job on screen the shelf comes back
+    const lift = job === 'draw' && from ? blank() : () => {};
+    const into = async () => {
+      message = '';
+      if (openHere) shelf.open = job === 'trip';
+      else await (tripPicked && record ? atTrip(tripPicked.index) : openIt());
+      if (message || !cave.hasCave || (shelf.open && job !== 'trip')) {
+        pad.job = '';
+        shelf.open = true;
+        return;
+      }
+      if (job === 'trip') {
+        shelf.open = true; // stays behind the trip's sheet, until the trip starts
+        return openReady('trip');
+      }
+      if (job !== 'draw') return;
+      await switchCave(true, { quick: true, draw: true });
+      if (!from) return void mapCommands.fit?.();
+      await soon(() => mapCommands.where?.([0, 0, 0]));
+      await frames(2);
+      const room = mapCommands.room?.();
+      const flight = room && fly(seen, from, room, true);
+      lift();
+      await flight;
+    };
+    await (job === 'draw' && from ? flying(into) : into()).finally(lift);
+  }
+  // back on the iPad's shelf, or with a cave just started: the open cave is the one picked
+  $effect(() => {
+    if (onPad() && !embedded && shelf.open && shelf.currentId) untrack(() => (picked = shelf.currentId));
+  });
   const openIt = () => (record ? run(openKept(record.id)) : sample ? run(openSample(sample.id)) : remote ? openRemote(remote.id) : undefined);
   const newTrip = () => (record ? run(newTripOn(record.id, from)) : sample ? run(newTripOnSample(sample.id, from)) : remote ? newTripOnRemote(remote.id) : undefined);
 
@@ -572,7 +617,7 @@
   function key(e: KeyboardEvent) {
     const at = e.target as HTMLElement;
     if (!embedded && document.querySelector('.cshelf .user .win')) return; // the user window is up: its keys are its own
-    if (e.key === 'Escape') removing ? (removing = null) : info ? (info = false) : embedded ? undefined : (shelf.open = false);
+    if (e.key === 'Escape') removing ? (removing = null) : info ? (info = false) : embedded || onPad() ? undefined : (shelf.open = false);
     else if (e.key === 'Enter' && !at.closest('input, select, button:not(.tl), textarea')) {
       e.preventDefault(); // (a picture is a button: Enter opens what is picked rather than picking it again)
       void (embedded ? open() : openPicked());
@@ -743,6 +788,8 @@
     tripAt = id;
     shelfTripClick(e, id, tripRows.map((x) => x.id));
   }
+  /** A cave with no survey yet: nothing to draw on or read. */
+  const bare = $derived(!!record && !tripRows.length);
   const openPicked = () => (tripPicked && record ? atTrip(tripPicked.index) : open());
   const underButton = (e: MouseEvent, items: MenuEntry[]) => {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
@@ -778,10 +825,10 @@
       {#if page === 'all' && cards.length}<button onclick={() => (naming = addGroup())} disabled={!!lockTo}><FolderPlus size={16} />New group</button>{/if}
       <span class="pair" data-tour="shelf-new">
         <button onclick={() => newCave()} disabled={!!lockTo}><Plus size={16} />New cave</button>
-        <button onclick={importFile} disabled={!!lockTo} title="A cave saved as a DXF by CaveCAD, a survey from Compass, Walls, Survex, Therion or a CSV file, or a TopoDroid survey ZIP (shots and sketches)"><Import size={16} />Import file</button>
+        {#if !onPad()}<button onclick={importFile} disabled={!!lockTo} title="A cave saved as a DXF by CaveCAD, a survey from Compass, Walls, Survex, Therion or a CSV file, or a TopoDroid survey ZIP (shots and sketches)"><Import size={16} />Import file</button>{/if}
       </span>
       <span class="me"><UserMenu /></span>
-      <button class="sq" onclick={close} aria-label={closeLabel} title={cave.hasCave ? 'Back to the open cave' : 'Start with no cave open'}><X size={18} /></button>
+      {#if !onPad()}<button class="sq" onclick={close} aria-label={closeLabel} title={cave.hasCave ? 'Back to the open cave' : 'Start with no cave open'}><X size={18} /></button>{/if}
     </div>
     <div class="mid">
       <div class="side" data-tour="shelf-rail">
@@ -879,7 +926,7 @@
         </button>
       {/each}
       {#if into !== null}<button class="tl add" disabled={!!lockTo} onclick={() => newCave(into)}><span><Plus size={22} />New cave</span></button>{/if}
-      {#if into !== null && !cards.length}<button class="tl add" disabled={!!lockTo} onclick={importFile}><span><Import size={22} />Import file</span></button>{/if}
+      {#if into !== null && !cards.length && !onPad()}<button class="tl add" disabled={!!lockTo} onclick={importFile}><span><Import size={22} />Import file</span></button>{/if}
     </div>
   {:else}
     {#if list.length}
@@ -971,13 +1018,19 @@
   {#if card}
     <span class="say">{#if tripPicked}<b>{openHere && pickedTrips.size > 1 ? `${pickedTrips.size} trips` : tripPicked.name || 'Untitled trip'}</b><small>{card.name}</small>{:else}{#if page === 'all'}<b>{card.name}</b>{/if}<small class:warn={!!exposed && !record?.home} title={exposed === 'never' ? `This cave is kept only ${inHere()}. If its data is cleared, the cave is gone.` : exposed === 'old' ? `Your downloaded copy is from ${when(record?.copiedOutAt ?? 0)}. The cave has changed since.` : kept}>{kept}</small>{/if}</span>
     <span class="grow"></span>
-    {#if tripPicked && openHere}<button onclick={close}><SlidersHorizontal size={16} />Trip settings</button>
+    {#if tripPicked && openHere && !onPad()}<button onclick={close}><SlidersHorizontal size={16} />Trip settings</button>
     {:else if !tripPicked && card.star !== null && caveGroups.now.groups.length}
       <select aria-label="Group" title="Group" value={groupOf(caveGroups.now, card.keys)} onchange={(e) => setGroup(card!.keys, e.currentTarget.value)}><option value="">No group</option>{#each caveGroups.now.groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}</select>
     {/if}
-    <button class="go" data-tour="shelf-open" onclick={openPicked} disabled={!!serverCaves.opening}>{remote && serverCaves.opening === remote.id ? 'Fetching…' : remote && serverCaves.waitingFor === remote.id ? 'Waiting…' : tripPicked && record ? 'Open at this trip' : 'Open'}</button>
+    {#if onPad()}
+      {@const busy = !!serverCaves.opening || !!lockTo}
+      <button class="job" disabled={busy || bare} onclick={() => goTo('draw')}><PenLine size={20} />Draw</button>
+      <button class="job" disabled={busy} onclick={() => goTo('scans')}><ScanLine size={20} />Scans</button>
+      <button class="job" disabled={busy || bare} onclick={() => goTo('notebook')}><BookOpen size={20} />Notebook{#if tripRows.length}<small>{tripRows.length}</small>{/if}</button>
+      <button class="job go" disabled={busy} onclick={() => goTo('trip')}><Footprints size={20} />Start Trip</button>
+    {:else}<button class="go" data-tour="shelf-open" onclick={openPicked} disabled={!!serverCaves.opening}>{remote && serverCaves.opening === remote.id ? 'Fetching…' : remote && serverCaves.waitingFor === remote.id ? 'Waiting…' : tripPicked && record ? 'Open at this trip' : 'Open'}</button>{/if}
   {:else}
-    <label class="say"><input type="checkbox" checked={shelf.startup} onchange={(e) => setStartup(e.currentTarget.checked)} />Open this window at startup</label>
+    {#if !onPad()}<label class="say"><input type="checkbox" checked={shelf.startup} onchange={(e) => setStartup(e.currentTarget.checked)} />Open this window at startup</label>{/if}
     <span class="grow"></span>
     {#if shelf.records.length}<button onclick={() => void backup()} title="Download every cave kept {inHere()} as one file, to keep somewhere else"><Archive size={16} />Back up all caves</button>{/if}
   {/if}

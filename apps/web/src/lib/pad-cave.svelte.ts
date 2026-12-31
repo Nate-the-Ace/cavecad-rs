@@ -22,6 +22,10 @@ export const padCave = $state({
   on: false,
   /** The bars are in (or sliding in); false while they slide out. */
   open: false,
+  /** The same screen for drawing out of a trip: no readings, no trip. */
+  draw: false,
+  /** The change is made at once, with no slide. */
+  quick: false,
   /** The Map is sliding. */
   moving: false,
   view: 'map' as PadView,
@@ -93,9 +97,20 @@ export function showInCave(id: string): boolean {
   return true;
 }
 
-/** In the cave, or back out of it. */
-export async function switchCave(into: boolean): Promise<void> {
+/** Puts the Map back in the dock at once and takes the bars away: the shelf covers the change. */
+export function leaveCave(): void {
+  if (!padCave.on) return;
+  map?.dock.classList.remove('lifted');
+  if (map) map.dock.style.cssText = map.inner.style.width = map.inner.style.height = '';
+  padCave.on = padCave.open = padCave.moving = padCave.draw = false;
+  padCave.media = '';
+}
+
+/** In the cave, or back out of it. `quick`: at once; `draw`: to draw, out of a trip. */
+export async function switchCave(into: boolean, { quick = false, draw = false } = {}): Promise<void> {
   if (padCave.moving || into === padCave.on) return;
+  padCave.quick = quick;
+  if (into) padCave.draw = draw;
   if (into && !panelState.visible.map) {
     showPanel('map');
     await tick();
@@ -127,13 +142,14 @@ export async function switchCave(into: boolean): Promise<void> {
   const t0 = await frame();
   padCave.open = into;
   const gaps: number[] = [];
-  for (let last = t0, now = t0; now - t0 < SLIDE_MS; last = now) {
+  for (let last = t0, now = t0; !quick && now - t0 < SLIDE_MS && padCave.on; last = now) {
     now = await frame();
     gaps.push(now - last);
     const k = ease(Math.min(1, (now - t0) / SLIDE_MS));
     place(dock, { left: mix(from.left, to.left, k), top: mix(from.top, to.top, k), width: mix(from.width, to.width, k), height: mix(from.height, to.height, k) });
   }
   inner.style.width = inner.style.height = '';
+  if (!padCave.on) return; // left for the shelf meanwhile
   if (into) place(dock, slot?.getBoundingClientRect() ?? to);
   else {
     dock.classList.remove('lifted');

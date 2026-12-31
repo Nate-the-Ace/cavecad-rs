@@ -18,6 +18,7 @@
   import { dangers } from '../lib/danger.svelte';
   import { phone } from '../lib/phone.svelte';
   import { padCave, switchCave } from '../lib/pad-cave.svelte';
+  import { shelf } from '../lib/shelf.svelte';
   import { caveMode, closeReady, crew, READY_STEPS, setKept, startCaveMode, type ReadyStep } from '../lib/cave-mode.svelte';
   import { prefixOf, checks, doubled, DRAW_NAME, DRAW_VIEW, DRAWS, firstNameProblem, guessHolder, joinDraws, nextName, startChoices, toggleDraw, type Draw } from '../lib/cave-mode';
 
@@ -147,6 +148,7 @@
   function start() {
     setKept({ first: caveMode.primary && !firstProblem ? first : '' });
     startCaveMode(engine.caveId(), pad);
+    if (pad) shelf.open = false;
     if (pad) void switchCave(true).then(() => (padCave.view = DRAW_VIEW[caveMode.view]));
     if (caveMode.primary) {
       live.syncToTrip();

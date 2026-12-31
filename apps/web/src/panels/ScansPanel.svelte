@@ -14,6 +14,7 @@
   import { room } from '../lib/room.svelte';
   import { addFiles, addScans, checkRemembered, dropItems, keepScanned, refreshCavePages, scanner, scanPaper, scans } from '../lib/scans.svelte';
   import { panelState } from '../lib/workspace.svelte';
+  import { onPad } from '../lib/on-pad';
 
   let ready = $state(false);
   void loadEngine().then(() => (ready = true));
@@ -174,7 +175,7 @@
     {:else}
       <div class="empty">
         {#if scanner.here}<button disabled={watching()} onclick={() => void scanPaper()}><ScanLine size={18} /> Scan pages</button>{/if}
-        <button disabled={watching()} onclick={() => void addScans()}><ImagePlus size={18} /> Add scans…</button>
+        <button disabled={watching()} onclick={() => void addScans()}><ImagePlus size={18} /> {onPad() ? 'Photos' : 'Add scans…'}</button>
         {#if scans.message || scans.loading}<div role="status">{scans.loading || scans.message}</div>{/if}
       </div>
     {/if}

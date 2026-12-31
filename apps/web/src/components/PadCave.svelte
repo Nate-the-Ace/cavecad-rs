@@ -6,7 +6,8 @@
   import { down, shade, stepNames } from '../lib/motion';
   import { followSurvey } from '../lib/survey-motion.svelte';
   import { onDestroy, untrack } from 'svelte';
-  import { Check, ChevronRight, CornerDownLeft, Eraser, Footprints, Maximize, Minus, Redo2, Route, Shapes, Spline, TriangleAlert, Undo2, Pentagon, X } from '@lucide/svelte';
+  import { Check, ChevronLeft, ChevronRight, CornerDownLeft, Eraser, Footprints, Maximize, Minus, Redo2, Route, Shapes, Spline, TriangleAlert, Undo2, Pentagon, X } from '@lucide/svelte';
+  import { toShelf } from '../lib/pad.svelte';
   import CaveSwitch from './CaveSwitch.svelte';
   import LinkButton from './LinkButton.svelte';
   import UserMenu from './UserMenu.svelte';
@@ -37,11 +38,11 @@
   import * as live from '../lib/survey.svelte';
   import { showWalls, survey } from '../lib/survey.svelte';
 
-  followSurvey(() => padCave.view === 'map');
+  followSurvey(() => padCave.view === 'map' && !padCave.draw);
   // once in, the Map closes in on the station stood at
   let near = false;
   $effect(() => {
-    if (near || !padCave.open || padCave.moving) return;
+    if (near || padCave.draw || !padCave.open || padCave.moving) return;
     near = true;
     untrack(() => mapCommands.closeIn?.(survey.standing || survey.state.from));
   });
@@ -65,7 +66,7 @@
     void cave.opened;
     void setup;
     // once the engine is ready too: `setup` stays '' while no trip is chosen, so on its own it would never run again
-    if (ready) untrack(() => live.syncToTrip());
+    if (ready && !padCave.draw) untrack(() => live.syncToTrip());
   });
 
   const history = $derived.by(() => {
@@ -135,10 +136,16 @@
   const enter = (e: KeyboardEvent) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur();
 </script>
 
-<div class="back" class:open={padCave.open} style="--slide: {SLIDE_MS}ms"></div>
-<div class="pad" class:open={padCave.open} class:icons class:one={!walls} style="--slide: {SLIDE_MS}ms">
+<div class="back" class:open={padCave.open} style="--slide: {padCave.quick ? 0 : SLIDE_MS}ms"></div>
+<div class="pad" class:open={padCave.open} class:icons class:one={!walls} class:draw={padCave.draw} style="--slide: {padCave.quick ? 0 : SLIDE_MS}ms">
   <header>
-    {#if past}
+    {#if padCave.draw}
+    <button class="home" onclick={toShelf}><ChevronLeft size={22} />Caves</button>
+    <b class="cave">{cave.name}</b>
+    <div class="views" role="tablist" aria-label="View">
+      {#each VIEWS as [v, name] (v)}<button role="tab" aria-selected={padCave.view === v} class:on={padCave.view === v} onclick={() => show(v)}>{name}</button>{/each}
+    </div>
+    {:else if past}
     <span class="names past">
       <input class="at" value={past.from} onchange={(e) => rename(e, 'from')} onkeydown={enter} maxlength="40" autocapitalize="characters" autocomplete="off" spellcheck="false" aria-label="From" />
       <ChevronRight size={18} />
@@ -160,11 +167,13 @@
       <button disabled={!history.undo} onclick={undo} aria-label="Undo" title="Undo"><Undo2 size={24} /></button>
       <button disabled={!history.redo} onclick={redo} aria-label="Redo" title="Redo"><Redo2 size={24} /></button>
     </div>
+    {#if !padCave.draw}
     {#if peerAvailable()}<PhonePeerSync />{/if}
     <button class="trip" onclick={() => openReady('trip')} aria-label="Trip and team" title="Trip and team"><Footprints size={20} /></button>
     <CaveSwitch />
     <LinkButton />
     <UserMenu />
+    {/if}
   </header>
 
   <div class="slot" bind:this={slot}>
@@ -225,8 +234,10 @@
     </section>
   {/if}
 
+  {#if !padCave.draw}
   <div class="status"><PhoneTripStatus /></div>
   <div class="strip"><PhoneSurveyCard strip {icons} {walls} /></div>
+  {/if}
 </div>
 
 <style>
@@ -238,6 +249,10 @@
   button { font: inherit; color: inherit; touch-action: manipulation; cursor: pointer; }
   header { flex: none; order: 0; box-sizing: border-box; height: calc(45px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); display: flex; align-items: center; gap: 8px; padding-left: 6px; padding-right: 10px; background: var(--panel); border-bottom: 1px solid var(--line); transform: translateY(-100%); transition: transform var(--slide) cubic-bezier(0.65, 0, 0.35, 1); }
   .open header, .open .strip { transform: none; }
+  .pad.draw { --strip: 0px; }
+  .draw .slot { margin-bottom: 0; }
+  .home { align-self: stretch; margin-left: -6px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border: 0; border-right: 1px solid var(--line); border-radius: 0; background: none; font-size: 17px; }
+  .cave { min-width: 0; padding: 0 6px; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .names { display: flex; align-items: center; color: var(--muted); }
   .names input { width: 3.4em; height: 40px; padding: 0 2px; border: 0; background: none; font: inherit; font-size: 24px; text-align: center; color: var(--muted); }
   /* boxed, so they read as what they are: names to type */

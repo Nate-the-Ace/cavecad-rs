@@ -42,6 +42,7 @@ import { account, whenPhaseKnown } from './account.svelte';
 import { CAPTURE } from './capture-build';
 import { layoutKeeps, nonMemberPhase, requestFate } from './account-api';
 import { phone, showPhoneTab } from './phone.svelte';
+import { onPad } from './on-pad';
 import type { Group } from '../components/Ribbon.svelte';
 import { knownPanels } from './known-panels';
 
@@ -296,7 +297,10 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
   });
   const a = api;
   if (CAPTURE) (window as unknown as { __dock: DockviewApi }).__dock = a; // for tests, debugging and the Handbook's captures
-  if (!restore(a)) defaultLayout(a);
+  // the iPad's jobs show their own panels (PadJob); only the Map lives here, lifted out while it is drawn on
+  const lone = onPad();
+  if (lone) a.addPanel({ id: 'map', component: 'map', title: PANELS.map.title });
+  else if (!restore(a)) defaultLayout(a);
   refreshOpen();
   const offSnap = snapEdges(el, a);
   // a press on a tab's close button or the group's own buttons (close, maximize) is not a switch: dockview makes the
@@ -341,7 +345,7 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
   let quiet = false; // a member panel just taken out for a free user: not remembered as their own change
   const layoutSub = a.onDidLayoutChange(() => {
     refreshOpen();
-    if (quiet || beforeTutorial) return; // the tutorial's grid is not the person's layout: never remembered
+    if (quiet || beforeTutorial || lone) return; // the tutorial's grid is not the person's layout: never remembered
     clearTimeout(timer);
     timer = setTimeout(() => {
       try {
@@ -442,6 +446,7 @@ export function showPanel(id: string) {
   if (fate === 'never') return; // member-only panels never open for a free user
   if (phone.on && showPhoneTab(id)) return; // the phone shows one panel at a time
   if (showInCave(id)) return; // the iPad in the cave: the Map stays
+  if (onPad()) return; // and out of it a job is chosen on the shelf
   if (!api) return;
   const existing = api.getPanel(id);
   if (existing) existing.api.setActive();

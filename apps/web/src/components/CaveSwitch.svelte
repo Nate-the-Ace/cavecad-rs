@@ -2,6 +2,8 @@
   // Out of cave | In cave, at the top right of both screens (spec 2026-12-31-ipad-cave-switch-design). Going in is Get
   // ready, at its last step once this iPad was set up for a trip of this cave.
   import { Flashlight, Mountain } from '@lucide/svelte';
+  import { onPad } from '../lib/on-pad';
+  import { toShelf } from '../lib/pad.svelte';
   import { padCave, switchCave } from '../lib/pad-cave.svelte';
   import { openReady, wasReady } from '../lib/cave-mode.svelte';
   import { SWITCH_HOLD_MS } from '../lib/cave-mode';
@@ -13,7 +15,7 @@
   $effect(() => () => cancelAnimationFrame(frame));
 
   function go(side: 'out' | 'in') {
-    if (side === 'out') void switchCave(false);
+    if (side === 'out') onPad() ? toShelf() : void switchCave(false);
     else if (!padCave.on) openReady(wasReady() ? 'check' : 'cave');
   }
   function down(e: PointerEvent, side: 'out' | 'in') {
@@ -47,7 +49,7 @@
 {/snippet}
 <div class="switch" role="radiogroup" aria-label="Where you are">
   {@render side('out', 'Out of cave', !padCave.open, Mountain)}
-  {@render side('in', 'In cave', padCave.open, Flashlight)}
+  {#if !onPad()}{@render side('in', 'In cave', padCave.open, Flashlight)}{/if}
 </div>
 
 <style>

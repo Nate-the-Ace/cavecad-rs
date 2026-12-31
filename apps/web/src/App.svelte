@@ -11,6 +11,9 @@
   import { startAccountSync, syncAccountSettings } from './lib/account-sync.svelte';
   import { onMount, untrack } from 'svelte';
   import Ribbon from './components/Ribbon.svelte';
+  import PadJob from './components/PadJob.svelte';
+  import { onPad } from './lib/on-pad';
+  import { pad } from './lib/pad.svelte';
   import PadCave from './components/PadCave.svelte';
   import PhoneGetReady from './components/PhoneGetReady.svelte';
   import { caveMode } from './lib/cave-mode.svelte';
@@ -400,13 +403,18 @@
   // done, or a signed-in member (members never see the landing). Everyone who used CaveCAD before this release is in that
   // group on their first load after the update. Skipping or finishing it stores TOUR_VERSION (lib/tour.svelte.ts).
   $effect(() => {
-    const clear = !consent.needed && !tour.active && !tour.seen && !phone.on && engineReady && !requestInviteUi.open && !moved && !whatsNew;
+    const clear = !onPad() && !consent.needed && !tour.active && !tour.seen && !phone.on && engineReady && !requestInviteUi.open && !moved && !whatsNew;
     const past = account.phase === 'ready' || (account.phase === 'anonymous' && !landing.show);
     if (clear && past)
       untrack(() => {
         shelf.open = true; // the tutorial begins at the cave shelf
         startTour();
       });
+  });
+
+  // The iPad app: with no job and no trip on screen, the shelf is.
+  $effect(() => {
+    if (onPad() && engineReady && !pad.job && !padCave.on && !cave.newDialog && !repair.open) shelf.open = true;
   });
 
   // The desktop's look and its two settings (Settings > Display): classes the sizes in app.css hang on.
@@ -420,9 +428,10 @@
 
 <div class="shell" class:docked={!phone.on} class:phone={phone.on} inert={!open}>
   <UpdateBar />
-  {#if !phone.on}<Ribbon />{/if}
+  {#if !phone.on && !onPad()}<Ribbon />{/if}
   <div class="notdesk">
     {#if padCave.on && !phone.on}<PadCave />{/if}
+    {#if onPad() && (pad.job === 'scans' || pad.job === 'notebook')}<PadJob />{/if}
     {#if caveMode.ready && !phone.on}<div class="padready"><div><PhoneGetReady /></div></div>{/if}
   </div>
   <SnapMenu />
@@ -475,7 +484,7 @@
       <div class="workspace" class:incave={padCave.on} class:settled={padCave.on && !padCave.moving} bind:this={host}></div>
     </div>
   {/if}
-  <footer class:gone={phone.on}>
+  <footer class:gone={phone.on || onPad()}>
     <span title={version || undefined}>{version ? appLabel(release) : 'loading engine…'}</span>
     {#if dirty}<span class="unsaved" title="Changes since the cave was opened or last saved. Save with Ctrl/Cmd+S.">Unsaved changes</span>{/if}
     {#if info}<span>build {info.git}{info.dirty ? '+' : ''} · {built}</span>{/if}
