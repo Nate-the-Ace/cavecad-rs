@@ -75,8 +75,8 @@ Nathan's picks on the mockup, 2026-12-31:
   clicking away keeps it, Escape does not); a cave moves by dragging its tile or row, or by the Group list in the bottom bar; an empty
   group can be removed; New cave in a group puts the cave there; caves in none come last, under No group. With no groups there are no
   headings. Samples are never in a group.
-- Whose groups they are is open. Proposed: the person's own, `cavecad.cavegroups`, following the account like `cavecad.styles`; the cave
-  file is not touched.
+- Groups are the person's own (Nathan, 2026-12-31: "Mine only"): `cavecad.cavegroups`, following the account like `cavecad.styles`. The
+  cave file is not touched, and someone a cave is shared with keeps their own groups.
 
 Everything the shelf does today stays: search, the caves of other devices and shared caves (mixed in, with a sign), Trash, Repair and its
 notes, backups, an earlier version, bring-in, removal, the right-click menus, picking several trips for their settings.
