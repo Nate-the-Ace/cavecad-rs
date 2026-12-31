@@ -174,6 +174,12 @@ keeps only what you need with your hands in it (undo, what it shows, previous / 
 fixed ribbon tab, and never open a panel because a tab or group was shown. On the phone (no ribbon) a panel keeps its own
 controls. Spec `docs/superpowers/specs/2026-12-23-panel-tabs-design.md`.
 
+## Desktop look and the Cave Shelf (Nathan, 2026-12-31)
+
+The desktop's look (spec `docs/superpowers/specs/2026-12-31-desktop-look-design.md`) hangs on classes `App.svelte` puts on `<html>`: `desk` (the docked layout), `roomy` and `nowords` (Settings > Display: Size, Button text). Sizes are tokens on `:root.desk` in `app.css` (`--row`, `--fs`, `--small`, `--sq` ...); shared shapes are in `desk.css` (`strip`, `menu-rows`, `dwin`), the ribbon in `ribbon.css`, the shelf in `shelf.css`. The phone and the in-cave screen must not change with it: write `border-radius: var(--sq, 6px)` and `font-size: var(--small, 11px)`, where the fallback is theirs. `docs/prototypes/tools/desktop-look/guard.mjs` photographs both for comparing.
+
+The Cave Shelf's window is laid out as CaveStudio's shelf: caves as tabs down the left, All caves or one cave's page beside them, and a bar at the foot that acts on what is picked. Its pictures are drawn from `lines` in the cave's summary (`crates/cave-shelf`; derived, whole decimetres from the cave's own corner), from the side when a cave is deeper than it is wide. Groups of caves are the person's own (`lib/cave-groups.ts`, `cavecad.cavegroups`, server pref key `cavegroups`): never written in a cave. `CaveShelf embedded` is the phone's list and keeps its own look.
+
 ## Mock up the interface before building it (standing rule from Nathan, 2026-12-11)
 
 Before writing much code for a feature that adds or changes interface, make a mockup of it and have Nathan review the workflow: phone and desktop where both apply, drawn with the app's real tokens and layouts (ribbon tabs and groups, phone sheets, the user popup). Put it in `docs/prototypes/<feature>-mockup.html`, serve that folder locally (`python3 -m http.server` in `docs/prototypes`) and open it in the browser. For anything that moves over time (video, playback overlays, sweeps, a recording flow), make it an animated demo with Play/Pause and a scrubber, not still frames. End the page with its open refinement questions, and always ask those same questions in chat as well (never leave them only on the page; "keep as shown" does not answer them). Fold his answers into the spec and plan before executing them.

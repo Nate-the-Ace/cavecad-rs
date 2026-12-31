@@ -63,9 +63,9 @@ export async function openCave(p, base, name = 'Pitfall Cave', theme = 'dark') {
   await sleep(1000);
   await until(`[...document.querySelectorAll('button')].some((b) => b.innerText === 'Skip tutorial')`);
   for (let i = 0; i < 2; i++) { await press(`b.innerText === 'Skip tutorial'`); await sleep(400); } // the second one is its "are you sure"
-  await p.js(`[...document.querySelectorAll('.cave')].find((b) => b.innerText.startsWith(${JSON.stringify(name)}))?.click()`);
+  await p.js(`[...document.querySelectorAll('.cshelf .hit, .cave')].find((b) => b.innerText.startsWith(${JSON.stringify(name)}))?.click()`);
   await sleep(300);
-  await p.js(`[...document.querySelectorAll('.acts button')].find((b) => b.innerText === 'Open')?.click()`);
+  await p.js(`document.querySelector('[data-tour=shelf-open]')?.click()`);
   await until(`document.title && window.__view && [...document.querySelectorAll('.dv-tab')].some((t) => t.innerText.includes(${JSON.stringify(name)}))`);
   await sleep(1500);
 }

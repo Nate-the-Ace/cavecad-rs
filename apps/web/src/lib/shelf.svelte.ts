@@ -23,6 +23,7 @@ import { adopt, ownerForNew, visibleTo } from './shelf-owner';
 import { pack, unpack } from './cavefile';
 import { healedFile } from './cavedb';
 import { refreshIdentity } from './identity';
+import { drawable } from './shelf-view';
 import { journalDrop, journalTail, type JournalKey } from './journal';
 import { headOfOps, type CopyOf } from './bring-in';
 
@@ -1190,6 +1191,24 @@ export async function summaryOf(rec: ShelfRecord): Promise<CaveSummary | null> {
     shelf.records = sorted(shelf.records.map((r) => (r.id === rec.id ? next : r)));
   }
   return summary;
+}
+
+/**
+ * Works out the summaries kept before the shelf had pictures again, one cave at a time, so each shows its own. A cave
+ * that was saved, or taken off the shelf, while its file was read is left as it now is.
+ */
+export async function redrawSummaries(still: () => boolean): Promise<void> {
+  for (const old of listed(shelf.records)) {
+    if (!still()) return;
+    if (old.damage || (old.summary && (old.summary.empty || drawable(old.summary)))) continue;
+    const text = await dxfOf(old.id).catch(() => null);
+    const summary = text ? (isNative(text) ? engine.shelfSummarizeNative(text) : engine.shelfSummarize(text)) : null;
+    const rec = shelf.records.find((r) => r.id === old.id);
+    if (!summary || !rec || rec.updated !== old.updated) continue;
+    const next = { ...rec, summary };
+    await put(next, null).catch(() => {}); // shown, if not remembered
+    shelf.records = shelf.records.map((r) => (r.id === rec.id ? next : r));
+  }
 }
 
 /**

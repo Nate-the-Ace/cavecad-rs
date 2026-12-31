@@ -1,12 +1,11 @@
 <script lang="ts">
-  // The Cave Shelf: the window CaveCAD opens on. The caves this browser keeps are on the left (with a
-  // few samples below); the one picked shows on the right: how big it is, where each trip started and
-  // stopped, and the open ends where a new trip could pick up. Open it, add a trip to it, start a new
-  // cave, or bring one in from a file. Nothing here changes a cave except by opening it. Signed in, the caves kept on
-  // the CaveCAD server that this browser does not have yet (made on another device) are listed too, under "On your
-  // other devices"; opening one fetches it and keeps it here (server-caves.svelte.ts).
-  // `embedded` (the phone's Caves tab) draws the same shelf inline, filling its parent: no veil, no Close or Start
-  // empty, Escape only cancels a removal, and no startup checkbox (the phone always starts here until a cave is open).
+  // The Cave Shelf: the page CaveCAD opens on. Down the left are the caves this browser keeps, those on the CaveCAD server
+  // it does not have yet (server-caves.svelte.ts) and a few samples, as tabs; the open tab runs into its page. All caves
+  // shows them as pictures or a list, in the groups the person made (cave-groups.svelte.ts); a cave's own page shows how
+  // big it is, its open ends and its trips. A click picks and a double click opens; the bar at the foot acts on what is
+  // picked. Nothing here changes a cave except by opening it. The look is in shelf.css.
+  // `embedded` (the phone's Caves tab, Get ready) draws a list of the caves inline instead, filling its parent: a tap opens
+  // one, its three dots show its details, and Escape only cancels a removal.
   import { inHere, keeper } from '../lib/where';
   import { ask } from '../lib/ask';
   import { phone } from '../lib/phone.svelte';
@@ -14,7 +13,7 @@
   import { untrack } from 'svelte';
   import { can } from '../lib/can.svelte';
   import { outsideCopyNeeded } from '../lib/storage-guard';
-  import { Archive, ChevronDown, ChevronRight, Download, Ellipsis, EllipsisVertical, File, FolderOpen, FolderSearch, History, Import, Plus, Star, Trash2, TriangleAlert, X } from '@lucide/svelte';
+  import { Archive, ChevronDown, ChevronRight, Cloud, Download, Ellipsis, EllipsisVertical, FolderPlus, Import, LayoutGrid, List, Pencil, Plus, Search, SlidersHorizontal, Star, TriangleAlert, Users, X } from '@lucide/svelte';
   import { cave, setPicks, type PickKind } from '../lib/cave.svelte';
   import { listClick } from '../lib/pick-run';
   import { DAMAGED_SAMPLE, DEMOS } from '../lib/demos';
@@ -25,16 +24,21 @@
   import { openAtTrip, newTripOn, newTripOnSample, openKept, openSample, recoverKept, startTripAt } from '../lib/caves';
   import { deleteEverywhere, leaveShared, openServerCave, refreshServerCaves, serverCaves, type OtherCave } from '../lib/server-caves.svelte';
   import { account } from '../lib/account.svelte';
-  import { backupAll, backupsOf, checkShelf, keptBytes, listed, noteCopiedOut, retryStorage, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, setBringInUndo, summaryOf, trashed, untrashCave, type ShelfRecord } from '../lib/shelf.svelte';
+  import { backupAll, backupsOf, redrawSummaries, checkShelf, keptBytes, listed, noteCopiedOut, retryStorage, forgetCave, homeOf, loadShelf, readLastCave, setFavorite, setFavoriteRoom, setRecordHome, setStartup, shelf, setBringInUndo, summaryOf, trashed, untrashCave, type ShelfRecord } from '../lib/shelf.svelte';
   import { copyOfParts, openBringIn, undoBringIn } from '../lib/bring-in.svelte';
   import { shownName, undoesOf } from '../lib/bring-in';
   import { findFolder, reachable, revealHome } from '../lib/cavefolder.svelte';
   import { folderExistsNative, isDesktop } from '../lib/desktop';
   import { formatLength, formatVolume } from '../lib/units';
   import { voidState } from '../lib/void.svelte';
-  import { openContextMenu, type MenuEntry } from '../lib/context-menu.svelte';
+  import { contextMenu, openContextMenu, type MenuEntry } from '../lib/context-menu.svelte';
   import CaveHistory from './CaveHistory.svelte';
   import { tour } from '../lib/tour.svelte';
+  import CaveLines from './CaveLines.svelte';
+  import UserMenu from './UserMenu.svelte';
+  import { addGroup, caveGroups, removeGroup, renameGroup, setGroup } from '../lib/cave-groups.svelte';
+  import { groupOf, type CaveKeys } from '../lib/cave-groups';
+  import { factsOf, ordered, readShelfView, SORTS } from '../lib/shelf-view';
 
   let { embedded = false }: { embedded?: boolean } = $props();
   /** Showing: open as the window, or drawn inline. */
@@ -143,6 +147,7 @@
   $effect(() => {
     if (!active) {
       chosen = false;
+      page = 'all';
       return;
     }
     void shelf.records; // and again when the list changes (another person signed in or out): a cave no longer listed is not left picked
@@ -210,7 +215,7 @@
   // a cave just put on the shelf for the person to look at (the practice cave): pick it
   $effect(() => {
     if (shelf.select && shelf.records.some((r) => r.id === shelf.select)) {
-      picked = shelf.select;
+      picked = page = shelf.select;
       shelf.select = '';
     }
   });
@@ -394,9 +399,10 @@
   /** What the shelf itself can do, wherever it is right-clicked: the buttons under the list and in the footer. */
   function shelfItems(): MenuEntry[] {
     return [
-      { label: 'New cave…', run: () => ((shelf.open = false), (cave.newDialog = true)) },
+      { label: 'New cave…', run: () => newCave() },
       ...(!embedded ? [{ label: 'Import file…', run: () => void importFile() }] : []),
       ...(shelf.records.length ? [{ label: 'Back up all caves…', run: () => void backup() }] : []),
+      ...(!embedded ? [{ label: 'Open this window at startup', checked: shelf.startup, run: () => setStartup(!shelf.startup) }] : []),
     ];
   }
 
@@ -407,9 +413,12 @@
   function rightClick(e: MouseEvent, id: string) {
     e.preventDefault();
     e.stopPropagation();
-    const was = picked === id;
+    const items = caveItems(id, picked === id);
     chosen = true;
     picked = id;
+    openContextMenu(e.clientX, e.clientY, items);
+  }
+  function caveItems(id: string, was: boolean): MenuEntry[] {
     // the open end shown belongs to the cave picked before: name it only when it is this cave's
     const trip = { label: was && from ? `New trip from ${from}` : 'New trip', run: () => void newTrip() };
     const rec = shelf.records.find((r) => r.id === id);
@@ -422,13 +431,14 @@
         { label: 'Open', run: () => void open() },
         trip,
         'separator',
-        { label: rec.favorite ? 'Remove from favourites' : 'Add to favourites ★', run: () => void setFavorite(id, !rec.favorite) },
+        { label: rec.favorite ? 'Remove from favourites' : 'Add to favourites ', run: () => void setFavorite(id, !rec.favorite) },
         { label: 'Download a copy…', run: () => void download(id) },
         ...(rec.damage ? [{ label: 'Repair…', run: () => void recover(rec) }] : []),
         ...(rec.openRepairs ? [{ label: 'Repair…', run: () => void repairIt(rec) }] : []),
         ...(rec.home?.path && isDesktop() ? [{ label: 'Show its folder', run: () => void reveal(rec) }] : []),
         ...(rec.home ? [{ label: 'Find its folder…', run: () => void find(rec) }] : []),
         ...(can('server') && rec.roomId ? [{ label: 'An earlier version…', run: () => (history = { roomId: rec.roomId ?? '', name: rec.name }) }] : []),
+        ...groupItems({ id: rec.id, room: rec.roomId }),
         ...bringInItems(rec),
         'separator',
         { label: 'Remove…', danger: true, run: () => remove(rec) },
@@ -440,14 +450,15 @@
         { label: 'Open', disabled: busy, run: () => void open() },
         { ...trip, disabled: busy || !srv.hasKey },
         'separator',
-        { label: starred(srv.id) ? 'Remove from favourites' : 'Add to favourites ★', run: () => void setFavoriteRoom(srv.id, !starred(srv.id)) },
+        { label: starred(srv.id) ? 'Remove from favourites' : 'Add to favourites ', run: () => void setFavoriteRoom(srv.id, !starred(srv.id)) },
+        ...groupItems({ room: srv.id }),
         'separator',
         { label: srv.role === 'owner' ? 'Delete…' : 'Leave…', danger: true, run: () => remove(null, srv) },
       ];
     } else if (smp) {
       items = [{ heading: smp.title.replace(/ \(.*\)$/, '') }, { label: 'Open', run: () => void open() }, trip];
     }
-    openContextMenu(e.clientX, e.clientY, [...items, 'separator', ...shelfItems()]);
+    return [...items, 'separator', ...shelfItems()];
   }
 
   /**
@@ -495,7 +506,11 @@
     if (!record) return;
     e.preventDefault();
     e.stopPropagation();
-    openContextMenu(e.clientX, e.clientY, [{ heading: name || 'Untitled trip' }, { label: 'Open the cave at this trip', run: () => void atTrip(index) }]);
+    openContextMenu(e.clientX, e.clientY, [
+      { heading: name || 'Untitled trip' },
+      { label: 'Open the cave at this trip', run: () => void atTrip(index) },
+      ...(!embedded && openHere && pickedTrips.size ? [{ label: 'Trip settings', run: close }] : []),
+    ]);
   }
 
   /** An open end of the picked cave. */
@@ -510,50 +525,426 @@
   }
 
   function key(e: KeyboardEvent) {
-    if (e.key === 'Escape' && menuOpen) menuOpen = false;
-    else if (e.key === 'Escape') removing ?(removing = null) : info ? (info = false) : embedded ? undefined : (shelf.open = false);
-    else if (e.key === 'Enter' && !(e.target as HTMLElement).closest('input,button,textarea')) void open();
+    const at = e.target as HTMLElement;
+    if (!embedded && document.querySelector('.cshelf .user .win')) return; // the user window is up: its keys are its own
+    if (e.key === 'Escape') removing ? (removing = null) : info ? (info = false) : embedded ? undefined : (shelf.open = false);
+    else if (e.key === 'Enter' && !at.closest('input, select, button:not(.tl), textarea')) {
+      e.preventDefault(); // (a picture is a button: Enter opens what is picked rather than picking it again)
+      void (embedded ? open() : openPicked());
+    }
+  }
+
+  /** Keys pressed while nothing has the focus (just opened, or a menu just closed) are the window's too. */
+  function loose(e: KeyboardEvent) {
+    if (!embedded && shelf.open && e.target === document.body && !e.defaultPrevented && !contextMenu.open && !history && !tour.active) key(e);
   }
 
   const close = () => (shelf.open = false);
   /** The window's way out: back to the open cave, or on with no cave. */
   const closeLabel = $derived(cave.hasCave ? 'Close' : 'Start empty');
 
-  /** The window's title row: everything about the picked cave, its ⋯ menu, and how it folds when the window is narrow. */
-  let detailW = $state(0);
-  /** Start empty goes into ⋯ below this width; below the next, Download a copy keeps only its icon. */
-  const fold = $derived(!embedded && detailW > 0 && detailW < 640);
-  const tight = $derived(!embedded && detailW > 0 && detailW < 600);
-  let menuOpen = $state(false);
+  // ---- the window ----
+
+  /** The page showing: `all`, or a cave (then it is the picked one too). */
+  let page = $state('all');
+  function turn(id: string) {
+    page = id;
+    tripAt = '';
+    if (id !== 'all') pick(id);
+  }
+  // the page of a cave no longer listed goes back to All caves; the tutorial's look at a cave turns to one
   $effect(() => {
-    void picked;
-    void active;
-    menuOpen = false;
+    if (page !== 'all' && page !== picked) page = 'all';
+    else if (!record && !sample && !remote && page !== 'all') page = 'all';
+    if (active && !embedded && tour.active && tour.steps[tour.i]?.id === 'about' && page === 'all') page = untrack(() => (picked ||= `sample:${DEMOS[0].id}`));
   });
-  const fromMenu = (job: () => unknown) => () => {
-    menuOpen = false;
-    void job();
+
+  /** Pictures or a list, and the order: this device's, last choice kept. */
+  const VIEW_KEY = 'cavecad.shelf.view';
+  const look = $state(readShelfView(localStorage.getItem(VIEW_KEY)));
+  $effect(() => localStorage.setItem(VIEW_KEY, JSON.stringify(look)));
+
+  /** One cave as the window lists it, wherever it is kept. */
+  interface Card {
+    id: string;
+    name: string;
+    summary: CaveSummary | null;
+    when: number;
+    /** Null where a star makes no sense (a sample). */
+    star: boolean | null;
+    keys: CaveKeys;
+    sign: 'server' | 'shared' | '';
+    /** What the sign says. */
+    says: string;
+    /** Whose it is, or why it is not here yet. */
+    note: string;
+    damage: string;
+  }
+  const live = $derived.by(() => {
+    if (embedded || !active || !cave.hasCave || !shelf.currentId) return null;
+    void cave.version;
+    try {
+      return engine.shelfSummary();
+    } catch {
+      return null;
+    }
+  });
+  const cards = $derived<Card[]>([
+    ...listed(shelf.records).map((r) => {
+      const by = sharedOf(r.id);
+      const served = can('server') && !!r.roomId;
+      return {
+        id: r.id, name: shownName(r), when: r.updated, star: r.favorite, damage: r.damage?.found ?? '',
+        summary: (r.id === shelf.currentId && live) || r.summary, keys: { id: r.id, room: r.roomId },
+        sign: by ? ('shared' as const) : served ? ('server' as const) : ('' as const),
+        says: by ? `Shared with you by ${by.ownerName || 'its owner'}` : 'On the CaveCAD server and this computer',
+        note: by ? whose(by) : '',
+      };
+    }),
+    ...(can('server') ? serverCaves.list : []).map((c) => ({
+      id: `server:${c.id}`, name: c.name ?? (c.role === 'owner' ? 'A cave from another device' : 'A shared cave'), when: c.createdAt, star: starred(c.id), damage: '',
+      summary: c.summary ?? null, keys: { room: c.id }, sign: c.role === 'owner' ? ('server' as const) : ('shared' as const),
+      says: c.role === 'owner' ? 'On the CaveCAD server, from another device. Opening it brings it here.' : `Shared with you by ${c.ownerName || 'its owner'}`,
+      note: serverCaves.opening === c.id ? 'Fetching…' : !c.hasKey ? 'Still coming over' : whose(c) || 'On your other devices',
+    })),
+  ]);
+  /** The samples, drawn from their own files the first time they are looked at. */
+  let sampleCards = $state.raw<Card[]>([]);
+  const hits = (name: string) => name.toLowerCase().includes(search.trim().toLowerCase());
+  const mine = $derived(ordered(cards.filter((c) => hits(c.name)), look.sort));
+  const samplesUp = $derived(samplesOpen || !cards.length || !!search.trim() || !!tour.active);
+  const samples = $derived(samplesUp ? sampleCards.filter((c) => hits(c.name)) : []);
+  $effect(() => {
+    if (embedded || !active || !samplesUp || sampleCards.length) return;
+    void loadEngine().then(() => {
+      sampleCards = DEMOS.map((d) => ({
+        id: `sample:${d.id}`, name: d.title.replace(/ \(.*\)$/, ''), summary: engine.shelfSummarizeDemo(d.json), when: 0, star: null, keys: {}, sign: '', says: '',
+        note: d.id === DAMAGED_SAMPLE ? 'Damaged on purpose, to practise Repair' : '', damage: '',
+      }));
+    });
+  });
+  // caves kept before the shelf had pictures get theirs while it is open
+  $effect(() => {
+    if (embedded || !active) return;
+    let up = true;
+    void loadEngine().then(() => loadShelf()).then(() => redrawSummaries(() => up));
+    return () => (up = false);
+  });
+  const cardOf = (id: string) => cards.find((c) => c.id === id) ?? sampleCards.find((c) => c.id === id) ?? null;
+  const card = $derived(cardOf(picked));
+  const star = (c: Card) => (c.id.startsWith('server:') ? setFavoriteRoom(c.keys.room!, !c.star) : void setFavorite(c.id, !c.star));
+  const count = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`;
+  const about = (c: Card) => (c.summary ? (c.summary.empty ? 'Nothing surveyed yet' : `${length(c.summary.length_m)}, ${count(c.summary.trips.length, 'trip')}`) : '');
+  const facts = $derived(card?.summary ? factsOf(card.summary, length, openHere && voidState.whole?.finished ? formatVolume(voidState.whole.void_m3, cave.units) : '') : []);
+  /** Where the picked cave is kept, in a few words. */
+  const kept = $derived.by(() => {
+    if (sample) return 'A sample cave: your first change makes your own copy';
+    if (remote) return card?.says ?? '';
+    if (!record) return '';
+    const place = record.home ? `In its folder, ${record.home.label}` : card?.sign ? card.says : exposed ? (exposed === 'old' ? 'Downloaded copy is older' : `Only ${inHere()}`) : `Kept ${inHere()}`;
+    return `${place}, last saved ${when(record.updated)}`;
+  });
+
+  /** Groups: the headings on All caves, the one being named, and the cave being dragged over them. */
+  const sections = $derived.by(() => {
+    const groups = caveGroups.now.groups;
+    const all = groups.length ? [...groups, { id: '', name: 'No group' }] : [{ id: '', name: '' }];
+    return all.map((g) => ({ ...g, caves: mine.filter((c) => groupOf(caveGroups.now, c.keys) === g.id) })).filter((g) => g.caves.length || !search.trim());
+  });
+  let naming = $state('');
+  let held = $state('');
+  let over = $state<string | null>(null);
+  function named(to: string) {
+    if (naming && to.trim()) renameGroup(naming, to);
+    naming = '';
+  }
+  function nameKey(e: KeyboardEvent & { currentTarget: HTMLInputElement }) {
+    e.stopPropagation();
+    if (e.key === 'Enter') named(e.currentTarget.value);
+    else if (e.key === 'Escape') naming = '';
+  }
+  const ready = (el: HTMLInputElement) => (el.focus(), el.select());
+  function dropIn(e: DragEvent, group: string) {
+    e.preventDefault();
+    const c = cardOf(held);
+    if (c) setGroup(c.keys, group);
+    held = '';
+    over = null;
+  }
+  function groupItems(keys: CaveKeys): MenuEntry[] {
+    if (embedded || !caveGroups.now.groups.length) return [];
+    const now = groupOf(caveGroups.now, keys);
+    return [{ label: 'Group', items: [...caveGroups.now.groups, { id: '', name: 'No group' }].map((g) => ({ label: g.name, checked: g.id === now, run: () => setGroup(keys, g.id) })) }];
+  }
+  /** Starts a cave; one started in a group goes in it once it is on the shelf. */
+  let before = '';
+  function newCave(group = '') {
+    before = shelf.currentId;
+    caveGroups.startIn = group;
+    shelf.open = false;
+    cave.newDialog = true;
+  }
+  $effect(() => {
+    const id = shelf.currentId;
+    if (embedded || !caveGroups.startIn || cave.newDialog || !id || id === before) return;
+    untrack(() => setGroup({ id }, caveGroups.startIn));
+    caveGroups.startIn = '';
+  });
+
+  /** The trip picked on a cave's page that is not the open cave (the open one's picks are the app's own). */
+  let tripAt = $state('');
+  const tripPicked = $derived(page === 'all' ? null : (tripRows.find((t) => (openHere ? pickedTrips.has(t.id) : t.id === tripAt)) ?? null));
+  function pickTrip(e: MouseEvent, id: string) {
+    tripAt = id;
+    shelfTripClick(e, id, tripRows.map((x) => x.id));
+  }
+  const openPicked = () => (tripPicked && record ? atTrip(tripPicked.index) : open());
+  const underButton = (e: MouseEvent, items: MenuEntry[]) => {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    openContextMenu(r.right, r.bottom, items);
   };
+  /** A click on nothing in particular lets go of what is picked. */
+  function letGo(e: MouseEvent) {
+    if ((e.target as HTMLElement).closest('button, input, select, tr, .trouble, .head, .facts, .ends')) return;
+    chosen = true;
+    if (page === 'all') picked = '';
+    else tripAt = '';
+  }
+
   /** The trips table's Decl and Team columns, only when some trip has one. */
   const hasDecl = $derived(tripRows.some((t) => t.declination !== null));
   const hasTeam = $derived(tripRows.some((t) => !!t.team));
 </script>
 
+<svelte:window onkeydown={loose} />
+
 {#if embedded}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Escape cancels a removal and Enter opens, as in the window -->
   <div class="box embedded" role="region" aria-label="Caves" tabindex="-1" onkeydown={key} oncontextmenu={blankClick}>{@render body()}</div>
 {:else if shelf.open}
-  <div class="veil" role="presentation" onclick={close} oncontextmenu={(e) => e.preventDefault()}>
-    <div class="box" data-tour="shelf" role="dialog" aria-modal="true" aria-label="Caves" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={key} oncontextmenu={blankClick}>{@render body()}</div>
+  <div class="cshelf" data-tour="shelf" role="dialog" aria-modal="true" aria-label="Caves" tabindex="-1" onkeydown={key} oncontextmenu={blankClick}>
+    {@render removal()}
+    <div class="bar top">
+      <label class="find"><Search size={16} /><input type="search" placeholder="Search caves" bind:value={search} aria-label="Search caves" disabled={!!lockTo} /></label>
+      <select bind:value={look.sort} aria-label="Order" title="Order">{#each SORTS as [id, label]}<option value={id}>{label}</option>{/each}</select>
+      <button class="sq" class:on={look.view === 'pictures'} aria-pressed={look.view === 'pictures'} aria-label="Pictures" title="Pictures" onclick={() => (look.view = 'pictures')}><LayoutGrid size={16} /></button>
+      <button class="sq last" class:on={look.view === 'list'} aria-pressed={look.view === 'list'} aria-label="List" title="List" onclick={() => (look.view = 'list')}><List size={16} /></button>
+      <span class="grow"></span>
+      {#if page === 'all' && cards.length}<button onclick={() => (naming = addGroup())} disabled={!!lockTo}><FolderPlus size={16} />New group</button>{/if}
+      <span class="pair" data-tour="shelf-new">
+        <button onclick={() => newCave()} disabled={!!lockTo}><Plus size={16} />New cave</button>
+        <button onclick={importFile} disabled={!!lockTo} title="A cave saved as a DXF by CaveCAD, a survey from Compass, Walls, Survex, Therion or a CSV file, or a TopoDroid survey ZIP (shots and sketches)"><Import size={16} />Import file</button>
+      </span>
+      <span class="me"><UserMenu /></span>
+      <button class="sq" onclick={close} aria-label={closeLabel} title={cave.hasCave ? 'Back to the open cave' : 'Start with no cave open'}><X size={18} /></button>
+    </div>
+    <div class="mid">
+      <div class="side" data-tour="shelf-rail">
+        <div data-tour="shelf-list" role="tablist" aria-orientation="vertical" aria-label="Caves">
+          <div class="cv" class:open={page === 'all'}>
+            <button class="hit" role="tab" aria-selected={page === 'all'} disabled={!!lockTo} onclick={() => turn('all')}><span class="t"><LayoutGrid size={18} /></span><b>All caves</b></button>
+            {#if cards.length}<small class="n">{cards.length}</small>{/if}
+          </div>
+          {#each mine as c (c.id)}{@render tab(c)}{/each}
+          {#if cards.length && !tour.active}
+            <button class="fold" aria-expanded={samplesUp} onclick={() => (samplesOpen = !samplesOpen)}>{#if samplesUp}<ChevronDown size={16} />{:else}<ChevronRight size={16} />{/if}Samples</button>
+          {/if}
+          {#each samples as c (c.id)}{@render tab(c)}{/each}
+        </div>
+      </div>
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions: a click beside the caves lets go of what is picked -->
+      <div class="leaf" data-tour="shelf-detail" onclick={letGo}>
+        {#if page === 'all' || !card}{@render notices()}{@render allCaves()}{:else}{@render cavePage(card)}{/if}
+      </div>
+    </div>
+    <div class="bar foot" data-tour="shelf-foot">{@render foot()}</div>
   </div>
 {/if}
 
-{#snippet body()}
+{#snippet tab(c: Card)}
+  <div class="cv" class:open={page === c.id}>
+    <button class="hit" role="tab" aria-selected={page === c.id} data-tour={c.id.startsWith('sample:') ? `shelf-sample-${c.id.slice(7)}` : undefined} disabled={locked(c.id)} onclick={() => turn(c.id)} ondblclick={lockTo ? undefined : open} oncontextmenu={(e) => rightClick(e, c.id)}>
+      <span class="t"><CaveLines summary={c.summary} w={46} h={38} thick={0.7} /></span>
+      <span class="w"><b title={c.name}>{c.name}</b><small title={c.note || undefined}>{[about(c), c.id === shelf.currentId ? 'open now' : '', c.note].filter(Boolean).join(', ')}</small></span>
+    </button>
+    {@render signs(c)}
+    {#if c.star !== null}{@render favourite(c)}{/if}
+  </div>
+{/snippet}
+
+{#snippet signs(c: Card)}
+  {#if c.damage}<span class="sg bad" title={c.damage}><TriangleAlert size={16} /></span>{/if}
+  {#if c.sign}<span class="sg" title={c.says}>{#if c.sign === 'shared'}<Users size={16} />{:else}<Cloud size={16} />{/if}</span>{/if}
+{/snippet}
+
+{#snippet favourite(c: Card)}
+  <button class="star" class:lit={c.star} aria-pressed={!!c.star} aria-label="Favourite, {c.name}" title={c.star ? 'Favourite' : 'Add to favourites'} disabled={!!lockTo} onclick={() => star(c)}><Star size={16} fill={c.star ? 'currentColor' : 'none'} /></button>
+{/snippet}
+
+<!-- What the shelf has to say whichever page shows: a save that failed, a newer CaveCAD, a cave that would not open. -->
+{#snippet notices()}
+  {#if message}<div class="trouble" role="alert"><TriangleAlert size={16} /><span>{message}</span><button aria-label="Close" title="Close" onclick={() => (message = '')}><X size={16} /></button></div>{/if}
+  {#if serverCaves.problem && remote}<div class="trouble" role="alert"><TriangleAlert size={16} /><span>{serverCaves.problem}</span></div>{/if}
+  {#if shelf.problem}<div class="trouble" role="alert"><TriangleAlert size={16} /><span>{shelf.problem}</span>{#if shelf.full}<button onclick={() => void retryStorage()}>Try saving again</button>{/if}</div>{/if}
+  {#if shelf.usedPrevious}<div class="trouble" role="status"><TriangleAlert size={16} /><span>{shelf.usedPrevious}</span></div>{/if}
+  {#if shelf.stale}<div class="trouble calm" role="status"><span>A newer CaveCAD is available</span><button onclick={() => location.reload()}>Reload</button></div>{/if}
+  {#if shelf.storage.persisted === false && shelf.records.length && !isDesktop()}
+    <div class="trouble warn" role="status"><TriangleAlert size={16} /><span>This browser may clear saved caves</span><button onclick={() => void backup()}>Back up all caves</button></div>
+  {/if}
+{/snippet}
+
+{#snippet allCaves()}
+  {#each sections as g (g.id)}
+    <!-- svelte-ignore a11y_no_static_element_interactions: a cave dragged here goes in the group (the Group list at the foot does the same) -->
+    <section class:drop={held && over === g.id} ondragover={(e) => held && caveGroups.now.groups.length && (e.preventDefault(), (over = g.id))} ondrop={(e) => dropIn(e, g.id)}>
+      {#if g.name}
+        <h2 class="gn">
+          {#if naming === g.id && g.id}<input value={g.name} maxlength="60" aria-label="Group name" use:ready onkeydown={nameKey} onblur={(e) => named(e.currentTarget.value)} />
+          {:else}{g.name}{#if g.id}
+            <button aria-label="Rename {g.name}" title="Rename" onclick={() => (naming = g.id)}><Pencil size={14} /></button>
+            {#if !caveGroups.now.groups.length || !cards.some((c) => groupOf(caveGroups.now, c.keys) === g.id)}<button aria-label="Remove {g.name}" title="Remove this empty group" onclick={() => removeGroup(g.id)}><X size={14} /></button>{/if}
+          {/if}{/if}
+        </h2>
+      {/if}
+      {@render caves(g.caves, search.trim() ? null : g.id)}
+    </section>
+  {/each}
+  {#if samples.length}<section><h2 class="gn">Samples</h2>{@render caves(samples, null)}</section>{/if}
+  {#if trash.length}
+    <section>
+      <h2 class="gn" title="Caves brought into another cave go here. Put one back, or delete it for good.">Trash</h2>
+      {#each trash as t (t.id)}
+        <div class="gone"><span title={shownName(t)}>{shownName(t)}</span><button onclick={() => void untrashCave(t.id)}>Put back</button><button class="bad" onclick={() => void deleteForever(t)}>Delete forever…</button></div>
+      {/each}
+    </section>
+  {/if}
+{/snippet}
+
+<!-- Caves as pictures or a list; `into`: the group a cave started here goes in, null for no New cave. -->
+{#snippet caves(list: Card[], into: string | null)}
+  {#if look.view === 'pictures'}
+    <div class="tiles">
+      {#each list as c (c.id)}
+        <button class="tl" class:pick={picked === c.id} aria-pressed={picked === c.id} disabled={locked(c.id)} draggable={c.star !== null && caveGroups.now.groups.length > 0} ondragstart={(e) => ((held = c.id), e.dataTransfer?.setData('text/plain', c.name))} ondragend={() => ((held = ''), (over = null))}
+          onclick={() => pick(c.id)} ondblclick={lockTo ? undefined : open} oncontextmenu={(e) => rightClick(e, c.id)}>
+          <span class="p"><CaveLines summary={c.summary} w={200} h={112} /></span>
+          <b title={c.name}>{c.name}</b><span class="r">{c.summary && !c.summary.empty ? length(c.summary.length_m) : ''}</span>
+          <small class="w">{[c.summary ? (c.summary.empty ? 'Nothing surveyed yet' : `${count(c.summary.trips.length, 'trip')}${c.summary.depth_m ? `, ${length(c.summary.depth_m)} deep` : ''}`) : '', c.note].filter(Boolean).join(', ')}</small>
+          {#if c.damage || c.sign || c.star}<span class="mark">{@render signs(c)}{#if c.star}<span class="sg lit" title="Favourite"><Star size={16} fill="currentColor" /></span>{/if}</span>{/if}
+        </button>
+      {/each}
+      {#if into !== null}<button class="tl add" disabled={!!lockTo} onclick={() => newCave(into)}><span><Plus size={22} />New cave</span></button>{/if}
+      {#if into !== null && !cards.length}<button class="tl add" disabled={!!lockTo} onclick={importFile}><span><Import size={22} />Import file</span></button>{/if}
+    </div>
+  {:else}
+    {#if list.length}
+      <table class="even">
+        <thead><tr><th class="lt"></th><th>Cave</th><th class="num">Length</th><th class="num">Depth</th><th class="num">Trips</th><th class="opt">Last saved</th></tr></thead>
+        <tbody>
+          {#each list as c (c.id)}
+            <tr tabindex="0" class:pick={picked === c.id} aria-selected={picked === c.id} draggable={c.star !== null && caveGroups.now.groups.length > 0} ondragstart={(e) => ((held = c.id), e.dataTransfer?.setData('text/plain', c.name))} ondragend={() => ((held = ''), (over = null))}
+              onclick={() => !locked(c.id) && pick(c.id)} onfocus={() => !locked(c.id) && pick(c.id)} ondblclick={lockTo ? undefined : open} oncontextmenu={(e) => rightClick(e, c.id)}>
+              <td class="lt"><CaveLines summary={c.summary} w={46} h={26} thick={0.7} /></td><td><b>{c.name}</b>{@render signs(c)}{#if c.star}<span class="sg lit" title="Favourite"><Star size={14} fill="currentColor" /></span>{/if}</td>
+              <td class="num">{c.summary && !c.summary.empty ? length(c.summary.length_m) : ''}</td><td class="num">{c.summary?.depth_m ? length(c.summary.depth_m) : ''}</td><td class="num">{c.summary?.trips.length ?? ''}</td><td class="opt">{c.note || (c.when ? when(c.when) : '')}</td>
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    {/if}
+    {#if into !== null}<button class="line" disabled={!!lockTo} onclick={() => newCave(into)}><Plus size={16} />New cave</button>{/if}
+  {/if}
+{/snippet}
+
+{#snippet cavePage(c: Card)}
+  <div class="head">
+    <h1 title={c.name}>{c.name}</h1>
+    {#if c.star !== null}{@render favourite(c)}{/if}
+    {@render signs(c)}
+    <span class="grow"></span>
+    {#if record}<button onclick={() => void download(record!.id)}><Download size={16} />Download a copy</button>{/if}
+    <button class="sq" aria-label="More" title="More" aria-haspopup="menu" onclick={(e) => underButton(e, caveItems(c.id, true))}><Ellipsis size={18} /></button>
+  </div>
+  {@render notices()}
+  {#if remote && !remote.hasKey}<div class="trouble calm" role="status"><span>{comingOver(remote)}</span></div>{/if}
+  {#if record?.home && lost}
+    <div class="trouble" role="alert"><TriangleAlert size={16} /><span>Folder not found: {record.home.label}</span><button onclick={() => find(record!)}>Find folder…</button><button onclick={() => keepHere(record!)}>Keep {inHere()}</button></div>
+  {/if}
+  {#if record?.damage}
+    <div class="trouble" role="alert">
+      <TriangleAlert size={16} /><span title={record.damage.found}>This cave is damaged</span>
+      <button onclick={() => void recover(record!)} disabled={!!recovering} title="{record.damage.found} Repair reads everything that can still be read, puts back what it finds whole in the earlier copies kept of this cave, and tells you what it could not save. The repaired cave takes this one's place; the damaged file is kept under it as a backup.">{recovering === record.id ? 'Repairing…' : 'Repair'}</button>
+    </div>
+    <div class="plan"><DamagePlan id={record.id} updated={record.updated} /></div>
+  {/if}
+  {#if record?.openRepairs}
+    <div class="trouble calm" role="status"><span>Repaired, except {count(record.openRepairs, 'change')}</span><button onclick={() => void repairIt(record!)} title="Open the list to type a value in again, or to add another copy of the cave to look in.">Show</button></div>
+  {/if}
+  {#each backups as b (b.id)}
+    <div class="trouble quiet" title="The file as it was before Repair, damage and all, with the earlier copies kept of it. Repair looks in it for changes. Remove it when you are sure of the repaired cave.">
+      <span>Damaged original kept as a backup, {when(b.updated)}</span>
+      {#if removingBackup === b.id}<button class="bad" onclick={() => void removeBackup(b.id)}>Remove for good</button><button onclick={() => (removingBackup = '')}>Keep it</button>
+      {:else}<button onclick={() => void download(b.id)} title="Save the damaged file, to keep or to send to CaveCAD">Download…</button><button onclick={() => (removingBackup = b.id)}>Remove…</button>{/if}
+    </div>
+  {/each}
+  {#if c.summary}
+    {#if facts.length}<dl class="facts">{#each facts as [k, v] (k)}<div title={k === 'Worst loop' ? HEALTH_HINT : k === 'Void' ? 'The cave void: the survey passage joined with what station clips measured' : undefined}><dt>{k}</dt><dd>{v}</dd></div>{/each}{#if openHere && voidState.building}<div><dt>Void</dt><dd>{Math.round(voidState.progress * 100)}%</dd></div>{/if}</dl>{/if}
+    {#if c.summary.ends.length}
+      <div class="ends" role="group" aria-label="Open ends"><span>Open ends</span>{#each c.summary.ends as e (e.station)}<button class:on={from === e.station} aria-pressed={from === e.station} title="Start the next trip here" onclick={() => (from = from === e.station ? '' : e.station)} oncontextmenu={(ev) => endClick(ev, e.station)}>{e.station}</button>{/each}</div>
+    {/if}
+    <h2 class="gn">Trips</h2>
+    {#if look.view === 'pictures'}
+      <div class="tiles">
+        {#each tripRows as t (t.id)}
+          <button class="tl" class:pick={openHere ? pickedTrips.has(t.id) : tripAt === t.id} onclick={(e) => pickTrip(e, t.id)} ondblclick={() => (record ? atTrip(t.index) : open())} oncontextmenu={(e) => tripClick(e, t.index, t.name)}>
+            <span class="p"><CaveLines summary={{ ...c.summary, trips: tripRows }} trip={t.index} w={200} h={112} /></span>
+            <b title={t.name}>{t.name || 'Untitled trip'}</b><span class="r">{length(t.length_m)}</span>
+            <small class="w" title={t.team || undefined}>{[t.date, count(t.shots, 'shot'), t.start && t.end ? `${t.start} to ${t.end}` : ''].filter(Boolean).join(', ')}</small>
+          </button>
+        {/each}
+        <button class="tl add" onclick={newTrip} disabled={!!serverCaves.opening || !!lockTo}><span><Plus size={22} />{from ? `New trip from ${from}` : 'New trip'}</span></button>
+      </div>
+    {:else}
+      <div class="wide">
+        <table>
+          <thead><tr><th class="lt"></th><th>Trip</th><th>Date</th>{#if hasDecl}<th class="num">Decl.</th>{/if}{#if hasTeam}<th>Team</th>{/if}<th class="num">Shots</th><th class="num">Length</th><th>From</th><th>To</th><th>Ends at</th></tr></thead>
+          <tbody>
+            {#each tripRows as t (t.id)}
+              <tr tabindex="0" class:pick={openHere ? pickedTrips.has(t.id) : tripAt === t.id} onclick={(e) => pickTrip(e, t.id)} onkeydown={(e) => e.key === ' ' && (e.preventDefault(), (tripAt = t.id))} ondblclick={() => (record ? atTrip(t.index) : open())} oncontextmenu={(e) => tripClick(e, t.index, t.name)}>
+                <td class="lt"><CaveLines summary={{ ...c.summary, trips: tripRows }} trip={t.index} w={46} h={26} thick={0.7} /></td><td><b>{t.name || 'Untitled trip'}</b></td><td>{t.date}</td>{#if hasDecl}<td class="num">{t.declination === null ? '' : `${t.declination > 0 ? '+' : ''}${t.declination}°`}</td>{/if}{#if hasTeam}<td class="team" title={t.team}>{t.team}</td>{/if}<td class="num">{t.shots}</td><td class="num">{length(t.length_m)}</td><td>{t.start}</td><td>{t.end}</td><td>{t.ends.join(', ')}</td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+      <button class="line" onclick={newTrip} disabled={!!serverCaves.opening || !!lockTo}><Plus size={16} />{from ? `New trip from ${from}` : 'New trip'}</button>
+    {/if}
+  {/if}
+{/snippet}
+
+<!-- The bar at the foot acts on what is picked: a trip, or a cave; with neither, on the shelf. -->
+{#snippet foot()}
+  {#if card}
+    <span class="say">{#if tripPicked}<b>{openHere && pickedTrips.size > 1 ? `${pickedTrips.size} trips` : tripPicked.name || 'Untitled trip'}</b><small>{card.name}</small>{:else}{#if page === 'all'}<b>{card.name}</b>{/if}<small class:warn={!!exposed && !record?.home} title={exposed === 'never' ? `This cave is kept only ${inHere()}. If its data is cleared, the cave is gone.` : exposed === 'old' ? `Your downloaded copy is from ${when(record?.copiedOutAt ?? 0)}. The cave has changed since.` : kept}>{kept}</small>{/if}</span>
+    <span class="grow"></span>
+    {#if tripPicked && openHere}<button onclick={close}><SlidersHorizontal size={16} />Trip settings</button>
+    {:else if !tripPicked && card.star !== null && caveGroups.now.groups.length}
+      <select aria-label="Group" title="Group" value={groupOf(caveGroups.now, card.keys)} onchange={(e) => setGroup(card!.keys, e.currentTarget.value)}><option value="">No group</option>{#each caveGroups.now.groups as g (g.id)}<option value={g.id}>{g.name}</option>{/each}</select>
+    {/if}
+    <button class="go" data-tour="shelf-open" onclick={openPicked} disabled={!!serverCaves.opening}>{remote && serverCaves.opening === remote.id ? 'Fetching…' : remote && serverCaves.waitingFor === remote.id ? 'Waiting…' : tripPicked && record ? 'Open at this trip' : 'Open'}</button>
+  {:else}
+    <label class="say"><input type="checkbox" checked={shelf.startup} onchange={(e) => setStartup(e.currentTarget.checked)} />Open this window at startup</label>
+    <span class="grow"></span>
+    {#if shelf.records.length}<button onclick={() => void backup()} title="Download every cave kept {inHere()} as one file, to keep somewhere else"><Archive size={16} />Back up all caves</button>{/if}
+  {/if}
+{/snippet}
+
+<!-- Removing a cave: asked in place, in the window and on the phone alike. -->
+{#snippet removal()}
       {#if removing}
         {@const c = removing.server}
         {@const name = removingName || 'this cave'}
         <div class="remove-veil" role="presentation" onclick={() => (removing = null)}></div>
-        <div class="remove" role="alertdialog" aria-modal="true" aria-label="Remove {name}">
+        <div class="remove" class:dwin={!embedded} role="alertdialog" aria-modal="true" aria-label="Remove {name}">
           {#if removing.step === 'choose'}
             <h3>Remove “{name}”</h3>
             {#if removing.rec}
@@ -588,6 +979,11 @@
           </div>
         </div>
       {/if}
+{/snippet}
+
+<!-- The list on the phone. -->
+{#snippet body()}
+      {@render removal()}
       <div class="rail" data-tour="shelf-rail">
         <input type="search" placeholder="Search caves" bind:value={search} aria-label="Search caves" disabled={!!lockTo} />
         <div class="list" data-tour="shelf-list" role="listbox" aria-label="Caves">
@@ -639,26 +1035,13 @@
               {@render more(`sample:${d.id}`, d.title.replace(/ \(.*\)$/, ''))}
             </div>
           {/each}
-          {#if !embedded && trash.length}
-            <div class="group" title="Caves brought into another cave go here. Put one back, or delete it for good.">Trash</div>
-            {#each trash as t (t.id)}
-              <div class="trashrow">
-                <span class="tname" title={shownName(t)}>{shownName(t)}</span>
-                <button class="tbtn" onclick={() => void untrashCave(t.id)}>Put back</button>
-                <button class="tbtn danger" onclick={() => void deleteForever(t)}>Delete forever</button>
-              </div>
-            {/each}
-          {/if}
         </div>
         <div class="row" data-tour="shelf-new">
           <button onclick={() => { shelf.open = false; cave.newDialog = true; }}><Plus size={14} />New cave…</button>
-          {#if !embedded}<button onclick={importFile} title="A cave saved as a DXF by CaveCAD, a survey from Compass, Walls, Survex, Therion or a CSV file, or a TopoDroid survey ZIP (shots and sketches)"><Import size={14} />Import file…</button>{/if}
         </div>
       </div>
 
-      {#if !embedded}
-        {@render detail()}
-      {:else if info}
+      {#if info}
         <div class="info-veil" role="presentation" onclick={() => (info = false)}></div>
         <div class="info" role="dialog" aria-modal="true" aria-label="About this cave">
           <button class="info-close" aria-label="Close" title="Close" onclick={() => (info = false)}><X size={18} /></button>
@@ -668,19 +1051,17 @@
 {/snippet}
 
 {#snippet more(id: string, label: string)}
-  {#if embedded}
     <button class="more" aria-label="About {label}" title="About this cave" onclick={() => ((picked = id), (info = true))}><EllipsisVertical size={18} /></button>
-  {/if}
 {/snippet}
 
 {#if history}<CaveHistory roomId={history.roomId} name={history.name} onclose={() => (history = null)} />{/if}
 
 {#snippet detail()}
-      <div class="detail" data-tour="shelf-detail" bind:clientWidth={detailW}>
+      <div class="detail" data-tour="shelf-detail">
         {#if remote && !summary}
-          {#if embedded}<h2>{remote.name ?? 'A cave from another device'}</h2>{:else}{@render head(remote.name ?? 'A cave from another device', starred(remote.id), () => setFavoriteRoom(remote!.id, !starred(remote!.id)))}{/if}
+          <h2>{remote.name ?? 'A cave from another device'}</h2>
           <p class="stats">Kept on the CaveCAD server by one of your other devices · made {when(remote.createdAt)}</p>
-          {#if embedded}<p><button onclick={() => setFavoriteRoom(remote!.id, !starred(remote!.id))} title="Favourites stay at the top of the list, on every device"><Star size={13} fill={starred(remote.id) ? 'currentColor' : 'none'} /> {starred(remote.id) ? 'Favourite' : 'Add to favourites'}</button></p>{/if}
+          <p><button onclick={() => setFavoriteRoom(remote!.id, !starred(remote!.id))} title="Favourites stay at the top of the list, on every device"><Star size={13} fill={starred(remote.id) ? 'currentColor' : 'none'} /> {starred(remote.id) ? 'Favourite' : 'Add to favourites'}</button></p>
           {#if !remote.hasKey}
             <p class="wait">{comingOver(remote)}</p>
           {:else}
@@ -688,10 +1069,7 @@
           {/if}
         {:else if (record || sample || remote) && summary}
           {@const title = sample ? sample.title.replace(/ \(.*\)$/, '') : record ? shownName(record) : summary.name}
-          {#if embedded}<h2>{title}</h2>
-          {:else if record}{@render head(title, !!record.favorite, () => setFavorite(record!.id, !record!.favorite))}
-          {:else if remote}{@render head(title, starred(remote.id), () => setFavoriteRoom(remote!.id, !starred(remote!.id)))}
-          {:else}{@render head(title, null, null)}{/if}
+          <h2>{title}</h2>
           <p class="stats">
             {#if summary.empty}Nothing surveyed yet.{:else}{length(summary.length_m)} surveyed · {summary.stations} stations · {summary.trips.length} trip{summary.trips.length === 1 ? '' : 's'}{#if summary.depth_m !== null && summary.depth_m > 0}{' · '}{length(summary.depth_m)} deep{/if}{#if record && record.id === shelf.currentId}{#if voidState.building}{' · '}void {Math.round(voidState.progress * 100)}%{:else if voidState.whole?.finished}{' · '}<span title={voidState.whole.cut_back_m3 > 0.05 ? `Station clips cut back ${formatVolume(voidState.whole.cut_back_m3, cave.units)} of the survey passage` : 'The cave void: the survey passage joined with what station clips measured'}>void {formatVolume(voidState.whole.void_m3, cave.units)}</span>{/if}{/if} · <span class="health" title={HEALTH_HINT}>{health(summary)}</span>{/if}
           </p>
@@ -740,7 +1118,7 @@
               {/if}
             </p>
           {/each}
-          {#if record && embedded}
+          {#if record}
             <div class="actions">
               <button onclick={() => void setFavorite(record!.id, !record!.favorite)} title="Favourites stay at the top of the list"><Star size={13} fill={record.favorite ? 'currentColor' : 'none'} /> {record.favorite ? 'Favourite' : 'Add to favourites'}</button>
               <button onclick={() => void download(record!.id)} title="Save a copy of this cave as a file, to keep or to send to someone">Download a copy…</button>
@@ -783,11 +1161,7 @@
               </tbody>
             </table>
           </div>
-          {#if openHere && pickedTrips.size}
-            <p class="picked-note">{pickedTrips.size} trip{pickedTrips.size === 1 ? '' : 's'} picked. <button onclick={() => (shelf.open = false)}>Show {pickedTrips.size === 1 ? 'its' : 'their'} settings</button></p>
-          {/if}
         {:else}
-          {#if !embedded}{@render head('', null, null)}{/if}
           <p class="none big">Pick a cave on the left, or start a new one.</p>
         {/if}
         {#if shelf.problem}<p class="err" role="alert">{shelf.problem}</p>{/if}
@@ -800,7 +1174,6 @@
         {#if remote && serverCaves.problem}<p class="err" role="alert">{serverCaves.problem}</p>{/if}
         {#if message}<p class="err" role="alert">{message}</p>{/if}
         <div class="spacer"></div>
-        {#if embedded}
         <div class="foot" data-tour="shelf-foot">
           {#if record}<button onclick={() => remove(record)} title="Take this cave off this computer, or delete it everywhere">Remove…</button>
           {:else if remote}<button onclick={() => remove(null, remote)} title={remote.role === 'owner' ? 'Delete this cave everywhere' : 'Leave this shared cave'}>{remote.role === 'owner' ? 'Delete…' : 'Leave…'}</button>{/if}
@@ -809,45 +1182,10 @@
           <button onclick={newTrip} disabled={(!record && !sample && !remote) || !summary || !!serverCaves.opening} title="Open the cave and start a new trip on it">{from ? `New trip from ${from}` : 'New trip'}</button>
           <button class="go" data-tour="shelf-open" onclick={open} disabled={(!record && !sample && !remote) || !!serverCaves.opening}>{remote && serverCaves.opening === remote.id ? 'Fetching…' : remote && serverCaves.waitingFor === remote.id ? 'Waiting…' : 'Open'}</button>
         </div>
-        {/if}
       </div>
-{/snippet}
-
-<!-- The desktop window's title row: the cave's name and star, then everything that acts on it, and ⋯ for the rest. -->
-{#snippet head(name: string, fav: boolean | null, toggleFav: (() => void) | null)}
-  {@const any = !!(record || sample || remote)}
-  <div class="ttl">
-    {#if name}<h2 title={name}>{name}</h2>{/if}
-    {#if toggleFav}<button class="icon star" class:on={fav} aria-pressed={!!fav} aria-label="Favourite" title={fav ? 'Favourite' : 'Add to favourites'} onclick={toggleFav}><Star size={16} fill={fav ? 'currentColor' : 'none'} /></button>{/if}
-    <div class="acts" data-tour="shelf-foot">
-      {#if record}<button onclick={() => void download(record!.id)} aria-label={tight ? 'Download a copy' : undefined} title={tight ? 'Download a copy' : undefined}><Download size={14} />{#if !tight}Download a copy{/if}</button>{/if}
-      {#if any}<button class="trip" onclick={newTrip} disabled={!summary || !!serverCaves.opening} title={from ? `New trip from ${from}` : undefined}>{from ? `New trip from ${from}` : 'New trip'}</button>{/if}
-      {#if !fold}<button onclick={close}>{closeLabel}</button>{/if}
-      {#if any}<button class="go" data-tour="shelf-open" onclick={open} disabled={!!serverCaves.opening}>{remote && serverCaves.opening === remote.id ? 'Fetching…' : remote && serverCaves.waitingFor === remote.id ? 'Waiting…' : 'Open'}</button>{/if}
-      <div class="menuwrap">
-        <button class="icon" aria-label="More" title="More" aria-haspopup="menu" aria-expanded={menuOpen} onclick={() => (menuOpen = !menuOpen)}><Ellipsis size={16} /></button>
-        {#if menuOpen}
-          <div class="menu-veil" role="presentation" onclick={() => (menuOpen = false)}></div>
-          <div class="menu" role="menu">
-            {#if fold}<button role="menuitem" onclick={fromMenu(close)}><File size={14} />{closeLabel}</button>{/if}
-            {#if record?.home?.path && isDesktop()}<button role="menuitem" onclick={fromMenu(() => reveal(record!))}><FolderOpen size={14} />Show its folder</button>{/if}
-            {#if record?.home && !lost}<button role="menuitem" onclick={fromMenu(() => find(record!))}><FolderSearch size={14} />Find its folder…</button>{/if}
-            {#if can('server') && record?.roomId}<button role="menuitem" onclick={fromMenu(() => (history = { roomId: record!.roomId ?? '', name: record!.name }))}><History size={14} />An earlier version…</button>{/if}
-            {#if shelf.records.length}<button role="menuitem" onclick={fromMenu(backup)}><Archive size={14} />Back up all caves…</button>{/if}
-            <label class="mi"><input type="checkbox" checked={shelf.startup} onchange={(e) => setStartup(e.currentTarget.checked)} />Open this window at startup</label>
-            {#if record}<hr /><button role="menuitem" class="mdanger" onclick={fromMenu(() => remove(record))}><Trash2 size={14} />Remove…</button>
-            {:else if remote}<hr /><button role="menuitem" class="mdanger" onclick={fromMenu(() => remove(null, remote!))}><Trash2 size={14} />{remote.role === 'owner' ? 'Delete…' : 'Leave…'}</button>{/if}
-          </div>
-        {/if}
-      </div>
-    </div>
-  </div>
 {/snippet}
 
 <style>
-  tr.picked td { background: var(--accent-bg); }
-  .picked-note { font-size: 12px; color: var(--muted); }
-  .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; z-index: 40; }
   .box { width: min(980px, 96vw); height: min(600px, 92vh); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; display: flex; outline: none; overflow: hidden; }
   .rail { width: 290px; flex: none; border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; padding: 12px; }
   .list { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
@@ -875,10 +1213,6 @@
   .embedded .cave { min-height: var(--p-hit); justify-content: center; padding: 2px var(--p-pad); flex: 1; min-width: 0; }
   /* each cave in the list: its name, and on the phone the three dots that open its details */
   .caverow { display: contents; }
-  .trashrow { display: flex; align-items: center; gap: 4px; padding: 3px 8px; font-size: 12px; color: var(--muted); }
-  .tname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .tbtn { flex: none; font-size: 11px; padding: 1px 6px; border: 1px solid var(--line); background: var(--panel); border-radius: 4px; cursor: pointer; }
-  .tbtn.danger { color: var(--danger); }
   .embedded .caverow { display: flex; align-items: center; gap: 2px; }
   .more { flex: none; width: var(--p-hit, 44px); min-height: var(--p-hit, 44px); padding: 0; display: inline-flex; align-items: center; justify-content: center; border: none; background: none; color: var(--muted); border-radius: 6px; }
   .more:hover { background: var(--panel-2); color: var(--text); }
@@ -891,29 +1225,6 @@
   .embedded .row button, .embedded .foot button { min-height: var(--p-row); padding: 0 10px; }
   .embedded .actions button { min-height: 36px; }
   .row button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-  /* the desktop window's title row: the name gives way (…) before any button does */
-  .ttl { display: flex; align-items: center; gap: 6px; min-width: 0; flex: none; }
-  .ttl h2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 20px; }
-  .acts { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
-  .acts > button { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-  .acts .trip { max-width: 190px; overflow: hidden; text-overflow: ellipsis; display: block; }
-  button.icon { flex: none; width: 32px; min-height: 32px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
-  button.star { border: none; background: none; color: var(--muted); }
-  button.star:hover { color: var(--text); background: var(--panel-2); }
-  button.star.on { color: var(--warn); }
-  .menuwrap { position: relative; flex: none; }
-  .menu-veil { position: fixed; inset: 0; z-index: 6; }
-  .menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 7; min-width: 240px; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); display: flex; flex-direction: column; }
-  .menu button, .menu .mi { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 30px; padding: 4px 8px; border: none; background: none; border-radius: 5px; text-align: left; font-size: 13px; color: var(--text); cursor: pointer; }
-  .menu button:hover, .menu .mi:hover { background: var(--panel-2); }
-  .menu .mi input { margin: 0 1px; }
-  .menu .mdanger { color: var(--danger); }
-  .menu hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
-  @media (pointer: coarse) {
-    .acts > button, .menuwrap > button.icon, button.star { min-height: 44px; }
-    button.icon { width: 44px; }
-    .menu button, .menu .mi { min-height: 44px; }
-  }
   .embedded input[type='search'] { font-size: 16px; min-height: 36px; padding: 4px 8px; }
   h2 { margin: 0; font-size: 22px; }
   .stats { margin: 0; color: var(--text); font-size: 13px; }
@@ -971,7 +1282,7 @@
   .info { position: absolute; z-index: 3; inset: 8px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); overflow: hidden; }
   .info-close { position: absolute; top: 4px; right: 4px; z-index: 1; width: 40px; min-height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: none; background: none; color: var(--muted); }
   .info :global(h2) { padding-right: 36px; }
-  .remove { position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, 90%); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); }
+  .remove { position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(440px, 90%); background: var(--panel); border: 1px solid var(--line); border-radius: var(--sq, 10px); padding: 16px; display: flex; flex-direction: column; gap: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); }
   .remove h3 { margin: 0; font-size: 15px; }
   .remove p { margin: 0; font-size: 12px; color: var(--muted); }
   .choice { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }

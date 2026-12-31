@@ -903,6 +903,8 @@ export interface ShelfTrip {
   start: string;
   end: string;
   ends: string[];
+  /** Its shots for the shelf's pictures: `[x1, y1, z1, x2, y2, z2]`, whole decimetres from the cave's lowest corner (absent in summaries kept before 2027). */
+  lines?: number[][];
 }
 /** What the Cave Shelf shows about a cave. */
 /** What a cave's project folder holds and what a save there does (from `cave-folder`). */
@@ -943,7 +945,7 @@ export interface CaveSummary {
   stations: number;
   shots: number;
   trips: ShelfTrip[];
-  ends: { station: string; trip: number }[];
+  ends: { station: string; trip: number; at?: [number, number, number] | null }[];
   loops: number;
   worst_percent: number | null;
   empty: boolean;

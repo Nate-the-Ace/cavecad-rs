@@ -71,6 +71,7 @@ Nathan's picks on the mockup, 2026-12-31:
 
 - A cave's page shows its trips, as tiles or as today's table; no sheets. Pictures the first time, then the last choice (device setting).
 - The shelf comes up on All caves. "Open this window at startup" stays as it is.
+- The order list reads Last saved, Name, Length (the shelf knows when a cave was saved, not when it was opened).
 - **Groups of caves**: a person names them. New group is in the top bar on All caves; a group's name is changed in place (pencil, Enter or
   clicking away keeps it, Escape does not); a cave moves by dragging its tile or row, or by the Group list in the bottom bar; an empty
   group can be removed; New cave in a group puts the cave there; caves in none come last, under No group. With no groups there are no

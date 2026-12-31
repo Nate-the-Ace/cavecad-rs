@@ -7,6 +7,7 @@ use cave_doc::{Document, Field, Kind};
 use cave_id::Id;
 use cave_notebook::{RowKind, page, trips};
 use serde::Serialize;
+use std::collections::HashMap;
 
 /// One trip's line in the shelf's table.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -35,6 +36,9 @@ pub struct TripSummary {
     pub end: String,
     /// The open ends it left, by station name.
     pub ends: Vec<String>,
+    /// Its shots for the shelf's little pictures, `[x1, y1, z1, x2, y2, z2]` in whole decimetres from its
+    /// stations' lowest corner (small numbers, and no word of where on earth the cave is).
+    pub lines: Vec<[i32; 6]>,
 }
 
 /// An open end: a station the survey stops at that nobody wrote off, where a new trip could pick up.
@@ -44,6 +48,8 @@ pub struct OpenEnd {
     pub station: String,
     /// The trip (by position) that reached it last.
     pub trip: usize,
+    /// Where it is, in the units of [`TripSummary::lines`] (`None` when it is not placed).
+    pub at: Option<[i32; 3]>,
 }
 
 /// What the shelf shows about one cave.
@@ -92,6 +98,34 @@ pub fn summarize(doc: &Document) -> CaveSummary {
         .filter(|r| r.kinds.contains(&"openEnd"))
         .collect();
 
+    let scene = cave_scene::build(doc, true);
+    let corner: [f64; 3] = std::array::from_fn(|i| {
+        let low = scene.stations.iter().map(|s| s.at[i]).reduce(f64::min);
+        low.unwrap_or(0.0)
+    });
+    let near = |p: &[f64; 3]| -> [i32; 3] {
+        std::array::from_fn(|i| ((p[i] - corner[i]) * 10.0).round() as i32)
+    };
+    let mut lines: HashMap<Id, Vec<[i32; 6]>> = HashMap::new();
+    for leg in &scene.legs {
+        let trip = leg
+            .shot
+            .parse::<Id>()
+            .ok()
+            .and_then(|id| doc.entity(id))
+            .and_then(|e| e.reference(Field::ShotTrip));
+        let (a, b) = (near(&leg.from), near(&leg.to));
+        if let Some(trip) = trip {
+            let line = [a[0], a[1], a[2], b[0], b[1], b[2]];
+            lines.entry(trip).or_default().push(line);
+        }
+    }
+    let placed: HashMap<&str, [i32; 3]> = scene
+        .stations
+        .iter()
+        .map(|s| (s.label.as_str(), near(&s.at)))
+        .collect();
+
     let mut summaries = Vec::new();
     for c in &choices {
         let Some(p) = page(doc, c.id) else { continue };
@@ -118,6 +152,7 @@ pub fn summarize(doc: &Document) -> CaveSummary {
                 .filter(|r| r.trips.last() == Some(&c.index))
                 .map(|r| r.station.clone())
                 .collect(),
+            lines: lines.remove(&c.id).unwrap_or_default(),
         });
     }
 
@@ -127,11 +162,11 @@ pub fn summarize(doc: &Document) -> CaveSummary {
         .map(|r| OpenEnd {
             station: r.station.clone(),
             trip: r.trips.last().copied().unwrap_or(0),
+            at: placed.get(r.station.as_str()).copied(),
         })
         .collect();
     ends.sort_by(|a, b| b.trip.cmp(&a.trip).then(a.station.cmp(&b.station)));
 
-    let scene = cave_scene::build(doc, true);
     let percents: Vec<f64> = scene.closures.iter().filter_map(|c| c.percent).collect();
     let shots = summaries.iter().map(|t| t.shots).sum();
     CaveSummary {

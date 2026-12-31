@@ -6,6 +6,7 @@
   import { shelf } from '../lib/shelf.svelte';
   import { voidState } from '../lib/void.svelte';
   import { formatLength, formatVolume } from '../lib/units';
+  import { factsOf } from '../lib/shelf-view';
 
   const s = $derived.by(() => {
     void cave.version;
@@ -15,18 +16,7 @@
   const record = $derived(shelf.records.find((r) => r.id === shelf.currentId) ?? null);
   const length = (m: number) => formatLength(m, cave.units, 0);
   const when = (ms: number) => new Date(ms).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-  const facts = $derived(
-    !s || s.empty
-      ? []
-      : [
-          ['Surveyed', length(s.length_m)],
-          ['Stations', String(s.stations)],
-          ['Trips', String(s.trips.length)],
-          ...(s.depth_m !== null && s.depth_m > 0 ? [['Depth', length(s.depth_m)]] : []),
-          ['Worst loop', s.worst_percent === null ? 'No loops' : `${s.worst_percent.toFixed(1)}% off`],
-          ...(voidState.whole?.finished ? [['Void', formatVolume(voidState.whole.void_m3, cave.units)]] : []),
-        ],
-  );
+  const facts = $derived(s ? factsOf(s, length, voidState.whole?.finished ? formatVolume(voidState.whole.void_m3, cave.units) : '') : []);
   const team = $derived(!!s?.trips.some((t) => t.team));
 </script>
 

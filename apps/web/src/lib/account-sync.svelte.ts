@@ -5,6 +5,7 @@
 // screen. Each is kept in this browser as before; this file watches those keeps and sends them to the account, and on sign-in
 // takes the account's copy when it is newer (Nathan's rule: the newer copy wins). Settings that belong to the hardware (draw
 // with a finger, pen pressure, the pen button, the phone's hardware keys, the gimbal) stay on each device, and so do folder paths.
+import { groupsForAccount, groupsFromAccount } from './cave-groups.svelte';
 import { phone } from './phone.svelte';
 import { SECTIONS_KEY, cave, reloadShowSections, reloadViewPrefs, setCompactRibbon, setUnits } from './cave.svelte';
 import { apply as applyTheme, load as loadTheme } from './theme';
@@ -82,7 +83,7 @@ const parse = (t: string | null): unknown => {
   }
 };
 
-type Pref = { key: 'settings' | 'dock' | 'aliases' | 'styles'; read(): unknown; write(v: unknown): void; /** A device with nothing of this kind (read gives null) sends nothing at all. */ silentWhenNone?: boolean };
+type Pref = { key: 'settings' | 'dock' | 'aliases' | 'styles' | 'cavegroups'; read(): unknown; write(v: unknown): void; /** A device with nothing of this kind (read gives null) sends nothing at all. */ silentWhenNone?: boolean };
 
 const settings: Pref = {
   key: 'settings',
@@ -164,7 +165,15 @@ const stylePrefs: Pref = {
   silentWhenNone: true,
 };
 
-const PREFS = [settings, dock, aliasPrefs, stylePrefs];
+// The person's own groups of caves on the Cave Shelf (lib/cave-groups.svelte.ts), in the same way.
+const groupPrefs: Pref = {
+  key: 'cavegroups',
+  read: () => groupsForAccount(),
+  write: (v) => groupsFromAccount(v),
+  silentWhenNone: true,
+};
+
+const PREFS = [settings, dock, aliasPrefs, stylePrefs, groupPrefs];
 const atKey = (p: Pref) => `cavecad.sync.${p.key}.at`;
 const seen: Record<string, string> = {};
 

@@ -14,6 +14,7 @@
   import { phone } from '../lib/phone.svelte';
   import { isDesktop } from '../lib/desktop';
   import { isCaveFolder } from '../lib/folder-handle';
+  import { caveGroups } from '../lib/cave-groups.svelte';
   import { RotateCcw } from '@lucide/svelte';
   import { cavesFolder, checkCavesFolder, hasCavesFolder, pickFolder, proposedCavesFolder, setCavesFolder } from '../lib/caves-folder.svelte';
 
@@ -194,6 +195,7 @@
     found = null;
     elsewhere = false;
     proposing = null;
+    caveGroups.startIn = '';
     cave.newDialog = false;
   };
 </script>
