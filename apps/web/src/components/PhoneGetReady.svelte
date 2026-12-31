@@ -7,6 +7,7 @@
   import { untrack } from 'svelte';
   import { ArrowLeft, ArrowRight, Bluetooth, Check, Plus, Radio, RefreshCw, Search, Smartphone, TriangleAlert, X } from '@lucide/svelte';
   import CaveShelf from './CaveShelf.svelte';
+  import CaveFacts from './CaveFacts.svelte';
   import { engine } from '../lib/engine';
   import { cave, changed } from '../lib/cave.svelte';
   import { whoIsHere } from '../lib/identity';
@@ -182,12 +183,8 @@
         <button class:on={!caveMode.primary} onclick={() => setKept({ primary: false })}><Smartphone size={18} /> Joins</button>
       </div>
       {#if cave.hasCave && !picking}
-        <div class="card big">
-          <span class="lab">Cave</span>
-          <b>{cave.name || 'Untitled cave'}</b>
-          <span class="sub">{labels.length} stations · {trips.length} trips</span>
-          <button onclick={() => (picking = true)}>Another cave</button>
-        </div>
+        <CaveFacts />
+        <button class="other" onclick={() => (picking = true)}>Different Cave</button>
       {:else}
         <div class="shelf"><CaveShelf embedded /></div>
       {/if}
@@ -331,7 +328,7 @@
   .seg { display: flex; gap: var(--p-gap); }
   .seg button { flex: 1; min-height: var(--p-hit); }
   .card { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel); }
-  .card.big b { font-size: 20px; }
+  .other { flex: none; position: sticky; bottom: 0; margin-top: auto; min-height: var(--p-hit); background: #d92d20; border-color: #d92d20; color: #fff; font-weight: 600; } /* the theme's red is too pale under white words */
   .lab { font-size: var(--p-font-small); color: var(--muted); min-width: 72px; }
   .sub { font-size: var(--p-font-small); color: var(--muted); }
   .ok { color: var(--accent); }
