@@ -22,7 +22,10 @@ import { survey } from './survey.svelte';
 
 /** What the test last knew to be safely saved, kept so a run that is killed can be checked by the next one. */
 const KEPT_KEY = 'cavecad.selftest.inCave';
-interface Kept { id: string; shots: number; features: number; step: number; seed: number }
+interface Kept { id: string; shots: number; features: number; step: number; seed: number; ops: string[] }
+
+/** The stamp of every change in a list of ops (actor and clock: unique to each). */
+const stampsOf = (ops: string): Set<string> => new Set((JSON.parse(ops) as { stamp?: { actor: number; counter: number } }[]).map((o) => `${o.stamp?.actor}.${o.stamp?.counter}`));
 
 export interface FuzzReport {
   seed: number;
@@ -108,11 +111,14 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
   try {
     const left = JSON.parse(localStorage.getItem(KEPT_KEY) ?? 'null') as Kept | null;
     if (left && shelf.records.some((r) => r.id === left.id)) {
+      const file = await imageOf(left.id, true);
+      const there = file && 'image' in file ? stampsOf(engine.imageOps(file.image) ?? '[]') : new Set<string>();
+      const gone = (left.ops ?? []).filter((o) => !there.has(o));
       const said = await openKept(left.id);
       const shots = said ? 0 : shotsNow().size;
       const features = said ? 0 : drawnNow();
-      if (said || shots < left.shots || features < left.features) problem('killed run', `${said ?? ''} had ${left.shots} shots ${left.features} drawn, holds ${shots} and ${features}`);
-      else log(`in-cave: killed run at step ${left.step} (seed ${left.seed}) came back whole: ${shots} shots (saved ${left.shots}), ${features} drawn (saved ${left.features})`);
+      if (said || gone.length || !there.size) problem('killed run', `${said ?? ''} ${gone.length} of ${left.ops?.length} saved changes are gone; had ${left.shots} shots ${left.features} drawn, holds ${shots} and ${features}`);
+      else log(`in-cave: killed run at step ${left.step} (seed ${left.seed}) came back whole: all ${left.ops?.length} saved changes there, ${there.size - (left.ops?.length ?? 0)} made since; ${shots} shots (saved ${left.shots}), ${features} drawn (saved ${left.features})`);
       await live.disconnect();
       await flush();
     }
@@ -433,13 +439,12 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
     if (!kept || 'error' in kept) return problem('save', `cannot be read back: ${kept ? kept.error : 'nothing kept'}`);
     if (kept.earlier) problem('save', 'the newest copy is damaged');
     // every change the cave holds is in the save (the save also keeps the history the open cave has let go of)
-    const stamps = (ops: string) => new Set((JSON.parse(ops) as { stamp?: unknown }[]).map((o) => JSON.stringify(o.stamp ?? o)));
-    const there = stamps(engine.imageOps(kept.image) ?? '[]');
-    const unsaved = [...stamps(engine.syncSnapshot())].filter((o) => !there.has(o));
+    const there = stampsOf(engine.imageOps(kept.image) ?? '[]');
+    const unsaved = [...stampsOf(engine.syncSnapshot())].filter((o) => !there.has(o));
     if (unsaved.length) problem('save', `${unsaved.length} changes are not in the save: ${unsaved.slice(0, 3)}`);
     const damage = await checkKept(mine);
     if (damage) problem('save', `file check: ${damage.found}`);
-    localStorage.setItem(KEPT_KEY, JSON.stringify({ id: mine, shots: shotsNow().size, features: drawnNow(), step, seed } satisfies Kept));
+    localStorage.setItem(KEPT_KEY, JSON.stringify({ id: mine, shots: shotsNow().size, features: drawnNow(), step, seed, ops: [...there] } satisfies Kept));
     saves += 1;
     if (!reopen) return;
     const before = contents();
