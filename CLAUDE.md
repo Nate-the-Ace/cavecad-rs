@@ -96,6 +96,15 @@ trip's `TripScanAlign` map is read (older caves) and not written. Records are `S
 (`match|map`), so an app that is not updated still takes the edits: a new kind or field makes it drop the whole batch it
 arrives in. Never put things two people may edit at once into one map, list or JSON field.
 
+## Sketches on scan pages (Trim & Place)
+
+Spec `docs/superpowers/specs/2026-12-31-trim-and-place-design.md`. A sketch (`cave_scans::Sketch`) is a loop on a page with
+what it is, its stations, a section's wall, fit, turn, look and complete; each part is a `ScanTrim` record of its own with a
+marked view (`sketch|plan`, `pin|<sketch>`, ...), never a new kind or field. Scans placed before are listed as sketches and
+edited in the form they are kept in. Where a sketch goes is `cave_scans::stand` (placed, estimated from its page, waiting for
+stations, or needing something), always worked out, never stored. New sketches bend with `mls`; `rubber` (thin-plate) is only
+for old scans until the cave is switched. A waiting name is matched like a photo's and Bring in ties it (`tie_names`).
+
 ## In-cave survey and sketchpad
 
 Instruments, the survey session and the sketchpad's geometry are Rust (`cave-instrument`, `cave-session`, `cave-sketch`, doors in `cave-wasm/src/survey.rs`); the web app keeps only the Bluetooth transport and the screen. `npm run harness` in `apps/web` opens the real engine on a fresh cave for tapping through it with the simulator. The golden files in those crates were written by the OLD TypeScript (`tools/golden/gen_instrument_golden.mjs`, `gen_session_golden.mjs`, `gen_sketch_golden.mjs`); to regenerate them run the scripts against commit `6d3ced2`, which still has it. Do not format the whole workspace with `cargo fmt` (other crates are not rustfmt-clean): use `cargo fmt -p <crate>`.

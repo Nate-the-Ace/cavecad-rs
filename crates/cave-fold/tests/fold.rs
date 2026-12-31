@@ -1117,3 +1117,50 @@ fn shared_derived_ids_do_not_need_new_ids() {
     assert!(!p.needs_new_ids, "{p:?}");
     assert!(p.new_ids_note.is_empty());
 }
+
+/// A scan of theirs waiting for `A5` means their A5, even where this cave has an A5 of its own and theirs is renamed.
+#[test]
+fn names_waiting_on_their_sketches_are_tied_to_their_stations() {
+    use cave_scans::{PinAt, SketchKind, add_sketch, set_pin, sketch};
+    let (yours, mut theirs) = pitfall_pair();
+    let s = Id::from_name("their sketch");
+    let page = vec![[0.0, 0.0], [90.0, 0.0], [90.0, 90.0]];
+    theirs.edit(add_sketch(&theirs.doc, s, "p.png", page, Some(SketchKind::Plan), "").unwrap());
+    // named before their A5 was typed: written the way it was then
+    let pin = |x: f64, n: &str| cave_scans::Pin {
+        x,
+        y: 5.0,
+        at: PinAt::Name(n.into()),
+        seen: None,
+    };
+    let mut early = Document::new(theirs.doc.actor());
+    for op in theirs.doc.snapshot() {
+        early.apply(&op).unwrap();
+    }
+    let a5 = find(&theirs.doc, "A5").unwrap();
+    early
+        .edit(vec![Action::Remove {
+            id: a5,
+            kind: Kind::Station,
+        }])
+        .unwrap();
+    theirs.edit(set_pin(&early, s, pin(5.0, "A5")).unwrap());
+    theirs.edit(set_pin(&theirs.doc, s, pin(9.0, "Z40")).unwrap());
+
+    let mut doc = Document::new(yours.doc.actor());
+    for op in yours.doc.snapshot().iter().chain(&theirs.doc.snapshot()) {
+        doc.apply(op).unwrap();
+    }
+    let c = choices(vec![tie(&yours, &theirs, "A1", "A1")], "N");
+    doc.edit(bring_in_actions(&yours.doc, &theirs.doc, &c))
+        .unwrap();
+    let pins = sketch(&doc, s).unwrap().pins;
+    assert_eq!(pins.len(), 2);
+    assert!(pins.iter().any(|p| p.at == PinAt::Station(a5)));
+    assert_ne!(label(&doc, a5), "A5", "theirs took the prefix");
+    assert!(
+        pins.iter().any(|p| p.at == PinAt::Name("Z40".into())),
+        "a station nobody has keeps waiting"
+    );
+    assert!(again_actions(&doc, &doc, &theirs.doc, fold_id("cave-of-ana")).is_empty());
+}

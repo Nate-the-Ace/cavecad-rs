@@ -40,7 +40,12 @@ impl Default for Look {
 pub const MIN_OPACITY: f64 = 0.05;
 
 impl Look {
-    fn encode(&self) -> String {
+    /// Its numbers are in range.
+    pub(crate) fn sound(&self) -> bool {
+        (0.0..=1.0).contains(&self.strength) && (MIN_OPACITY..=1.0).contains(&self.opacity)
+    }
+
+    pub(crate) fn encode(&self) -> String {
         format!(
             "clean={};strength={:.2};opacity={:.2}",
             u8::from(self.clean),
@@ -50,7 +55,7 @@ impl Look {
     }
 
     /// Reads a kept look; anything it cannot read stays at the default (a newer build may add more).
-    fn decode(text: &str) -> Look {
+    pub(crate) fn decode(text: &str) -> Look {
         let mut l = Look::default();
         for part in text.split(';') {
             let Some((k, v)) = part.split_once('=') else {
@@ -109,11 +114,7 @@ pub fn set_look(
 ) -> Result<Vec<Action>, ScanError> {
     key_checked(view, path)?;
     let k = look_key(view, path).ok_or(ScanError::BadPath)?;
-    let ok = want.strength.is_finite()
-        && want.opacity.is_finite()
-        && (0.0..=1.0).contains(&want.strength)
-        && (MIN_OPACITY..=1.0).contains(&want.opacity);
-    if !ok {
+    if !want.sound() {
         return Err(ScanError::BadLook);
     }
     doc.entity(trip)

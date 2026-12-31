@@ -104,6 +104,11 @@ fn matched_stations(doc: &Document) -> BTreeMap<String, BTreeSet<Id>> {
             }
         }
     }
+    let names = crate::Names::of(doc);
+    for s in crate::sketches(doc).iter().filter(|s| s.older.is_none()) {
+        let set = out.entry(s.page.clone()).or_default();
+        set.extend(s.pins.iter().filter_map(|p| names.station(doc, &p.at)));
+    }
     out
 }
 
@@ -213,6 +218,7 @@ pub fn kept_pages(doc: &Document) -> Vec<String> {
             }
         }
     }
+    out.extend(crate::sketches(doc).into_iter().map(|s| s.page));
     out.into_iter().collect()
 }
 

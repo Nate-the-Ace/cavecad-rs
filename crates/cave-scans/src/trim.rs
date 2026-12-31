@@ -12,14 +12,14 @@ pub type Outline = Vec<[f64; 2]>;
 /// Most points an outline may have.
 pub const MAX_POINTS: usize = 600;
 
-fn encode(o: &Outline) -> String {
+pub(crate) fn encode(o: &Outline) -> String {
     o.iter()
         .map(|p| format!("{},{}", p[0], p[1]))
         .collect::<Vec<_>>()
         .join(";")
 }
 
-fn decode(text: &str) -> Option<Outline> {
+pub(crate) fn decode(text: &str) -> Option<Outline> {
     text.split(';')
         .map(|p| {
             let (x, y) = p.split_once(',')?;
@@ -37,6 +37,12 @@ fn area(o: &Outline) -> f64 {
         })
         .sum::<f64>()
         / 2.0
+}
+
+/// A closed shape with some area, on the scan, of no more than [`MAX_POINTS`] points.
+pub(crate) fn sound(o: &Outline) -> bool {
+    let on = |p: &[f64; 2]| p[0].is_finite() && p[1].is_finite() && p[0] >= 0.0 && p[1] >= 0.0;
+    (3..=MAX_POINTS).contains(&o.len()) && o.iter().all(on) && area(o).abs() >= 1.0
 }
 
 /// The stable id of the trim of a scan (or sketch piece) in a view on a trip. The same on every machine, so two people
@@ -85,12 +91,7 @@ pub fn set_trim(
     let now = trim(doc, trip, view, path);
     match want {
         Some(o) => {
-            if o.len() < 3
-                || o.len() > MAX_POINTS
-                || o.iter()
-                    .any(|p| !p[0].is_finite() || !p[1].is_finite() || p[0] < 0.0 || p[1] < 0.0)
-                || area(&o).abs() < 1.0
-            {
+            if !sound(&o) {
                 return Err(ScanError::BadOutline);
             }
             if now.as_ref() == Some(&o) {

@@ -10,7 +10,10 @@ mod align;
 mod hidden;
 mod look;
 mod marks;
+mod mls;
+mod place;
 mod records;
+mod sketch;
 mod trim;
 mod trips;
 
@@ -24,6 +27,13 @@ pub use hidden::{
 };
 pub use look::{LOOK_MARK, Look, MIN_OPACITY, look, set_look};
 pub use marks::{MAX_MARKS, MAX_NOTE, completed, note, scan_id, set_complete, set_note};
+pub use mls::{Mls, folded, mls};
+pub use place::{Bend, Frames, Need, Spot, Standing, State, predicted, same_drawing, stand};
+pub use sketch::{
+    MAX_NAME, Names, Older, Pin, PinAt, Side, Sketch, SketchKind, Wall, add_sketch, remove_pin,
+    remove_sketch, set_done, set_fit, set_kind, set_outline, set_pin, set_sketch_look, set_turn,
+    set_wall, sketch, sketches, sketches_on, tie_names,
+};
 pub use trim::{Outline, set_trim, simplify, trim, trim_id};
 pub use trips::{
     PageTrips, all_page_trips, hand_on, holder, holder_for, kept_pages, page_trips, pages_of_trip,
@@ -103,6 +113,8 @@ pub enum ScanError {
     BadView,
     /// A match names a station that is not in the cave.
     NoSuchStation,
+    /// There is no such sketch.
+    NoSuchSketch,
     /// The outline is not a closed shape with some area (three or more points, finite, on the scan).
     BadOutline,
     /// The path is empty, absolute, climbs out of the folder, or is otherwise not a plain relative path.
