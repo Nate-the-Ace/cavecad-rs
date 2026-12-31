@@ -49,7 +49,7 @@ import { planFrame } from '../lib/snap-types';
   import { engine, loadEngine, SCAN_LOOK_DEFAULT, type BandAxis, type ProfileScene, type RunInfo, type ScanPlacement } from '../lib/engine';
   import { drawScan } from '../lib/scan-draw';
   import { cleanScan, cleaned, givePoint, have, placedOutline, scanImage, scans, scansUnder, waitingForPoint } from '../lib/scans.svelte';
-  import { piecePath, scanRefId } from '../lib/scan-ref';
+  import { placedRef } from '../lib/scan-ref';
   import { drawScanOutline } from '../lib/scan-draw';
   import { CAPTURE } from '../lib/capture-build';
 
@@ -371,7 +371,7 @@ import { planFrame } from '../lib/snap-types';
         const look = sp.look ?? SCAN_LOOK_DEFAULT;
         const img = look.clean ? cleanScan(sp.path, look.strength, c.text, schedule) : scanImage(sp.path, schedule);
         if (img) drawScan(g, img, sp, { ox, oy, scale }, look.opacity);
-        if (cave.picks.some((pk) => pk.kind === 'scan' && pk.id === scanRefId({ trip: sp.trip, view: `profile:${cave.run}`, path: piecePath(sp.path, sp.piece) }))) {
+        if (cave.picks.some((pk) => pk.kind === 'scan' && pk.id === placedRef(sp, `profile:${cave.run}`))) {
           const outline = placedOutline(sp);
           if (outline) drawScanOutline(g, outline, { ox, oy, scale }, c.accent);
         }

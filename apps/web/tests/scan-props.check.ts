@@ -46,7 +46,7 @@ ok(trips.read(page('a/s.jpg', { trips: [], at: placed('rigid') })) === 'No trip'
 const fit = scanFitProp<S>(io, (s) => s.data.place);
 const scanS = (pl: Placement | null): S => ({ type: 'scan', id: 'x', data: { place: pl } });
 ok(!fit.applies(page('a/p.jpg')) && !fit.applies(scanS(placed(null))) && fit.applies(scanS(placed('rigid'))), 'Fit only with a placement that has matches');
-ok(fit.options!().map(([, l]) => l).join() === 'Rigid,Warp,Rubber' && fit.look === 'segmented', 'Rigid / Warp / Rubber as buttons');
+ok(fit.options!().map(([, l]) => l).join() === 'Rigid,Stretch,Rubber sheet' && fit.look === 'segmented', 'Rigid / Stretch / Rubber sheet as buttons');
 calls.length = 0;
 fit.write(scanS(placed('rigid')), 'warp');
 ok(calls.join() === 'mode t1:map:a/p.jpg=warp', 'Fit writes the placement');

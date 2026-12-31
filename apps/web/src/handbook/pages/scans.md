@@ -53,7 +53,7 @@ When a scan page is opened from its real place, CaveCAD asks once for the full p
 
 ### Fit style
 
-With matches made, **Fit** chooses how the page is fitted: **Rigid** keeps the scan's shape, **Warp** (stretch) takes out scanner stretch, and **Rubber** (rubber sheet) bends the scan so every match lands on its station. Warp needs three matches; with fewer the page is fitted rigid. Fit is in the Align bar here, and in the ribbon when the page or the scan under the Map is picked.
+With matches made, **Fit** chooses how the page is fitted: **Rigid** keeps the scan's shape, **Stretch** takes out scanner stretch, and **Rubber sheet** bends the scan so every match lands on its station. Stretch needs three matches; with fewer the page is fitted rigid. Fit is in the Align bar here, and in the ribbon when the page or the scan under the Map is picked.
 
 ### Change pages from the ribbon
 

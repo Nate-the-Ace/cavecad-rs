@@ -28,6 +28,7 @@ pub mod native;
 mod photos;
 mod sheet_passage;
 mod sheets;
+mod sketches;
 mod snap;
 mod style;
 mod survey;
@@ -4010,8 +4011,17 @@ pub fn scan_placements(view: &str, adjusted: bool) -> String {
             .into_iter()
             .map(|(id, _, at)| (id, at))
             .collect();
-        serde_json::to_string(&cave_scans::placements(doc, view, &positions))
-            .unwrap_or_else(|_| "[]".into())
+        let mut out: Vec<serde_json::Value> = cave_scans::placements(doc, view, &positions)
+            .iter()
+            .filter_map(|p| serde_json::to_value(p).ok())
+            .collect();
+        for s in sketches::drawn(doc, adjusted, |v| v == view)
+            .into_values()
+            .flatten()
+        {
+            out.extend(serde_json::to_value(s));
+        }
+        serde_json::to_string(&out).unwrap_or_else(|_| "[]".into())
     })
 }
 
@@ -4023,14 +4033,18 @@ pub fn scan_profile_placements(adjusted: bool) -> String {
     struct Out {
         run: String,
         axes: Vec<cave_scene::BandAxis>,
-        scans: Vec<cave_scans::Placed>,
+        scans: Vec<serde_json::Value>,
     }
     DOC.with(|d| {
         let slot = d.borrow();
         let Some(doc) = slot.as_ref() else {
             return "[]".into();
         };
-        let v: Vec<Out> = cave_scans::profile_runs(doc)
+        let mut drawn = sketches::drawn(doc, adjusted, |v| v.starts_with("profile:"));
+        let mut runs: std::collections::BTreeSet<String> =
+            cave_scans::profile_runs(doc).into_iter().collect();
+        runs.extend(drawn.keys().filter_map(|v| Some(v.strip_prefix("profile:")?.to_string())));
+        let v: Vec<Out> = runs
             .into_iter()
             .filter_map(|run| {
                 let axes = cave_scene::profile_axes(doc, &run, adjusted)?;
@@ -4038,7 +4052,15 @@ pub fn scan_profile_placements(adjusted: bool) -> String {
                     .iter()
                     .filter_map(|a| Some((a.id.parse().ok()?, (a.s, a.z))))
                     .collect();
-                let scans = cave_scans::placements(doc, &format!("profile:{run}"), &positions);
+                let view = format!("profile:{run}");
+                let mut scans: Vec<serde_json::Value> =
+                    cave_scans::placements(doc, &view, &positions)
+                        .iter()
+                        .filter_map(|p| serde_json::to_value(p).ok())
+                        .collect();
+                for s in drawn.remove(&view).unwrap_or_default() {
+                    scans.extend(serde_json::to_value(s));
+                }
                 (!scans.is_empty()).then_some(Out { run, axes, scans })
             })
             .collect();

@@ -105,6 +105,15 @@ edited in the form they are kept in. Where a sketch goes is `cave_scans::stand` 
 stations, or needing something), always worked out, never stored. New sketches bend with `mls`; `rubber` (thin-plate) is only
 for old scans until the cave is switched. A waiting name is matched like a photo's and Bring in ties it (`tie_names`).
 
+The panel is `panels/PlacePanel.svelte` (state and actions `lib/place.svelte.ts`, engine-free words `lib/place-words.ts`,
+drawing `lib/place-draw.ts`, page `components/PlacePage.svelte`, small view `components/PlaceResult.svelte`, tab
+`components/tabs/place-tab.ts`), desktop only. Doors are `cave-wasm/src/sketches.rs`, one Undo step each in scope `place`;
+`sketch_try` works out a drag and writes nothing. The Map, Profile and Cross Section get new sketches with the older scans
+from `scan_placements` / `scan_profile_placements`; `placedRef` (`lib/scan-ref.ts`) names either. A sketch's settings are
+registry subjects `sketch` (`lib/sketch-props.ts`). Checks: `npm run test:place`, `npm run test:placetwo` (two engines
+through the real server; `OLD_WASM=<folder>` adds an older app). Try it by hand: `npm run harness`, then
+`?work=pitfall&panel=place` or `?work=plumbline&panel=place`; `__page()` in the console draws a test page.
+
 ## In-cave survey and sketchpad
 
 Instruments, the survey session and the sketchpad's geometry are Rust (`cave-instrument`, `cave-session`, `cave-sketch`, doors in `cave-wasm/src/survey.rs`); the web app keeps only the Bluetooth transport and the screen. `npm run harness` in `apps/web` opens the real engine on a fresh cave for tapping through it with the simulator. The golden files in those crates were written by the OLD TypeScript (`tools/golden/gen_instrument_golden.mjs`, `gen_session_golden.mjs`, `gen_sketch_golden.mjs`); to regenerate them run the scripts against commit `6d3ced2`, which still has it. Do not format the whole workspace with `cargo fmt` (other crates are not rustfmt-clean): use `cargo fmt -p <crate>`.

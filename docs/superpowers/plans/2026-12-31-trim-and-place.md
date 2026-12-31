@@ -58,15 +58,15 @@ and its own commit. Tests are written first and seen to fail. Four pull requests
 
 ### Task 5: Doors
 **Files:** create `crates/cave-wasm/src/sketches.rs`; modify `apps/web/src/lib/engine.ts`.
-- [ ] One JSON door per task 3 function plus `sketch_list`, `sketch_states`, `sketch_preview` (a bend for a pin being dragged, nothing written). One Undo step each, scope `place` (add it to `Scope` in both places).
-- [ ] Port `twopeople.check.ts` to the real doors as `apps/web/tests/place-two.check.ts`: every case that passed in the proof, plus an un-updated engine taking the edits.
+- [x] One JSON door per task 3 function plus `sketch_list`, `sketch_states`, `sketch_preview` (a bend for a pin being dragged, nothing written). One Undo step each, scope `place` (add it to `Scope` in both places).
+- [x] Port `twopeople.check.ts` to the real doors as `apps/web/tests/place-two.check.ts`: every case that passed in the proof, plus an un-updated engine taking the edits.
 
 ### Task 6: The panel
 **Files:** create `apps/web/src/panels/PlacePanel.svelte`, `lib/place.svelte.ts`, `lib/place-draw.ts`, `components/tabs/place-tab.ts`; modify `lib/workspace.svelte.ts` (`PANELS`), `lib/function-catalog.ts`, `lib/run-function.ts`, `lib/property-defs.ts` (subject `sketch`: kind, fit, turn, done).
-- [ ] Build to the mockup: list, page, loop, card, name box, Complete, dragging, section wall, handle to turn, double warning, `PanelUndo`.
-- [ ] Ribbon tab: Pages, Sketch, List groups inside the fixed height. No helper text; lucide icons.
-- [ ] A drag bends a coarse grid, a fine one on release; under 16 ms a frame on a 6,000 pixel page.
-- [ ] Check in the browser on Pitfall Cave and Plumbline Pit, with the mockup beside it.
+- [x] Build to the mockup: list, page, loop, card, name box, Complete, dragging, section wall, handle to turn, double warning, `PanelUndo`.
+- [x] Ribbon tab: Pages, Sketch, List groups inside the fixed height. No helper text; lucide icons.
+- [x] A drag bends a coarse grid, a fine one on release; under 16 ms a frame on a 6,000 pixel page.
+- [x] Check in the browser on Pitfall Cave and Plumbline Pit, with the mockup beside it.
 
 ### Task 7: Working together, and Scans hands over
 **Files:** modify `lib/presence.svelte.ts`, `lib/presence-draw.ts`, `apps/server/src/presence.ts`, `panels/NotebookPanel.svelte`, `panels/ScansPanel.svelte`, the handbook.

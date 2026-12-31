@@ -317,6 +317,25 @@ pub(crate) fn cave_id() -> String {
     })
 }
 
+/// The name of each person the open cave knows, by id: the file's people table, and whoever is editing now.
+pub(crate) fn people() -> std::collections::BTreeMap<String, String> {
+    let named = |id: &str, name: &str, guest: &str| {
+        let n = if name.trim().is_empty() { guest } else { name };
+        (id.to_string(), n.trim().to_string())
+    };
+    LOG.with(|l| {
+        let l = l.borrow();
+        let mut out: std::collections::BTreeMap<String, String> = block_on(l.store.users())
+            .unwrap_or_default()
+            .into_iter()
+            .map(|u| named(&u.user_id, &u.name, &u.guest_name))
+            .collect();
+        let me = &l.identity;
+        out.extend([named(&me.user_id, &me.name, &me.guest_name)]);
+        out
+    })
+}
+
 /// The names of everyone who has edited the open cave: the file's people table, and whoever is editing now (written
 /// into the table only when the cave is saved). Only empty names are left out: a guest still called by the device
 /// ("Laptop", "Phone") is listed like anyone else (Nathan, 2026-12-11).

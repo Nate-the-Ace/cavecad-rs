@@ -48,7 +48,8 @@
   import { setActiveView } from '../lib/snapshot';
   import { cleanUrl, cleaned, have, mapUrl, refreshCavePages, scans } from '../lib/scans.svelte';
   import { room as caveRoom } from '../lib/room.svelte';
-  import { parseScanRef, piecePath, scanRefId } from '../lib/scan-ref';
+  import { sketchTitle } from '../lib/place-words';
+  import { SKETCH, parseScanRef, piecePath, placedRef } from '../lib/scan-ref';
   import { locateEntrance, entrancePick, pickEntrance, pickUndoable, surface, undoEntrancePick } from '../lib/surface.svelte';
   import { passageLog } from '../lib/passage-log';
   import { terrainSampler } from '../lib/terrain';
@@ -258,7 +259,7 @@
             .map((p) => {
               const look = p.look ?? SCAN_LOOK_DEFAULT;
               const named = piecePath(p.path, p.piece);
-              const ref = scanRefId({ trip: p.trip, view: 'map', path: named });
+              const ref = placedRef(p, 'map');
               const url = look.clean ? cleanUrl(p.path, look.strength, scanInk) : mapUrl(p.path);
               // a cleaned page gets its own key, so the view loads it as a new picture
               return url ? { key: `${p.trip}/${named}${look.clean ? `#clean${look.strength}${scanInk}` : ''}`, url, matrix: p.matrix, z: surveyZ, plane: planeFor(p.stations), height: heightFor(p.stations), opacity: look.opacity, trim: p.trim, warp: p.warp, ref, selected: pickedScans.has(ref) } : null;
@@ -268,7 +269,7 @@
         for (const p of placed) {
           if (!scanTripShown(p.trip) || !have(p.path)) continue;
           const look = p.look ?? SCAN_LOOK_DEFAULT;
-          const ref = scanRefId({ trip: p.trip, view: `profile:${run}`, path: piecePath(p.path, p.piece) });
+          const ref = placedRef(p, `profile:${run}`);
           const url = look.clean ? cleanUrl(p.path, look.strength, scanInk) : mapUrl(p.path);
           if (url) list.push({ key: `${ref}${look.clean ? `#clean${look.strength}${scanInk}` : ''}`, url, matrix: p.matrix, z: surveyZ, stand: axes, opacity: look.opacity, trim: p.trim, warp: p.warp, ref, selected: pickedScans.has(ref) });
         }
@@ -671,7 +672,7 @@
       // a placed scan lies under everything: picked when nothing else is there (Shift adds to the picked scans)
       ...view.scansAt(e.clientX, e.clientY).map((ref) => ({
         key: `scan:${ref}`,
-        label: `Scan ${(parseScanRef(ref)?.path ?? '').split('/').pop()?.replace(/\|#(\d+)$/, ' (sketch $1)')}`,
+        label: parseScanRef(ref)?.trip === SKETCH ? sketchTitle(engine.sketchList(cave.adjusted).find((k) => k.id === parseScanRef(ref)!.path) ?? { kind: null, names: [] }) : `Scan ${(parseScanRef(ref)?.path ?? '').split('/').pop()?.replace(/\|#(\d+)$/, ' (sketch $1)')}`,
         choose: () => pick('scan', ref),
         z: -Infinity,
       })),

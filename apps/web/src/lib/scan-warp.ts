@@ -2,8 +2,8 @@
 // exactly through every match. Here it is evaluated at the corners of a grid laid over the scan, and
 // the picture is drawn grid cell by grid cell (two triangles each), so it bends with the spline.
 
-/** The engine's spline (see `Tps` in cave-scans). */
-export interface Warp {
+/** The engine's spline (see `Tps` in cave-scans): scans placed before Trim & Place. */
+export interface Spline {
   origin: [number, number];
   scale: number;
   centers: [number, number][];
@@ -13,8 +13,48 @@ export interface Warp {
   ay: [number, number, number];
 }
 
+/** The bend a sketch takes (see `Mls` in cave-scans): spots on the scan and where each is in the view. */
+export interface Mls {
+  src: [number, number][];
+  dst: [number, number][];
+}
+
+export type Warp = Spline | Mls;
+
+/** `Mls::at` in cave-scans, line for line: every place takes its own move, turn and size, near spots counting most. */
+function mlsAt(w: Mls, px: number, py: number): [number, number] {
+  let near = Infinity;
+  let at = 0;
+  const d2 = w.src.map((s, i) => {
+    const d = (s[0] - px) ** 2 + (s[1] - py) ** 2;
+    if (d < near) [near, at] = [d, i];
+    return d;
+  });
+  if (near < 1e-12) return [w.dst[at][0], w.dst[at][1]];
+  let [k, sx, sy, dx, dy] = [0, 0, 0, 0, 0];
+  const weight = d2.map((d) => (near / d) ** 1.5);
+  weight.forEach((v, i) => {
+    k += v;
+    sx += v * w.src[i][0];
+    sy += v * w.src[i][1];
+    dx += v * w.dst[i][0];
+    dy += v * w.dst[i][1];
+  });
+  [sx, sy, dx, dy] = [sx / k, sy / k, dx / k, dy / k];
+  let [a, b, s2] = [0, 0, 0];
+  weight.forEach((v, i) => {
+    const [x, y, p, q] = [w.src[i][0] - sx, sy - w.src[i][1], w.dst[i][0] - dx, w.dst[i][1] - dy];
+    a += v * (x * p + y * q);
+    b += v * (x * q - y * p);
+    s2 += v * (x * x + y * y);
+  });
+  const [c, s, x, y] = [a / s2, b / s2, px - sx, sy - py];
+  return [dx + c * x - s * y, dy + s * x + c * y];
+}
+
 /** Where a scan pixel lands in the view (metres). */
 export function warpAt(w: Warp, px: number, py: number): [number, number] {
+  if ('src' in w) return mlsAt(w, px, py);
   const u = (px - w.origin[0]) / w.scale;
   const v = (py - w.origin[1]) / w.scale;
   let x = w.ax[0] + w.ax[1] * u + w.ax[2] * v;

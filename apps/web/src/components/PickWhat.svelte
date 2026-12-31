@@ -11,6 +11,8 @@
   import { noteMeta, noteTitle } from '../lib/voice-files';
   import type { TripData, MemberData } from '../lib/trip-props';
   import { scanWhat, viewWords, type ScanPageData } from '../lib/scan-props';
+  import { sketchTitle } from '../lib/place-words';
+  import type { ScanSketch } from '../lib/engine';
   import type { ScanSubject } from '../lib/property-defs';
   import type { HaloData } from '../lib/halo-props';
   import { gridName, ratioText, type FrameData, type GridData, type SheetData } from '../lib/sheet-props';
@@ -25,6 +27,7 @@
     for (const s of subjects) {
       if (s.type === 'photo') n[(s.data as PhotoInfo).seconds !== null ? 'clip' : 'photo'] += 1;
       else if (s.type === 'scanpage') n.page += 1;
+      else if (s.type === 'sketch') n.scan += 1;
       else n[s.type === 'station' || s.type === 'shot' || s.type === 'drawn' || s.type === 'voice' || s.type === 'trip' || s.type === 'member' || s.type === 'scan' || s.type === 'viewframe' || s.type === 'sectiongrid' || s.type === 'sheet' || s.type === 'layer' ? s.type : 'other'] += 1;
     }
     return n;
@@ -68,6 +71,8 @@
     {@const d = one.data as ScanPageData}
     <div class="row" title={d.path}><strong class="label">{d.path.slice(d.path.lastIndexOf('/') + 1)}</strong>{#if d.hidden}<span class="tag">hidden</span>{/if}</div>
     <div class="row muted">{d.at ? `${viewWords(d.at.ref.view)} · ${d.at.matches} matches` : 'Not placed'}</div>
+  {:else if one?.type === 'sketch'}
+    <div class="row"><strong class="label">{sketchTitle(one.data as ScanSketch)}</strong> <span class="muted">{(one.data as ScanSketch).page.split('/').pop()}</span></div>
   {:else if one?.type === 'scan'}
     <div class="row"><strong class="label">{scanWhat((one.data as ScanSubject['data']).ref)}</strong></div>
   {:else if one?.type === 'halo'}

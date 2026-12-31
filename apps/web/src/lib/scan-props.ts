@@ -1,7 +1,7 @@
 // A scan page's settings and a placement's fit and look as registry properties (spec 2026-12-14-trips-scans-registry
 // decisions 4 and 21 to 28): Complete and Hidden (one engine call for all the picked pages), read-only Trips (worked
 // out from the stations its spots are matched to, declutter item 14), Placed, Matches and Drift (one page); Fit (Rigid /
-// Warp / Rubber) and the look (Clean paper, Strength, Opacity) belong to a placement, the trip it is kept on, view and
+// Stretch / Rubber sheet) and the look (Clean paper, Strength, Opacity) belong to a placement, the trip it is kept on, view and
 // page: a placed scan is one, a page resolves one (`placementFor`). Engine-free (the engine comes in as `ScanIO`),
 // checked in tests/scan-props.check.ts.
 import type { Prop, Subject } from './properties';
@@ -66,8 +66,8 @@ export function scanWhat(r: ScanRef): string {
 
 const FIT: [string, string][] = [
   ['rigid', 'Rigid'],
-  ['warp', 'Warp'],
-  ['rubber', 'Rubber'],
+  ['warp', 'Stretch'],
+  ['rubber', 'Rubber sheet'],
 ];
 const percent = (v: number): string => `${Math.round(v * 100)}%`;
 
@@ -86,7 +86,7 @@ export function scanFitProp<S extends Subject>(io: ScanIO, place: (s: S) => Plac
       const p = place(s);
       return p ? io.setMode(p.ref.trip, p.ref.view, p.ref.path, String(v) as FitMode) : 'error: this page is not placed';
     },
-    hint: (subs) => (subs.some((s) => place(s)?.mode === 'warp' && place(s)!.matches < 3) ? { text: 'Warp needs three matches: it is fitted rigid until then.' } : null),
+    hint: (subs) => (subs.some((s) => place(s)?.mode === 'warp' && place(s)!.matches < 3) ? { text: 'Stretch needs three matches: it is fitted rigid until then.' } : null),
   };
 }
 
