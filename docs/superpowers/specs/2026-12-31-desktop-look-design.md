@@ -57,7 +57,10 @@ Each step is one commit that leaves the app whole.
 5. **Cave Shelf**: laid out as CaveStudio's shelf (`docs/prototypes/cave-shelf-mockup.html`), facts as cells (one component shared with
    `CaveFacts.svelte`). Layout and flow change here, at Nathan's request. Waits for his review of that mockup. The pictures need each
    trip's lines in the cave's summary (`crates/cave-shelf`), derived and never stored in the cave file.
-6. **Panels**, one at a time: Notebook, Layers, Profile, Cross Section, Scans, Stations, Symbols, Sheet, then the rest of `PANELS`.
+6. **Panels**, one at a time: Notebook, Layers, Profile, Cross Section, Stations, Symbols, Sheet, then the rest of `PANELS`.
+   Not Scans or Trim & Place: branch `feat/trim-place-engine` redraws them as one panel in this look
+   (`docs/prototypes/one-scans-panel-mockup.html` there, under review). That branch also checks every caller of `showPanel`
+   (`npm run test:panelsstayput`): add none here.
 
 The mockup's stylesheet (`docs/prototypes/tools/desktop-look/restyle.css`) is a sketch laid over the app with `!important`. It is a
 reference for sizes, not code to paste in: the rules go into each component's own styles, replacing what is there.
