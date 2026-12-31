@@ -11,6 +11,7 @@
   import PhonePeerSync from './PhonePeerSync.svelte';
   import PhoneTripStatus from './PhoneTripStatus.svelte';
   import { available as peerAvailable } from '../lib/peer-link.svelte';
+  import PadProps from './PadProps.svelte';
   import PadShelf from './PadShelf.svelte';
   import ProfilePanel from '../panels/ProfilePanel.svelte';
   import SectionPanel from '../panels/SectionPanel.svelte';
@@ -202,6 +203,8 @@
     </div>
   {/if}
 
+  <div class="props"><PadProps /></div>
+
   {#if padCave.media}
     {@const Media = MEDIA[padCave.media].panel}
     <button class="scrim dim" aria-label="Close" onclick={() => (padCave.media = '')}></button>
@@ -253,6 +256,9 @@
   .slot { flex: 1; min-height: 0; order: 1; position: relative; z-index: 0; }
   header { position: relative; z-index: 3; }
   .over, .tools, .menu, .scrim { z-index: 1; } /* over a laid-on view: `order` would put the slot on top */
+  /* the properties window's room: clear of the header, the view's buttons, the tools and the strip */
+  .pad > .props { position: absolute; left: 6px; right: calc(var(--rail) + 6px); top: calc(env(safe-area-inset-top) + 51px); bottom: calc(var(--strip) + env(safe-area-inset-bottom) + 6px); z-index: 1; pointer-events: none; opacity: 0; transition: opacity calc(var(--slide) / 2); }
+  .open > .props { opacity: 1; }
   .pane { position: absolute; inset: 0; visibility: hidden; }
   .pane.on { visibility: visible; pointer-events: auto; }
   .strip { flex: none; order: 3; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); transform: translateY(100%); transition: transform var(--slide) cubic-bezier(0.65, 0, 0.35, 1); }

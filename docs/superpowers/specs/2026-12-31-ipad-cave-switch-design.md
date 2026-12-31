@@ -193,3 +193,14 @@ X1's connection button stay round.
   close it. A row is chosen as the finger lifts, not by the click an iPad may never send.
 - A tap on a selected line's handle moves nothing and picks what is there; only a drag moves the point.
 - In the cave the small cross sections beside stations take no taps on the iPad either.
+
+## Properties window on the iPad (Nathan, 2026-12-31; `docs/prototypes/ipad-properties-mockup.html`)
+
+- In the cave only (`PadProps.svelte`); outside, the ribbon does this. It opens by itself with a selection and is away while a
+  drawing tool is armed.
+- It stays where it was last put (dragged by its bar): its place is kept as a share of the free room, so a turned iPad keeps it.
+  Once folded it stays folded. X lets go of the selection.
+- It shows the few settings changed often (`FEW` in `lib/pad-props.ts`) and the dots show all; both are the property registry
+  drawn by `CommonProps`. Shots can be corrected in it. A station has Photo, Clip and Note; drawn things have Delete.
+- It carries its own Undo and Redo: station and shot edits go to the survey's history, which the header's Undo (the view's) does
+  not reach.
