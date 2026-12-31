@@ -156,6 +156,9 @@
   let down: { x: number; y: number; view: typeof view; pan: boolean; grab: number | 'wall' | null; off: [number, number]; moved: boolean } | null = null;
   const fingers = new Map<number, { x: number; y: number }>();
   let pinch: { d: number; at: [number, number] } | null = null;
+  /** The pencil on the page, if one is: the hand resting beside it is not a second finger. */
+  let pen: number | null = null;
+  const palm = (e: PointerEvent) => pen !== null && e.pointerId !== pen;
 
   /** The point of the picked sketch under the pointer. */
   function grabAt([x, y]: [number, number], touch = false): number | 'wall' | null {
@@ -177,6 +180,13 @@
   function press(e: PointerEvent) {
     if (!place.size || e.button === 2) return;
     e.preventDefault();
+    if (palm(e)) return;
+    if (e.pointerType === 'pen') {
+      letGo();
+      fingers.clear();
+      pinch = null;
+      pen = e.pointerId;
+    }
     box?.closest<HTMLElement>('[data-panel]')?.focus({ preventScroll: true });
     svg!.setPointerCapture(e.pointerId);
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -191,6 +201,7 @@
     down = { x: e.clientX, y: e.clientY, view: { ...view }, pan: e.button === 1 || e.shiftKey || watching(), grab, off: [from[0] - p[0], from[1] - p[1]], moved: false };
   }
   function move(e: PointerEvent) {
+    if (palm(e)) return;
     const p = at(e);
     hover = p;
     if (fingers.has(e.pointerId)) fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -222,6 +233,8 @@
     } else loop = [...loop!, p];
   }
   function release(e: PointerEvent) {
+    if (palm(e)) return;
+    pen = null;
     fingers.delete(e.pointerId);
     if (pinch) {
       if (!fingers.size) pinch = null;
@@ -251,6 +264,15 @@
       }),
     );
     drag = null;
+  }
+  /** The tablet took the touch back (a resting palm, a system gesture): it is forgotten, or the next touch would count as
+   *  a second finger for good. */
+  function cancel(e: PointerEvent) {
+    if (palm(e)) return;
+    pen = null;
+    fingers.delete(e.pointerId);
+    if (!fingers.size) pinch = null;
+    letGo();
   }
   /** Drops whatever is half done with the pointer. */
   function letGo() {
@@ -403,7 +425,7 @@
     <embed class="pdf" src={scans.url} type="application/pdf" title={scans.selected} />
   {:else if url}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <svg bind:this={svg} viewBox="{(-w / 2) * z} {(-h / 2) * z} {w * z} {h * z}" class:grab={hot !== null} class:idle={watching()} onpointerdown={press} onpointermove={move} onpointerup={release} onpointercancel={letGo} onpointerleave={() => !down && (hover = null)} onwheel={wheel} oncontextmenu={(e) => e.preventDefault()}>
+    <svg bind:this={svg} viewBox="{(-w / 2) * z} {(-h / 2) * z} {w * z} {h * z}" class:grab={hot !== null} class:idle={watching()} onpointerdown={press} onpointermove={move} onpointerup={release} onpointercancel={cancel} onpointerleave={() => !down && (hover = null)} onwheel={wheel} oncontextmenu={(e) => e.preventDefault()}>
       <g transform="rotate({90 * turn}) translate({-view.x} {-view.y})">
         <image href={url} x="0" y="0" width={place.size?.w} height={place.size?.h} />
         {#each greyed as q (q.id)}<path d={path(loopOf(q))} class="grey" />{/each}
