@@ -129,6 +129,10 @@
     </div>
     <button class="test" onclick={() => (padCave.way = padCave.way === 'once' ? 'each' : 'once')} title={padCave.measured} aria-label="Test {padCave.way === 'once' ? 'A' : 'B'}">{padCave.way === 'once' ? 'A' : 'B'}</button>
     {/if}
+    <div class="steps">
+      <button disabled={!history.undo} onclick={undo} aria-label="Undo" title="Undo"><Undo2 size={24} /></button>
+      <button disabled={!history.redo} onclick={redo} aria-label="Redo" title="Redo"><Redo2 size={24} /></button>
+    </div>
     <CaveSwitch />
     <LinkButton />
     <UserMenu />
@@ -155,13 +159,12 @@
       </svg>
     </button>
     {/if}
-    {#if cave.tool}<button class="go" aria-label="Done" onclick={() => arm('')}><Check size={20} />{#if !icons} Done{:else if line} {line.label}{/if}</button>{/if}
   </div>
 
   {#if menu}<button class="scrim" aria-label="Close" onclick={() => (menu = '')}></button>{/if}
   <div class="tools" role="toolbar" aria-label="Drawing">
-    <button disabled={!history.undo} onclick={undo}><Undo2 size={24} /><span>Undo</span></button>
-    <button disabled={!history.redo} onclick={redo}><Redo2 size={24} /><span>Redo</span></button>
+    <!-- always there, so no tool moves when one is picked up -->
+    <button class="go" disabled={!cave.tool} onclick={() => arm('')}><Check size={24} /><span>Done</span></button>
     <button class:on={cave.tool === 'wall'} aria-pressed={cave.tool === 'wall'} onclick={() => arm('wall')}><Spline size={24} /><span>Wall</span></button>
     <button class:on={cave.tool === 'ledge'} aria-pressed={cave.tool === 'ledge'} onclick={() => arm('ledge')}><Minus size={24} /><span>Ledge</span></button>
     <button class:on={!!line || menu === 'lines'} aria-expanded={menu === 'lines'} onclick={() => (menu = menu === 'lines' ? '' : 'lines')}><Route size={24} /><span>{line?.label ?? 'Lines'}</span></button>
@@ -200,12 +203,15 @@
   .names input { box-sizing: border-box; height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
   .names .at { font-weight: 700; color: var(--text); }
   .names.past input { color: var(--warn); }
-  .back-to { margin-right: auto; height: 36px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--warn); border-radius: 6px; background: none; color: var(--warn); font-size: 18px; font-weight: 600; white-space: nowrap; }
+  .back-to { min-width: 0; overflow: hidden; height: 36px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--warn); border-radius: 6px; background: none; color: var(--warn); font-size: 18px; font-weight: 600; white-space: nowrap; }
   .views { display: flex; height: 36px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
   .views button { padding: 0 8px; border: 0; background: none; font-size: 17px; font-weight: 600; color: var(--muted); }
   .views button + button { border-left: 1px solid var(--line); }
   .views .on { color: var(--accent); background: var(--accent-bg); }
-  .test { margin-left: auto; height: 34px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 6px; background: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .steps { flex: none; display: flex; margin-left: auto; }
+  .steps button { width: 44px; height: 44px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
+  .steps button:disabled { opacity: 0.35; }
+  .test { height: 34px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 6px; background: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
   header > :global(.link), header > :global(.user) { flex: none; margin-left: -8px; } /* where the ribbon has them, so they stand still in the slide */
   header :global(.user .win) { top: calc(env(safe-area-inset-top) + 45px); max-height: calc(100vh - env(safe-area-inset-top) - 57px); }
   .slot { flex: 1; min-height: 0; order: 1; position: relative; z-index: 0; }
@@ -228,7 +234,6 @@
   .compass text { font-size: 10.5px; font-weight: 700; text-anchor: middle; fill: currentColor; }
   .compass .n { fill: var(--danger); }
   .compass .s { stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
-  .over .go { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
   .scrim { position: absolute; inset: 0; border: 0; background: none; }
 
   .tools { position: absolute; right: 0; top: calc(env(safe-area-inset-top) + 45px); width: var(--rail); display: flex; flex-direction: column; background: var(--panel); border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); }
@@ -238,6 +243,7 @@
   .tools canvas { width: 28px; height: 28px; }
   .tools button:disabled { opacity: 0.35; }
   .danger { color: var(--danger); }
+  .tools .go:enabled { background: var(--accent); color: var(--on-accent, #fff); }
   .tools .on, .menu .on { color: var(--accent); background: var(--accent-bg); box-shadow: inset 0 0 0 2px var(--accent); }
   .menu { position: absolute; right: var(--rail); top: calc(env(safe-area-inset-top) + 45px); display: flex; flex-direction: column; }
   .shelf { width: 340px; max-height: calc(100% - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 45px - var(--strip)); }
@@ -255,6 +261,7 @@
   @media (orientation: portrait) {
     .pad { --strip: calc(2 * var(--bar) + 2px); }
   }
+  @media (max-width: 900px) { .test { display: none; } }
   @media (orientation: portrait) and (min-width: 800px) {
     .icons { --strip: calc(var(--bar) + 1px); }
   }

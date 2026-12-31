@@ -222,6 +222,7 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
     }
     point(rnd() < 0.04 ? 'pointercancel' : 'pointerup', id, b, pen, el);
   };
+  const history = (n: number) => tap(document.querySelectorAll('.pad .steps button')[n]);
   const tool = (n: number) => tap(document.querySelectorAll('.pad .tools button')[n]);
 
   const typeLeg = async (good: boolean) => {
@@ -302,8 +303,8 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
       live.undoLast();
     }],
     ['draw', 14, async () => {
-      if (rnd() < 0.7) tool(pick([2, 3, 5]));
-      else if (tool(4)) {
+      if (rnd() < 0.7) tool(pick([1, 2, 4]));
+      else if (tool(3)) {
         await tick();
         const all = document.querySelectorAll('.pad .menu.lines button');
         if (all.length) tap(pick([...all]));
@@ -312,8 +313,8 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
       for (let i = int(1, 3); i > 0; i--) await press(spot(), spot(), rnd() < 0.6, int(2, 24));
     }],
     ['symbol', 9, async () => {
-      if (rnd() < 0.2) tool(6);
-      else if (tool(7)) {
+      if (rnd() < 0.2) tool(5);
+      else if (tool(6)) {
         await tick();
         const cats = [...document.querySelectorAll('.pad .shelf .cat')];
         if (cats.length) tap(pick(cats));
@@ -327,20 +328,20 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
     }],
     ['erase', 4, async () => {
       mayLoseDrawn = true;
-      tool(8);
+      tool(7);
       await tick();
       await press(spot(), spot(), rnd() < 0.5, 12);
     }],
     ['undo', 8, () => {
       mayLoseDrawn = true;
-      for (let i = int(1, 5); i > 0; i--) tool(0);
+      for (let i = int(1, 5); i > 0; i--) history(0);
     }],
     ['redo', 6, () => {
       mayLoseDrawn = true; // putting an erase back takes the drawing away again
-      for (let i = int(1, 5); i > 0; i--) tool(1);
+      for (let i = int(1, 5); i > 0; i--) history(1);
     }],
     ['latest', 4, () => tap((rnd() < 0.5 && $('.pad .ahead .next:last-child')) || $('.pad .back-to'))],
-    ['done', 4, () => tap($('.pad .over .go'))],
+    ['done', 4, () => tap($('.pad .tools .go'))],
     ['pinch', 8, async () => {
       const c = spot();
       const a = ++finger;
@@ -383,7 +384,7 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
         const el = document.elementFromPoint(p.x, p.y);
         // left alone: what opens the camera, the microphone, Bluetooth or the account, and the way out of the cave
         if (!el || el.closest('.switch, .user, .link, .cam, .note, .strip .act, [role="dialog"]:not(.shelf)')) continue;
-        if (el.closest('.tools')) mayLoseDrawn = true;
+        if (el.closest('.tools, .steps')) mayLoseDrawn = true;
         const id = ++finger;
         point('pointerdown', id, p, false, el);
         point('pointerup', id, p, false, el);

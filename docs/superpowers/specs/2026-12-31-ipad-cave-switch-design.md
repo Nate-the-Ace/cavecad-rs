@@ -130,3 +130,5 @@ The cave is entered in the installed app only: the switch is not on the website 
 - **A second finger is always a pinch**: it never picks up a cross section drawn on the Map.
 - **A shot with no trip open is held**, never dropped, and is accepted once a trip is open. The in-cave screen picks up the
   cave's trip whether or not the Notebook was opened.
+- **Done is the first cell of the tool dock**, always there and lit while a tool is on, so no tool moves; **Undo and Redo are
+  in the top bar** (Nathan). The A / B slide test shows lying down only.
