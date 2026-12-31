@@ -55,7 +55,7 @@ Each step is one commit that leaves the app whole.
 3. **Dock**: panel tabs, panel bars, the panel action buttons, the footer, the banners.
 4. **Shared pieces**: menus, windows and dialogs, `LengthField`, segmented choices, snap tiles, the user window and Settings.
 5. **Cave Shelf**: laid out as CaveStudio's shelf (`docs/prototypes/cave-shelf-mockup.html`), facts as cells (one component shared with
-   `CaveFacts.svelte`). Layout and flow change here, at Nathan's request. Waits for his review of that mockup. The pictures need each
+   `CaveFacts.svelte`). Layout and flow change here, at Nathan's request. The pictures need each
    trip's lines in the cave's summary (`crates/cave-shelf`), derived and never stored in the cave file.
 6. **Panels**, one at a time: Notebook, Layers, Profile, Cross Section, Stations, Symbols, Sheet, then the rest of `PANELS`.
    Not Scans or Trim & Place: branch `feat/trim-place-engine` redraws them as one panel in this look
@@ -64,6 +64,22 @@ Each step is one commit that leaves the app whole.
 
 The mockup's stylesheet (`docs/prototypes/tools/desktop-look/restyle.css`) is a sketch laid over the app with `!important`. It is a
 reference for sizes, not code to paste in: the rules go into each component's own styles, replacing what is there.
+
+## Cave Shelf (step 5)
+
+Nathan's picks on the mockup, 2026-12-31:
+
+- A cave's page shows its trips, as tiles or as today's table; no sheets. Pictures the first time, then the last choice (device setting).
+- The shelf comes up on All caves. "Open this window at startup" stays as it is.
+- **Groups of caves**: a person names them. New group is in the top bar on All caves; a group's name is changed in place (pencil, Enter or
+  clicking away keeps it, Escape does not); a cave moves by dragging its tile or row, or by the Group list in the bottom bar; an empty
+  group can be removed; New cave in a group puts the cave there; caves in none come last, under No group. With no groups there are no
+  headings. Samples are never in a group.
+- Whose groups they are is open. Proposed: the person's own, `cavecad.cavegroups`, following the account like `cavecad.styles`; the cave
+  file is not touched.
+
+Everything the shelf does today stays: search, the caves of other devices and shared caves (mixed in, with a sign), Trash, Repair and its
+notes, backups, an earlier version, bring-in, removal, the right-click menus, picking several trips for their settings.
 
 ## Limits
 

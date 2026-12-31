@@ -66,6 +66,8 @@ match but keep our CaveCAD style". Mockup: `../cave-shelf-mockup.html` (built by
   opens; one bar at the bottom that acts on what is picked; New as the last tile; search, sort, pictures or list along the top.
 - A tile is a trip where CaveStudio has a sheet. A cave deeper than it is wide is drawn from the side.
 - Kept from CaveCAD: the facts, the open ends, samples, Repair, favourites, the cave's menu, the words from `lib/where.ts`.
+- His picks on the page: a cave's page shows its trips only, no sheets; pictures the first time, then the last choice; the shelf comes up
+  on All caves; groups of caves that a person names (New group, rename, drag or pick to move, an empty group can be removed).
 - The phone's Caves tab (`PhoneShell`) and Get ready (`PhoneGetReady`) embed the same component: neither changes.
 
 ## Proposed tokens

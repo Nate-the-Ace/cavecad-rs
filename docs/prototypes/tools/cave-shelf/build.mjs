@@ -10,7 +10,7 @@ const icon = (name) => {
   const svg = Buffer.from(/base64,([^)]+)\)/.exec(src)[1], 'base64').toString();
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${/<svg[^>]*>([\s\S]*)<\/svg>/.exec(svg)[1].trim()}</svg>`;
 };
-const names = ['search', 'layout-grid', 'list', 'plus', 'import', 'x', 'star', 'cloud', 'users', 'triangle-alert', 'chevron-right', 'chevron-down', 'folder', 'archive', 'download', 'ellipsis', 'sliders-horizontal'];
+const names = ['search', 'layout-grid', 'list', 'plus', 'import', 'x', 'star', 'cloud', 'users', 'triangle-alert', 'chevron-right', 'chevron-down', 'folder', 'archive', 'download', 'ellipsis', 'sliders-horizontal', 'pencil', 'folder-plus'];
 const vars = (dark) => Object.entries(cssVars(DEFAULT, dark)).map(([k, v]) => `${k}:${v}`).join(';');
 const html = readFileSync(join(here, 'page.tmpl.html'), 'utf8')
   .replace('/*THEMES*/', () => `.t-dark{${vars(true)}}\n.t-light{${vars(false)}}`)

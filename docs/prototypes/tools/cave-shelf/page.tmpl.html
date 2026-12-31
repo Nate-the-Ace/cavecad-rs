@@ -65,20 +65,22 @@ button, input, select { font: inherit; color: inherit; }
 .ends button { height: calc(var(--row) + 4px); padding: 0 14px; border-left: 1px solid var(--line); font-weight: 600; font-size: calc(var(--fs) + 1px); white-space: nowrap; } .ends button:last-child { border-right: 1px solid var(--line); }
 .trouble { display: flex; align-items: center; gap: 8px; padding-left: 12px; height: var(--bar); border-bottom: 1px solid var(--line); color: var(--danger); font-weight: 600; } .trouble button { height: 100%; margin-left: auto; padding: 0 16px; border-left: 1px solid var(--line); font-weight: 600; color: var(--text); }
 .gn { display: flex; align-items: center; height: calc(var(--row) + 4px); padding: 0 12px; margin: 0; font-size: var(--fs); font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); background: var(--bg); }
+.gn button { width: calc(var(--row) + 4px); height: 100%; display: grid; place-items: center; padding: 0; color: var(--muted); } .gn button svg { width: 14px; height: 14px; }
+.gn input { height: 100%; width: 260px; margin-left: -12px; padding: 0 12px; border: 0; background: var(--field); font-weight: 600; font-size: inherit; color: var(--text); outline: 2px solid var(--accent); outline-offset: -2px; }
+.drop { outline: 2px solid var(--accent); outline-offset: -2px; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile), 1fr)); }
 .tl { position: relative; display: grid; grid-template: var(--pic) auto auto / minmax(0, 1fr) auto; column-gap: 8px; padding: 0 0 7px; text-align: left; border-right: 1px solid var(--line) !important; border-bottom: 1px solid var(--line) !important; cursor: pointer; }
 .tl:hover { background: var(--panel-2); }
 .tl.pick { background: var(--accent-bg); box-shadow: inset 0 0 0 2px var(--accent); }
 .tl .p { grid-column: 1 / -1; padding: 10px; display: grid; place-items: center; height: var(--pic); overflow: hidden; color: var(--dim); } .tl .p > svg.pl { width: 100%; height: calc(var(--pic) - 20px); }
-.tl b { padding-left: 12px; font-size: calc(var(--fs) + 2px); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tl .r { padding-right: 12px; font-size: calc(var(--fs) + 2px); font-weight: 700; font-variant-numeric: tabular-nums; }
+.tl b { padding-left: 12px; font-size: calc(var(--fs) + 1px); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tl .r { padding-right: 12px; font-size: calc(var(--fs) + 1px); font-weight: 700; font-variant-numeric: tabular-nums; }
 .tl small { padding: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .tl small.w { grid-column: 1 / -1; }
 .tl.add { grid-template: 1fr / 1fr; place-items: center; padding: 0; min-height: calc(var(--pic) + 48px); font-weight: 600; } .tl.add span { display: grid; justify-items: center; gap: 6px; } .tl.add svg { width: 22px; height: 22px; }
-.sheet svg.pl { width: 100%; height: 100%; min-height: 0; }
-.sheet { height: calc(var(--pic) - 20px); aspect-ratio: 1.4; padding: 8px; background: #fbfaf5; display: grid; place-items: center; color: #333; box-shadow: inset 0 0 0 5px #fbfaf5, inset 0 0 0 6px #999; }
 .app table { width: 100%; border-collapse: collapse; } .app th { text-align: left; font-weight: 400; font-size: 13px; color: var(--muted); background: var(--bg); } .app :is(th, td) { padding: 0 8px; height: calc(var(--row) + 4px); border-bottom: 1px solid var(--line); white-space: nowrap; } .app :is(th, td):first-child { padding-left: 12px; } .app td.n, .app th.n { text-align: right; font-variant-numeric: tabular-nums; }
 .app tbody tr { cursor: pointer; } .app tbody tr:hover { background: var(--panel-2); } .app tbody tr.pick { background: var(--accent-bg); outline: 2px solid var(--accent); outline-offset: -2px; } .app td:first-child { font-weight: 600; }
 .pad td { max-width: 128px; overflow: hidden; text-overflow: ellipsis; } .pad .opt { display: none; }
 .row { display: flex; align-items: center; gap: 6px; width: 100%; height: calc(var(--row) + 4px); padding: 0 12px; font-weight: 600; border-bottom: 1px solid var(--line) !important; }
+.even { table-layout: fixed; } .even th:nth-child(1) { width: 62px; } .even th.n { width: 90px; } .even .opt { width: 38%; }
 .lt { width: 60px; } .lt svg.pl { width: 46px; height: calc(var(--row)); display: block; color: var(--dim); }
 .foot .say { display: flex; align-items: center; gap: 8px; padding: 0 12px; min-width: 0; overflow: hidden; white-space: nowrap; } .foot .say b { font-size: calc(var(--fs) + 2px); }
 .pl .rest { stroke: currentColor; } .pl .it { stroke: var(--accent); } .pl .end { fill: var(--panel); stroke: var(--text); }
@@ -96,9 +98,10 @@ button, input, select { font: inherit; color: inherit; }
   <ul>
     <li>The shelf fills the window. It is the page CaveCAD opens on.</li>
     <li>Caves are tabs down the left, each with a drawing of its passage. The open one runs into the page beside it.</li>
-    <li>A cave's page shows its trips as pictures: the trip in blue, the rest of the cave behind it.</li>
+    <li>A cave's page shows its trips as pictures: that trip in blue, the rest of the cave behind it.</li>
     <li>Click picks, double-click opens. The bar at the bottom always acts on what is picked, and Open is always in the same corner.</li>
-    <li>New things are made where they will sit: the last tile is New trip, New sheet or New cave.</li>
+    <li>New things are made where they will sit: the last tile is New trip or New cave.</li>
+    <li>Groups of caves that you name. New group along the top; the pencil renames; drag a cave into another group, or pick the group in the bar at the bottom.</li>
     <li>Search, sort, pictures or list along the top. List is today's trip table.</li>
   </ul>
   <h2>What stays CaveCAD</h2>
@@ -107,19 +110,20 @@ button, input, select { font: inherit; color: inherit; }
     <li>The facts, the open ends and starting a trip from one, and everything in the cave's menu.</li>
     <li>A pit is drawn from the side, because from above it is only a dot. See Plumbline Pit.</li>
   </ul>
-  <h2>Questions</h2>
-  <div class="item" data-fb="sheets"><h3>1. Show the cave's sheets under its trips?</h3><p>Suggested: yes, so a sheet opens in one step. Click an answer to see it above.</p>
-    <div class="picks"><div data-choice="sheets" data-set="sheets:1">Trips and sheets</div><div data-choice="trips" data-set="sheets:">Trips only</div></div></div>
-  <div class="item" data-fb="view"><h3>2. Trips as pictures or as a list, the first time?</h3><p>Suggested: pictures. Your last choice is remembered.</p>
-    <div class="picks"><div data-choice="pictures" data-set="view:pics">Pictures</div><div data-choice="list" data-set="view:list">List</div></div></div>
-  <div class="item" data-fb="first"><h3>3. What is open when the shelf comes up?</h3><p>Suggested: the last cave you had open, because you most often carry on with it.</p>
-    <div class="picks"><div data-choice="last" data-set="at:pitfall">Your last cave</div><div data-choice="all" data-set="at:all">All caves</div></div></div>
-  <div class="item" data-fb="groups"><h3>4. Groups of caves that you name, as in CaveStudio?</h3><p>Suggested: not now. It is a new function, and stars and search do for a short list.</p>
-    <div class="picks"><div data-choice="no" data-set="groups:">Not now</div><div data-choice="yes" data-set="groups:1;at:all">Yes</div></div></div>
+  <h2>Decided</h2>
+  <ul>
+    <li>A cave's page shows its trips only, no sheets.</li>
+    <li>Pictures the first time. Your last choice is remembered.</li>
+    <li>The shelf comes up on All caves.</li>
+    <li>You name groups of caves.</li>
+  </ul>
+  <h2>Question</h2>
+  <div class="item" data-fb="whose"><h3>Whose groups are they?</h3><p>Suggested: yours alone, following your account to your other computers. Someone you share a cave with keeps their own groups.</p>
+    <div class="picks"><div data-choice="mine">Mine, on all my computers</div><div data-choice="shared">Part of the cave, the same for everyone</div></div></div>
 </main>
 <script>
 const CAVES = /*CAVES*/, I = /*ICONS*/;
-const S = { look: 'desk', theme: 'dark', stock: 'caves', at: 'pitfall', pick: '', from: '', view: 'pics', sort: 'Last opened', q: '', samples: false, sheets: '1', groups: '', stars: { stairstep: 1 } };
+const S = { look: 'desk', theme: 'dark', stock: 'caves', at: 'all', pick: '', from: '', view: 'pics', sort: 'Last opened', q: '', samples: false, groups: ['Kentucky', 'Club projects'], in: { pitfall: 'Kentucky', stairstep: 'Kentucky', fingerprint: 'Club projects' }, naming: '', stars: { stairstep: 1 } };
 const app = document.querySelector('#app'), esc = (t) => String(t).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`), ft = (m) => Math.round(m / 0.3048).toLocaleString('en-US') + ' ft';
 const sh = (o) => Object.assign({}, CAVES.find((c) => c.id === o.of), o);
 const mine = [
@@ -146,44 +150,49 @@ const signs = (c) => (c.hurt ? `<span class="bad" title="Damaged">${I['triangle-
 const star = (c) => (c.sample ? '' : `<button class="star ${S.stars[c.id] ? 'lit' : ''}" data-star="${c.id}" aria-label="Favourite ${esc(c.name)}" title="Favourite">${I.star}</button>`);
 const trips = (c) => `${c.sum.trips.length} trips`;
 const row = (c) => `<div class="cv ${S.at === c.id ? 'open' : ''}" role="tab" tabindex="0" aria-selected="${S.at === c.id}" data-at="${c.id}"><span class="t">${draw(c, null, 46, 38)}</span><span style="min-width:0"><b>${esc(c.name)}</b><small>${len(c)}, ${trips(c)}${c.open && S.stock !== 'first' ? ', open now' : ''}</small></span><span class="sg">${signs(c)}${star(c)}</span></div>`;
-const caveTile = (c) => `<button class="tl ${S.pick === c.id ? 'pick' : ''}" data-pick="${c.id}" data-go="${c.id}"><span class="p">${draw(c, null, 200, 112)}</span><b>${esc(c.name)}</b><span class="r">${len(c)}</span><small class="w">${trips(c)}, ${ft(c.sum.depth_m || 0)} deep${c.by ? ', ' + c.by : ''}</small></button>`;
+const caveTile = (c) => `<button class="tl ${S.pick === c.id ? 'pick' : ''}" ${c.sample ? '' : 'draggable="true"'} data-pick="${c.id}" data-go="${c.id}"><span class="p">${draw(c, null, 200, 112)}</span><b>${esc(c.name)}</b><span class="r">${len(c)}</span><small class="w">${trips(c)}, ${ft(c.sum.depth_m || 0)} deep${c.by ? ', ' + c.by : ''}</small></button>`;
 const add = (what, act, icon = 'plus') => `<button class="tl add" data-do="${act}"><span>${I[icon]}${what}</span></button>`;
-const cavesList = (L) => `<table><thead><tr><th></th><th>Cave</th><th class="n">Length</th><th class="n">Depth</th><th class="n">Trips</th><th class="opt">Kept</th></tr></thead><tbody>${L.map((c) => `<tr class="${S.pick === c.id ? 'pick' : ''}" data-pick="${c.id}" data-go="${c.id}"><td class="lt">${draw(c, null, 46, 26)}</td><td><b>${esc(c.name)}</b></td><td class="n">${len(c)}</td><td class="n">${ft(c.sum.depth_m || 0)}</td><td class="n">${c.sum.trips.length}</td><td class="opt">${esc(c.kept.split('.')[0])}</td></tr>`).join('')}</tbody></table>`;
-const group = (name, L, more = '') => (!L.length && !more ? '' : `<h2 class="gn">${name}</h2>` + (S.view === 'list' && L.length ? cavesList(L) : `<div class="tiles">${L.map(caveTile).join('')}${more}</div>`));
+const cavesList = (L) => `<table class="even"><thead><tr><th></th><th>Cave</th><th class="n">Length</th><th class="n">Depth</th><th class="n">Trips</th><th class="opt">Kept</th></tr></thead><tbody>${L.map((c) => `<tr class="${S.pick === c.id ? 'pick' : ''}" ${c.sample ? '' : 'draggable="true"'} data-pick="${c.id}" data-go="${c.id}"><td class="lt">${draw(c, null, 46, 26)}</td><td><b>${esc(c.name)}</b></td><td class="n">${len(c)}</td><td class="n">${ft(c.sum.depth_m || 0)}</td><td class="n">${c.sum.trips.length}</td><td class="opt">${esc(c.kept.split('.')[0])}</td></tr>`).join('')}</tbody></table>`;
+const row2 = `<button class="row" data-do="new">${I.plus}New cave</button>`;
+const heading = (g, L) => S.naming === g && g ? `<h2 class="gn"><input id="name" value="${esc(g)}" maxlength="60" aria-label="Group name"></h2>`
+  : `<h2 class="gn">${esc(g || 'No group')}${g ? `<button data-rename="${esc(g)}" aria-label="Rename ${esc(g)}" title="Rename">${I.pencil}</button>${L.length ? '' : `<button data-drop="${esc(g)}" aria-label="Remove ${esc(g)}" title="Remove this empty group">${I.x}</button>`}` : ''}</h2>`;
+const inside = (L, more) => (S.view === 'list' ? (L.length ? cavesList(L) : '') + (more ? row2 : '') : `<div class="tiles">${L.map(caveTile).join('')}${more}</div>`);
+const group = (name, L) => (L.length ? `<h2 class="gn">${name}</h2>${inside(L, '')}` : '');
 function allPage() {
-  const L = order(own().filter((c) => hit(c.name))), g = S.groups && L.length, first = add('New cave', 'new') + (L.length ? '' : add('Import file', 'import', 'import'));
-  return (g ? group('Kentucky', L.filter((c) => c.id !== 'fingerprint')) + group('Club projects', L.filter((c) => c.id === 'fingerprint'), S.view === 'pics' ? first : '') : group('Your caves', L, S.q ? '' : S.view === 'pics' || !L.length ? first : '')) + (S.samples || !own().length || S.q ? group('Samples', samples.filter((c) => hit(c.name))) : '');
+  const L = order(own().filter((c) => hit(c.name) || hit(S.in[c.id] || ''))), samp = S.samples || !own().length || S.q ? group('Samples', samples.filter((c) => hit(c.name))) : '';
+  if (!own().length) return `<h2 class="gn">Your caves</h2><div class="tiles">${add('New cave', 'new')}${add('Import file', 'import', 'import')}</div>` + samp;
+  const names = S.groups.length ? [...S.groups, ''] : [''];
+  return names.map((g) => [g, L.filter((c) => (S.groups.includes(S.in[c.id]) ? S.in[c.id] : '') === g)]).filter(([, l]) => l.length || !S.q)
+    .map(([g, l]) => `<section data-group="${esc(g)}">${S.groups.length ? heading(g, l) : ''}${inside(l, S.q ? '' : add('New cave', 'new'))}</section>`).join('') + samp;
 }
 function cavePage(c) {
   const f = [['Surveyed', len(c)], ['Stations', c.sum.stations], ['Trips', c.sum.trips.length], ['Depth', ft(c.sum.depth_m || 0)], ['Worst loop', c.sum.worst_percent === null ? 'none' : c.sum.worst_percent.toFixed(1) + '% off']];
   const T = c.sum.trips, from = S.from || '';
   const tile = (t) => `<button class="tl ${S.pick === 't' + t.index ? 'pick' : ''}" data-pick="t${t.index}" data-go="t${t.index}"><span class="p">${draw(c, t.index, 200, 112, t.ends)}</span><b>${esc(t.name)}</b><span class="r">${ft(t.length_m)}</span><small class="w">${t.shots} shots, ${esc(t.start)} to ${esc(t.end)}</small></button>`;
   const list = `<table><thead><tr><th></th><th>Trip</th><th class="n">Shots</th><th class="n">Length</th><th>From</th><th>To</th><th class="opt">Ends at</th></tr></thead><tbody>${T.map((t) => `<tr class="${S.pick === 't' + t.index ? 'pick' : ''}" data-pick="t${t.index}" data-go="t${t.index}"><td class="lt">${draw(c, t.index, 46, 26)}</td><td>${esc(t.name)}</td><td class="n">${t.shots}</td><td class="n">${ft(t.length_m)}</td><td>${esc(t.start)}</td><td>${esc(t.end)}</td><td class="opt">${esc(t.ends.join(', '))}</td></tr>`).join('')}</tbody></table>`;
-  const sheet = (n, i) => `<button class="tl ${S.pick === 'h' + i ? 'pick' : ''}" data-pick="h${i}" data-go="h${i}"><span class="p"><span class="sheet">${draw(i ? { ...c, lines: [c.lines[0]] } : c, null, 170, 100)}</span></span><b>${n}</b><span class="r"></span><small class="w">${i ? 'Letter' : 'Arch D'}</small></button>`;
   return `<div class="head"><h1>${esc(c.name)}</h1>${star(c)}<span class="sg">${signs(c)}</span><i class="move"></i><button data-do="copy">${I.download}Download a copy</button><button data-do="menu" aria-label="More" title="More">${I.ellipsis}</button></div>
     ${c.hurt ? `<div class="trouble">${I['triangle-alert']}This cave is damaged<button data-do="repair">Repair</button></div>` : ''}
     <div class="facts">${f.map(([n, v]) => `<div><small>${n}</small><b>${v}</b></div>`).join('')}</div>
     ${c.sum.ends.length ? `<div class="ends"><span>Open ends</span>${c.sum.ends.map((e) => `<button class="${from === e.station ? 'on' : ''}" data-from="${esc(e.station)}">${esc(e.station)}</button>`).join('')}</div>` : ''}
-    <h2 class="gn">Trips</h2>${S.view === 'list' ? list + `<button class="row" data-do="trip">${I.plus}New trip${from ? ' from ' + esc(from) : ''}</button>` : `<div class="tiles">${T.map(tile).join('')}${add(from ? 'New trip from ' + esc(from) : 'New trip', 'trip')}</div>`}
-    ${S.sheets && !c.sample ? `<h2 class="gn">Sheets</h2><div class="tiles">${sheet('Whole cave', 0)}${sheet('Entrance area', 1)}${add('New sheet', 'sheet')}</div>` : ''}`;
+    <h2 class="gn">Trips</h2>${S.view === 'list' ? list + `<button class="row" data-do="trip">${I.plus}New trip${from ? ' from ' + esc(from) : ''}</button>` : `<div class="tiles">${T.map(tile).join('')}${add(from ? 'New trip from ' + esc(from) : 'New trip', 'trip')}</div>`}`;
 }
 function foot() {
   const c = every().find((x) => x.id === (S.at === 'all' ? S.pick : S.at));
   if (!c) return own().length ? `<span class="say">${I.folder}<small>Documents/CaveCAD</small></span><i class="move"></i><button data-do="backup">${I.archive}Back up all caves</button>` : `<i class="move"></i>`;
-  const t = /^t\d/.test(S.pick) && c.sum.trips[+S.pick.slice(1)], h = /^h\d/.test(S.pick) && ['Whole cave', 'Entrance area'][+S.pick.slice(1)];
+  const t = /^t\d/.test(S.pick) && c.sum.trips[+S.pick.slice(1)];
   if (t) return `<span class="say"><b>${esc(t.name)}</b><small>${esc(c.name)}</small></span><i class="move"></i><button data-do="settings">${I['sliders-horizontal']}Trip settings</button><button class="go" data-do="open">Open at this trip</button>`;
-  if (h) return `<span class="say"><b>${h}</b><small>${esc(c.name)}</small></span><i class="move"></i><button class="go" data-do="open">Open this sheet</button>`;
-  return `<span class="say">${S.at === 'all' ? `<b>${esc(c.name)}</b>` : ''}<small>${esc(c.kept)}${c.saved ? ', ' + c.saved : ''}</small></span><i class="move"></i><button class="go" data-do="open">Open</button>`;
+  return `<span class="say">${S.at === 'all' ? `<b>${esc(c.name)}</b>` : ''}<small>${esc(c.kept)}${c.saved ? ', ' + c.saved : ''}</small></span><i class="move"></i>${c.sample || !S.groups.length ? '' : `<select id="ingroup" data-cave="${c.id}" aria-label="Group" title="Group"><option value="">No group</option>${S.groups.map((g) => `<option ${S.in[c.id] === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select>`}<button class="go" data-do="open">Open</button>`;
 }
 function render() {
   if (S.at !== 'all' && !every().some((c) => c.id === S.at)) S.at = 'all';
   const c = every().find((x) => x.id === S.at), tops = ['.rail', '.page'].map((q) => app.querySelector(q)?.scrollTop || 0), q = document.activeElement?.id === 'q' ? document.activeElement.selectionStart : null, L = order(own().filter((x) => hit(x.name))), open = S.samples || !own().length || S.at.startsWith('s:');
   app.className = `app t-${S.theme} ${S.look === 'pad' ? 'pad' : ''}`; app.style.colorScheme = S.theme;
-  app.innerHTML = `<div class="bar top"><label class="find">${I.search}<input id="q" placeholder="Search" aria-label="Search" value="${esc(S.q)}"></label><select id="sort" aria-label="Sort">${['Last opened', 'Name', 'Length'].map((n) => `<option ${n === S.sort ? 'selected' : ''}>${n}</option>`).join('')}</select><button data-view="pics" class="${S.view === 'pics' ? 'on' : ''}" aria-pressed="${S.view === 'pics'}" aria-label="Pictures" title="Pictures">${I['layout-grid']}</button><button data-view="list" class="${S.view === 'list' ? 'on' : ''}" aria-pressed="${S.view === 'list'}" aria-label="List" title="List">${I.list}</button><i class="move" style="border-left:1px solid var(--line)"></i><button data-do="new">${I.plus}New cave</button><button data-do="import">${I.import}Import file</button><button data-do="close" aria-label="Close" title="Back to the open cave">${I.x}</button><span style="border-left:1px solid var(--line);display:grid"><span class="me">DL</span></span></div>
+  app.innerHTML = `<div class="bar top"><label class="find">${I.search}<input id="q" placeholder="Search" aria-label="Search" value="${esc(S.q)}"></label><select id="sort" aria-label="Sort">${['Last opened', 'Name', 'Length'].map((n) => `<option ${n === S.sort ? 'selected' : ''}>${n}</option>`).join('')}</select><button data-view="pics" class="${S.view === 'pics' ? 'on' : ''}" aria-pressed="${S.view === 'pics'}" aria-label="Pictures" title="Pictures">${I['layout-grid']}</button><button data-view="list" class="${S.view === 'list' ? 'on' : ''}" aria-pressed="${S.view === 'list'}" aria-label="List" title="List">${I.list}</button><i class="move" style="border-left:1px solid var(--line)"></i>${c || !own().length ? '' : `<button data-do="group">${I['folder-plus']}<span class="opt">New group</span></button>`}${c ? `<button data-do="new">${I.plus}New cave</button>` : ''}<button data-do="import">${I.import}Import file</button><button data-do="close" aria-label="Close" title="Back to the open cave">${I.x}</button><span style="border-left:1px solid var(--line);display:grid"><span class="me">DL</span></span></div>
     <div class="mid"><div class="rail" role="tablist" aria-orientation="vertical"><div class="cv ${S.at === 'all' ? 'open' : ''}" role="tab" tabindex="0" data-at="all"><span class="t">${I['layout-grid']}</span><b>All caves</b><small style="padding-right:8px">${own().length || ''}</small></div>${L.map(row).join('')}<button class="fold" data-do="samples" aria-expanded="${open}">${I[open ? 'chevron-down' : 'chevron-right']}Samples</button>${open ? samples.filter((x) => hit(x.name)).map(row).join('') : ''}</div>
     <div class="page">${c ? cavePage(c) : allPage()}</div></div><div class="bar foot">${foot()}</div>`;
   app.querySelector('.rail').scrollTop = tops[0]; app.querySelector('.page').scrollTop = tops[1];
   if (q !== null) { const e = app.querySelector('#q'); e.focus(); e.setSelectionRange(q, q); }
+  if (S.naming) { const e = app.querySelector('#name'); if (e) { e.focus(); e.select(); } }
   document.querySelectorAll('.strip [data-k]').forEach((g) => g.querySelectorAll('button').forEach((b) => b.classList.toggle('on', S[g.dataset.k] === b.dataset.v)));
 }
 const turn = (id) => { S.at = id; S.pick = ''; const c = every().find((x) => x.id === id); S.from = c && c.sum.ends[0] ? c.sum.ends[0].station : ''; app.querySelector('.page').scrollTop = 0; render(); };
@@ -193,16 +202,25 @@ app.addEventListener('click', (e) => {
   if ((v = g('at'))) return turn(v);
   if ((v = g('view'))) { S.view = v; return render(); }
   if ((v = g('from'))) { S.from = S.from === v ? '' : v; return render(); }
+  if ((v = g('rename'))) { S.naming = v; return render(); }
+  if ((v = g('drop'))) { S.groups = S.groups.filter((n) => n !== v); return render(); }
+  if (g('do') === 'group') { let n = 'New group'; for (let i = 2; S.groups.includes(n); i++) n = 'New group ' + i; S.groups.push(n); S.naming = n; return render(); }
   if ((v = g('pick'))) { S.pick = v; const c = S.at === 'all' && every().find((x) => x.id === v); if (c) S.from = c.sum.ends[0]?.station || ''; return render(); }
   if (g('do') === 'samples') { S.samples = !S.samples; return render(); }
   if (!g('do') && S.pick && e.target.closest('.page')) { S.pick = ''; render(); }
 });
 // a double click on a cave's tile goes to its page here (in the app it opens the cave)
 app.addEventListener('dblclick', (e) => { const v = e.target.closest('[data-go]')?.dataset.go; if (v && S.at === 'all') turn(v); });
-app.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.dataset.at) turn(e.target.dataset.at); });
-app.addEventListener('input', (e) => { if (e.target.id === 'q') { S.q = e.target.value; render(); } if (e.target.id === 'sort') { S.sort = e.target.value; render(); } });
-document.querySelector('.strip').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { S[b.parentElement.dataset.k] = b.dataset.v; S.pick = ''; if (b.parentElement.dataset.k === 'stock') S.at = b.dataset.v === 'first' ? 'all' : 'pitfall'; render(); } });
-document.querySelectorAll('[data-set]').forEach((d) => d.addEventListener('click', () => { for (const p of d.dataset.set.split(';')) { const [k, v] = p.split(':'); S[k] = v; } S.pick = ''; render(); }));
+const rename = (to) => { const was = S.naming; S.naming = ''; to = to.trim(); if (was && to && to !== was) { S.groups = [...new Set(S.groups.map((n) => (n === was ? to : n)))]; for (const k in S.in) if (S.in[k] === was) S.in[k] = to; } render(); };
+app.addEventListener('focusout', (e) => { if (e.target.id === 'name' && S.naming) rename(e.target.value); });
+let held = '';
+app.addEventListener('dragstart', (e) => { held = e.target.closest('[data-pick]')?.dataset.pick || ''; });
+app.addEventListener('dragover', (e) => { const s = e.target.closest('[data-group]'); app.querySelectorAll('.drop').forEach((x) => x !== s && x.classList.remove('drop')); if (held && s) { e.preventDefault(); s.classList.add('drop'); } });
+app.addEventListener('drop', (e) => { const s = e.target.closest('[data-group]'); if (held && s) { e.preventDefault(); S.in[held] = s.dataset.group; } held = ''; render(); });
+app.addEventListener('dragend', () => { held = ''; app.querySelectorAll('.drop').forEach((x) => x.classList.remove('drop')); });
+app.addEventListener('keydown', (e) => { if (e.target.id === 'name') { if (e.key === 'Enter') rename(e.target.value); if (e.key === 'Escape') rename(''); return; } if (e.key === 'Enter' && e.target.dataset.at) turn(e.target.dataset.at); });
+app.addEventListener('input', (e) => { if (e.target.id === 'q') { S.q = e.target.value; render(); } if (e.target.id === 'ingroup') { S.in[e.target.dataset.cave] = e.target.value; render(); } if (e.target.id === 'sort') { S.sort = e.target.value; render(); } });
+document.querySelector('.strip').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { S[b.parentElement.dataset.k] = b.dataset.v; S.pick = ''; if (b.parentElement.dataset.k === 'stock') S.at = 'all'; render(); } });
 S.from = CAVES[0].sum.ends[0].station; render(); window.__S = S; window.__render = render;
 </script>
 <script src="tools/feedback.js" defer></script>
