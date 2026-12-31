@@ -119,7 +119,7 @@
   .pad { --tool: 52px; --rail: 68px; position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; pointer-events: none; color: var(--text); overflow: hidden; user-select: none; -webkit-user-select: none; }
   .pad > :not(.slot) { pointer-events: auto; }
   button { font: inherit; color: inherit; touch-action: manipulation; cursor: pointer; }
-  header { flex: none; order: 0; height: 44px; padding-top: env(safe-area-inset-top); display: flex; align-items: center; gap: 8px; padding-left: 6px; padding-right: 6px; background: var(--panel); border-bottom: 1px solid var(--line); transform: translateY(-100%); transition: transform var(--slide) cubic-bezier(0.65, 0, 0.35, 1); }
+  header { flex: none; order: 0; box-sizing: border-box; height: calc(45px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); display: flex; align-items: center; gap: 8px; padding-left: 6px; padding-right: 6px; background: var(--panel); border-bottom: 1px solid var(--line); transform: translateY(-100%); transition: transform var(--slide) cubic-bezier(0.65, 0, 0.35, 1); }
   .open header, .open .strip { transform: none; }
   .names { display: flex; align-items: center; color: var(--muted); }
   .names input { width: 3.4em; height: 40px; padding: 0 2px; border: 0; background: none; font: inherit; font-size: 24px; text-align: center; color: var(--muted); }

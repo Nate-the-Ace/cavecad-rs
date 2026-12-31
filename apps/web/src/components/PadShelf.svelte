@@ -18,7 +18,7 @@
   const groups = $derived([{ name: 'Faves', items: favoriteItems(symbols, symbolFavorites.keys) }, ...groupSymbols(symbols)].filter((g) => g.items.length));
   const used = $derived([DANGER, ...caveMode.picks.filter((k) => k !== DANGER)].map((k) => symbols.find((s) => s.key === k)).filter((s) => !!s).slice(0, cols));
   let picked = $state<string | null>(null);
-  const open = $derived(picked ?? groups[0]?.name ?? '');
+  const open = $derived(picked ?? (symbolFavorites.keys.length ? 'Faves' : 'Formations'));
 </script>
 
 {#snippet tile(s: SymbolDef)}
