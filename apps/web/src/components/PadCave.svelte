@@ -4,16 +4,20 @@
   // the live Map; the Profile and the Section are laid over it. Test build: A / B changes how the Map
   // is drawn while it slides.
   import { onDestroy, untrack } from 'svelte';
-  import { Check, ChevronRight, CornerDownLeft, Eraser, Footprints, Maximize, Minus, Redo2, Route, Shapes, Spline, TriangleAlert, Undo2, Pentagon } from '@lucide/svelte';
+  import { Check, ChevronRight, CornerDownLeft, Eraser, Footprints, Maximize, Minus, Redo2, Route, Shapes, Spline, TriangleAlert, Undo2, Pentagon, X } from '@lucide/svelte';
   import CaveSwitch from './CaveSwitch.svelte';
   import LinkButton from './LinkButton.svelte';
   import UserMenu from './UserMenu.svelte';
   import PhonePeerSync from './PhonePeerSync.svelte';
   import PhoneTripStatus from './PhoneTripStatus.svelte';
   import { available as peerAvailable } from '../lib/peer-link.svelte';
+  import PadProps from './PadProps.svelte';
   import PadShelf from './PadShelf.svelte';
   import ProfilePanel from '../panels/ProfilePanel.svelte';
   import SectionPanel from '../panels/SectionPanel.svelte';
+  import PhotosPanel from '../panels/PhotosPanel.svelte';
+  import VideosPanel from '../panels/VideosPanel.svelte';
+  import NotesPanel from '../panels/NotesPanel.svelte';
   import PhoneSectionAt from './PhoneSectionAt.svelte';
   import PhoneSurveyCard from './PhoneSurveyCard.svelte';
   import { SLIDE_MS, offerSlot, padCave, type PadView } from '../lib/pad-cave.svelte';
@@ -107,6 +111,10 @@
     void cave.version;
     return ready && padCave.view === 'profile' ? engine.profileRuns(cave.adjusted) : [];
   });
+  // a station's photos, videos and notes, over the drawing (a tap on its mark; showInCave in lib/pad-cave.svelte.ts)
+  const MEDIA = { photos: { name: 'Photos', panel: PhotosPanel }, videos: { name: 'Videos', panel: VideosPanel }, notes: { name: 'Notes', panel: NotesPanel } };
+  const at = $derived((void cave.version, cave.station ? (engine.stationDetail(cave.station, cave.adjusted)?.label ?? '') : ''));
+
   // a section drawn ahead of the survey is this screen's only: the dock's panel goes back to a station it has
   onDestroy(() => cave.station.startsWith('ahead:') && (cave.station = ''));
 
@@ -195,6 +203,17 @@
     </div>
   {/if}
 
+  <div class="props"><PadProps /></div>
+
+  {#if padCave.media}
+    {@const Media = MEDIA[padCave.media].panel}
+    <button class="scrim dim" aria-label="Close" onclick={() => (padCave.media = '')}></button>
+    <section class="media" aria-label={MEDIA[padCave.media].name}>
+      <div class="bar"><b>{MEDIA[padCave.media].name}{at ? ` at ${at}` : ''}</b><button onclick={() => (padCave.media = '')} aria-label="Close {MEDIA[padCave.media].name}"><X size={24} /></button></div>
+      <div class="body"><Media /></div>
+    </section>
+  {/if}
+
   <div class="status"><PhoneTripStatus /></div>
   <div class="strip"><PhoneSurveyCard strip {icons} {walls} /></div>
 </div>
@@ -203,7 +222,7 @@
   .back { position: fixed; inset: 0; z-index: 35; background: var(--panel-2); opacity: 0; transition: opacity var(--slide); }
   .back.open { opacity: 1; }
   /* over the lifted Map (40), under every sheet and window (60 and up) */
-  .pad { --tool: 52px; --rail: 68px; --bar: 48px; --strip: calc(var(--bar) + 1px); position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; pointer-events: none; color: var(--text); overflow: hidden; user-select: none; -webkit-user-select: none; }
+  .pad { --tool: 52px; --rail: 68px; --bar: 48px; --strip: calc(var(--bar) + 2px); position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; pointer-events: none; color: var(--text); overflow: hidden; user-select: none; -webkit-user-select: none; }
   .pad > :not(.slot) { pointer-events: auto; }
   button { font: inherit; color: inherit; touch-action: manipulation; cursor: pointer; }
   header { flex: none; order: 0; box-sizing: border-box; height: calc(45px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); display: flex; align-items: center; gap: 8px; padding-left: 6px; padding-right: 10px; background: var(--panel); border-bottom: 1px solid var(--line); transform: translateY(-100%); transition: transform var(--slide) cubic-bezier(0.65, 0, 0.35, 1); }
@@ -224,6 +243,12 @@
   .steps button:disabled { opacity: 0.35; }
   header { --p-row: 40px; --p-gap: 6px; --p-pad: 8px; --p-radius: 0px; --p-font-small: 16px; }
   .trip { flex: none; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 0; background: none; }
+  .media { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; width: min(560px, calc(100% - 24px)); height: min(720px, 80%); display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); box-sizing: border-box; user-select: text; -webkit-user-select: text; }
+  .scrim.dim { z-index: 2; background: rgba(0, 0, 0, 0.35); }
+  .media .bar { flex: none; display: flex; align-items: center; border-bottom: 1px solid var(--line); font-size: 18px; }
+  .media .bar b { flex: 1; min-width: 0; padding: 0 8px; }
+  .media .bar button { width: 48px; height: 44px; padding: 0; border: 0; border-left: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); display: grid; place-items: center; }
+  .media .body { flex: 1; min-height: 0; overflow: auto; }
   .status { --p-font-small: 16px; position: absolute; left: 0; right: 0; bottom: calc(var(--strip) + env(safe-area-inset-bottom)); z-index: 1; background: var(--panel); }
   .test { height: 34px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 0; background: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
   header > :global(.link), header > :global(.user) { flex: none; margin-left: -8px; } /* where the ribbon has them, so they stand still in the slide */
@@ -231,6 +256,9 @@
   .slot { flex: 1; min-height: 0; order: 1; position: relative; z-index: 0; }
   header { position: relative; z-index: 3; }
   .over, .tools, .menu, .scrim { z-index: 1; } /* over a laid-on view: `order` would put the slot on top */
+  /* the properties window's room: clear of the header, the view's buttons, the tools and the strip */
+  .pad > .props { position: absolute; left: 6px; right: calc(var(--rail) + 6px); top: calc(env(safe-area-inset-top) + 51px); bottom: calc(var(--strip) + env(safe-area-inset-bottom) + 6px); z-index: 1; pointer-events: none; opacity: 0; transition: opacity calc(var(--slide) / 2); }
+  .open > .props { opacity: 1; }
   .pane { position: absolute; inset: 0; visibility: hidden; }
   .pane.on { visibility: visible; pointer-events: auto; }
   .strip { flex: none; order: 3; background: var(--panel); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); transform: translateY(100%); transition: transform var(--slide) cubic-bezier(0.65, 0, 0.35, 1); }
@@ -273,10 +301,10 @@
 
   /* held upright the tools stay in the same dock (Nathan, 2026-12-31); only the strip takes a second row */
   @media (orientation: portrait) {
-    .pad:not(.one) { --strip: calc(2 * var(--bar) + 2px); }
+    .pad:not(.one) { --strip: calc(2 * var(--bar) + 3px); }
   }
   @media (max-width: 900px) { .test { display: none; } }
   @media (orientation: portrait) and (min-width: 800px) {
-    .pad.icons { --strip: calc(var(--bar) + 1px); }
+    .pad.icons { --strip: calc(var(--bar) + 2px); }
   }
 </style>

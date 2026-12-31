@@ -29,6 +29,7 @@ import ScansPanel from '../panels/ScansPanel.svelte';
 import PhotosPanel from '../panels/PhotosPanel.svelte';
 import VideosPanel from '../panels/VideosPanel.svelte';
 import NotesPanel from '../panels/NotesPanel.svelte';
+import { showInCave } from './pad-cave.svelte';
 import CaversPanel from '../panels/CaversPanel.svelte';
 import SurveyPanel from '../panels/SurveyPanel.svelte';
 import PatternsPanel from '../panels/PatternsPanel.svelte';
@@ -443,6 +444,7 @@ export function showPanel(id: string) {
   if (fate === 'later') return whenPhaseKnown(() => showPanel(id)); // asked before the account answered: waits for it
   if (fate === 'never') return; // member-only panels never open for a free user
   if (phone.on && showPhoneTab(id)) return; // the phone shows one panel at a time
+  if (showInCave(id)) return; // the iPad in the cave: the Map stays
   if (!api) return;
   const existing = api.getPanel(id);
   if (existing) existing.api.setActive();

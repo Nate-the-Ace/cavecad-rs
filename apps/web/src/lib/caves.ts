@@ -323,6 +323,24 @@ export async function openFromServer(roomId: string): Promise<'waiting' | string
   return null;
 }
 
+/**
+ * Opens a cave another phone just sent over Bluetooth (its file, one this shelf does not keep) and keeps it on this shelf.
+ * A sentence when it could not, or null.
+ */
+export async function openFromPeer(bytes: Uint8Array): Promise<string | null> {
+  await flush();
+  if (!await confirmDiscard()) return null;
+  const bundle = await unpack(bytes).catch(() => null);
+  if (!bundle) return 'The cave did not arrive whole. Try again.';
+  if ('error' in bundle) return bundle.error;
+  const opened = openImage(bundle);
+  if (typeof opened === 'string') return opened;
+  shelf.currentId = '';
+  landed(engine.shelfSummary()?.name ?? 'Cave');
+  if (!(await storeOpenCave())) return shelf.problem || `The cave opened but ${keeper()} would not keep it.`;
+  return null;
+}
+
 /** A cave's history as the server keeps it, each entry with its number and a few words on what it changed. */
 export type CaveHistory = {
   entries: { number: number; what: string }[];

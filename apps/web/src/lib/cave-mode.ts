@@ -135,6 +135,8 @@ export const viewsOf = (draws: readonly Draw[]): Draw[] => (draws.length ? [...d
 
 /** How long End trip is held before it ends (a bump never ends it). */
 export const HOLD_MS = 1200;
+/** How long Out of cave | In cave is held before it switches: a tap never does (Nathan, 2026-12-31). */
+export const SWITCH_HOLD_MS = 600;
 
 /** The Danger symbol (spec decision 22): pinned first in Symbols, marked by any phone. */
 export const DANGER = 'sym-danger';

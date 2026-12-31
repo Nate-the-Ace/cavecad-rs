@@ -21,7 +21,7 @@ function reach(l: { points: Pt[]; closed?: boolean; kind?: string; text?: string
 }
 
 /** The marks that dress a shaped line, as polylines in the view's own coordinates (none for a plain line). */
-export type OrnamentOf = (l: { points: Pt[]; closed?: boolean; kind?: string; id?: string }) => Pt[][];
+export type OrnamentOf = (l: { points: Pt[]; closed?: boolean; kind?: string; id?: string; style?: string }) => Pt[][];
 
 /**
  * The topmost line at a point: a line, symbol or area's edge within reach first (topmost wins), then any area the point is

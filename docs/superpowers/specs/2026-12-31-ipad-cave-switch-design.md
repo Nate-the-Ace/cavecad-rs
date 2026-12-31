@@ -120,6 +120,8 @@ Button text can be switched there, in Options > Display, without leaving the cav
 
 The cave is entered in the installed app only: the switch is not on the website (Nathan, 2026-12-31).
 
+The switch is **held** (0.6 s, the side fills while held), both ways: a tap switches nothing (Nathan, 2026-12-31).
+
 ## After the first test in hand (Nathan, 2026-12-31)
 
 - **Views**: Plan | Profile | Section in the header, one at a time. Profile and Section are the dock's own panels laid over
@@ -135,7 +137,7 @@ The cave is entered in the installed app only: the switch is not on the website 
 
 ## Trip, roles and sync on the iPad (2026-12-31)
 
-Get ready (the phone's, `PhoneGetReady.svelte`) opens in a box when the switch is tapped to go in: at Cave the first time, at
+Get ready (the phone's, `PhoneGetReady.svelte`) opens in a box when the switch is held to go in: at Cave the first time, at
 Check once this iPad was set up for a trip of the open cave. The footprints button in the header opens it again for the trip
 and team, and the sync button beside it is the phone's own sheet. Status lines (sync stop due, apart, who changed a shot)
 stand just above the strip. The iPad opens on the first view its holder draws; the other views stay open and drawable.
@@ -154,3 +156,51 @@ strip is one row held upright too.
 "The plan profile and section tabs just look like buttons, make them rectangular tabs that tie into the canvas below. Sharp
 corners on these controls, make that a design rule from now on." The rule is in CLAUDE.md (Interface rules). The avatar and the
 X1's connection button stay round.
+
+## Windows, and the dock while in the cave (Nathan, 2026-12-31)
+
+- In the cave the Map on screen is the dock's own, so **no panel may come to the front of the dock**: where they are tabs of
+  one group that puts the Map away and the drawing goes blank. `showPanel` asks `showInCave` first. A tap on a station's
+  camera or microphone mark opens its Photos, Videos or Notes in a window over the drawing.
+- **Windows stand in the middle of the iPad's screen**: the one after a photo or clip, a voice note's, a station's photos,
+  Sync, Get ready (`lib/centered.ts`). They stay above the on-screen keyboard. The phone keeps its sheets at the bottom.
+
+## A phone with no cave open looks for a trip (Nathan, 2026-12-31)
+
+- On the phone's Caves screen with no cave open the app listens for trips by itself (`NearbyTrips.svelte`, `lookForTrips`) and
+  stops when a cave is opened or the app is put away. Each trip it hears is a row (cave, trip, who has the X1) with **Join**.
+- Join opens the cave this phone has. When it has none, **the person at the X1 device is asked** and only their yes sends the
+  cave file over Bluetooth (without scans); then Get ready opens at Phones and the sync brings the rest.
+- Two copies are one cave when their file ids **or their account (room) ids** agree: a cave fetched from the account gets a file
+  id of its own on every device, so the file id alone refused them.
+- A device is heard only while its **Add phones** is open.
+
+## Roles change during the trip (Nathan, 2026-12-31)
+
+- The Phone sync window has a row per device (`PhoneRole.svelte`): who holds it, and Plan / Profile / Section. The X1 device
+  sets every linked phone's and its own, and can add a caver; a phone sets only its own.
+- What a caver draws is in the cave (`MemberDraws`); who holds a phone is that phone's own, so the hub sends it (`hold`) and
+  the phone's pings say who holds it. The phone waits for the caver to arrive before it takes the hold.
+- A role change at the X1 device runs a Sync by itself. The phone's views and tools follow at once, and a line says the new
+  part for a few seconds. The iPad always has every view and tool, whatever its holder draws.
+- Moving the X1 to another device is not part of this.
+
+## Picking among stacked things by touch (Nathan, 2026-12-31)
+
+- A tap on a station with a line through it picks the station (a line can be tapped anywhere along itself); the list offers
+  the rest. By touch a choice **moves** the selection: the other stacked things are let go.
+- The list stays open while its rows still exist (`alive`, `recheck` in `lib/cycle.svelte.ts`): shots, saves and syncs used to
+  close it. A row is chosen as the finger lifts, not by the click an iPad may never send.
+- A tap on a selected line's handle moves nothing and picks what is there; only a drag moves the point.
+- In the cave the small cross sections beside stations take no taps on the iPad either.
+
+## Properties window on the iPad (Nathan, 2026-12-31; `docs/prototypes/ipad-properties-mockup.html`)
+
+- In the cave only (`PadProps.svelte`); outside, the ribbon does this. It opens by itself with a selection and is away while a
+  drawing tool is armed.
+- It stays where it was last put (dragged by its bar): its place is kept as a share of the free room, so a turned iPad keeps it.
+  Once folded it stays folded. X lets go of the selection.
+- It shows the few settings changed often (`FEW` in `lib/pad-props.ts`) and the dots show all; both are the property registry
+  drawn by `CommonProps`. Shots can be corrected in it. A station has Photo, Clip and Note; drawn things have Delete.
+- It carries its own Undo and Redo: station and shot edits go to the survey's history, which the header's Undo (the view's) does
+  not reach.

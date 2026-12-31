@@ -4,13 +4,15 @@
   // - A sync stop due (every 30 minutes): on the X1 phone "Sync stop due · 30 min since A12" with Sync; on another phone
   //   "Sync stop due · find Nathan".
   // - Apart, quietly in grey: "Apart · last synced 17:33 · syncs when you meet".
+  // - This phone's holder or what they draw was changed: "Ari · Profile", for a few seconds.
   // - A meeting: what came across ("Synced with Ari · 12 in, 3 out"), for a few seconds.
   import { onDestroy, untrack } from 'svelte';
   import { RefreshCw } from '@lucide/svelte';
   import { peer, syncPeers, available as peerAvailable } from '../lib/peer-link.svelte';
   import { survey } from '../lib/survey.svelte';
-  import { caveMode } from '../lib/cave-mode.svelte';
-  import { clockText, minutesSince } from '../lib/cave-mode';
+  import { cave } from '../lib/cave.svelte';
+  import { caveMode, crew } from '../lib/cave-mode.svelte';
+  import { clockText, DRAW_NAME, minutesSince } from '../lib/cave-mode';
   import { syncStop, loadSyncStop, fullSync, due } from '../lib/sync-stop.svelte';
   import { flags, lookAt, revert, keepChange, shotAt } from '../lib/shot-review.svelte';
 
@@ -46,6 +48,25 @@
   });
   onDestroy(() => clearTimeout(metTimer));
 
+  // what this phone does changed mid-trip (the X1 device can set it): said for a while
+  let part = $state('');
+  let partTimer: ReturnType<typeof setTimeout> | undefined;
+  let was: string | null = null; // null until first read
+  $effect(() => {
+    void cave.version;
+    const me = crew(caveMode.trip).find((m) => m.caver === caveMode.holder);
+    const text = me ? `${me.name} · ${me.draws.length ? me.draws.map((d) => DRAW_NAME[d]).join(' · ') : 'Photos and notes'}` : '';
+    untrack(() => {
+      if (was !== null && text && text !== was) {
+        part = text;
+        clearTimeout(partTimer);
+        partTimer = setTimeout(() => (part = ''), 8000);
+      }
+      was = text;
+    });
+  });
+  onDestroy(() => clearTimeout(partTimer));
+
   const radio = peerAvailable();
   const linked = $derived(peer.links.length > 0);
   const hub = $derived(peer.links.find((l) => l.role === 'hub')?.name ?? peer.links[0]?.name ?? '');
@@ -77,6 +98,7 @@
       {/if}
     </div>
   {/if}
+  {#if part}<div class="row flag"><span>{part}</span></div>{/if}
   {#if met}
     <div class="row quiet">{met}</div>
   {:else if radio && peer.mode !== 'off' && !linked}

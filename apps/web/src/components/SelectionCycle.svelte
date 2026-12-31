@@ -1,18 +1,26 @@
 <script lang="ts">
   // The selection cycling list (lib/cycle.svelte.ts): beside the pointer after a click on stacked things, the topmost lit.
   // Passing over a row selects it for a look; clicking it keeps it. Arrow keys or Tab move, Enter keeps, Escape or a
-  // press anywhere else closes (keeping what is selected). The view under it keeps the keyboard, so Delete still works.
+  // press anywhere else closes (keeping what is selected). A finger or pencil chooses as it lifts off a row: it has no
+  // passing over, and an iPad may never send the click (lifting is also "leaving", which used to put the first one back). The view under it keeps the keyboard, so Delete still works.
+  import { untrack } from 'svelte';
   import { cave } from '../lib/cave.svelte';
-  import { acceptRow, backToChosen, closeCycle, cycle, lightRow, setCycling } from '../lib/cycle.svelte';
+  import { acceptRow, backToChosen, closeCycle, cycle, lightRow, recheck, setCycling } from '../lib/cycle.svelte';
 
   let box = $state<HTMLDivElement>();
   let w = $state(0);
   let h = $state(0);
 
-  // an edit (an undo, a delete) closes it: a row could name something that is gone
+  // an edit that takes a row's thing away (an undo, a delete) closes it
   $effect(() => {
-    if (cycle.open && cave.version !== cycle.version) closeCycle();
+    if (cycle.open && cave.version !== cycle.version) untrack(recheck);
   });
+
+  const mouse = (e: PointerEvent) => e.pointerType === 'mouse';
+  function take(i: number) {
+    lightRow(i, true);
+    closeCycle();
+  }
 
   function keys(e: KeyboardEvent) {
     if (!cycle.open) return;
@@ -63,7 +71,9 @@
     bind:offsetWidth={w}
     bind:offsetHeight={h}
     style="left: {Math.max(4, Math.min(cycle.x + 14, innerWidth - w - 4))}px; top: {Math.max(4, Math.min(cycle.y + 10, innerHeight - h - 4))}px"
-    onpointerleave={backToChosen}
+    class:touch={cycle.touch}
+    onpointerleave={(e) => mouse(e) && backToChosen()}
+    ontouchend={(e) => !(e.target as Element).closest('.off') && e.cancelable && e.preventDefault()}
     oncontextmenu={(e) => e.preventDefault()}
   >
     <div class="head"><span>{cycle.items.length} here</span><button class="off" title="Stop listing stacked things after a click (switch it back on from a right click on empty space in a view)" onclick={() => setCycling(false)}>Turn off</button></div>
@@ -72,11 +82,9 @@
         role="option"
         aria-selected={i === cycle.index}
         class:lit={i === cycle.index}
-        onpointerenter={() => lightRow(i)}
-        onclick={() => {
-          lightRow(i, true);
-          closeCycle();
-        }}
+        onpointerenter={(e) => mouse(e) && lightRow(i)}
+        onpointerup={(e) => !mouse(e) && take(i)}
+        onclick={() => take(i)}
       >
         <kbd>{i + 1}</kbd><span class="label">{it.label}</span>{#if it.detail}<span class="detail">{it.detail}</span>{/if}
       </button>
@@ -91,6 +99,13 @@
   .off:hover { color: var(--text); }
   button[role='option'] { display: flex; align-items: baseline; gap: 8px; font: inherit; text-align: left; padding: 5px 10px 5px 6px; border: 0; border-radius: var(--sq, 4px); background: none; color: var(--text); cursor: pointer; }
   button[role='option'].lit { background: var(--panel-2); }
+  .touch button[role='option'] { min-height: 44px; align-items: center; font-size: 17px; border-radius: 0; }
+  .touch .detail { font-size: 14px; }
+  .touch kbd { display: none; }
+  .touch .off { min-height: 32px; font-size: 13px; }
+  .touch.cycle { border-radius: 0; }
+  .touch button[role='option'].lit { background: var(--accent); color: var(--on-accent, #fff); }
+  .touch .lit .detail { color: inherit; }
   kbd { font: inherit; font-size: var(--small, 11px); color: var(--muted); min-width: 1em; text-align: right; }
   .label { flex: 0 0 auto; }
   .detail { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--small, 11px); color: var(--muted); }

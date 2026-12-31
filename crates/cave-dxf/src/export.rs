@@ -686,6 +686,7 @@ fn draw_ornament(g: &mut Geometry, doc: &Document, s: &Stroke, curve: &[[f64; 2]
             .is_some_and(|e| e.flag(cave_doc::Field::FeatureFlip));
     let dress = cave_shape::Dress {
         flip,
+        scale: cave_draw::style_scale(s.style),
         seed: cave_fill::seed_of(s.id),
         survey: s.survey,
     };

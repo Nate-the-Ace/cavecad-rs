@@ -3,7 +3,7 @@
   // properties every selected object has (lib/property-defs.ts), each showing the value they share, or VARIOUS where they
   // differ. A change is written to every object that does not already have it, as undoable steps in the Stations history
   // (and the drawing's own). Nothing here is specific to a kind of object: a new property in the registry shows up here.
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { FlipHorizontal2, Landmark, Lock, RotateCcw, TriangleAlert, VolumeX } from '@lucide/svelte';
   import type { Component } from 'svelte';
   import LengthField from './LengthField.svelte';
@@ -11,6 +11,8 @@
   import TeamField from './TeamField.svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
+  import { letGo } from '../lib/live-style';
+  import { clearLive, setLive } from '../lib/line-style.svelte';
   import { applyAll, applyTick, byGroup, disabledWhy, multiState, pressState, relative, sharedValue, shiftAll, type Prop, type Value } from '../lib/properties';
   import { deviceOffset, localInput, parseShift } from '../lib/media-time';
   import { clipTimeText, parseClipTime } from '../lib/media-span';
@@ -48,6 +50,26 @@
   let said = $state('');
   /** A slider being dragged: shown at once, written when it is let go. */
   let drag = $state<Record<string, number>>({});
+  /** While it is dragged each picked line is drawn with the new value at once (nothing is saved yet), as on the desktop ribbon. */
+  function slide(p: Prop, v: number) {
+    drag[p.id] = v;
+    for (const s of subjects) {
+      const style = p.preview?.(s, v) ?? null;
+      if (style !== null) setLive(s.id, style);
+    }
+  }
+  /** The slider is let go: its value is saved, once, and the preview ends. */
+  function letSlide(p: Prop) {
+    if (!(p.id in drag)) return;
+    const sv = sharedValue(subjects, p);
+    const r = letGo(drag, p.id, sv.various || typeof sv.value !== 'number' ? null : sv.value);
+    drag = r.drag;
+    clearLive(subjects.map((s) => s.id));
+    if (r.save !== null) write(p, r.save);
+  }
+  onDestroy(() => {
+    if (Object.keys(drag).length) clearLive(subjects.map((s) => s.id));
+  });
 
   // length fields hold what is typed; everything else writes on change
   // (filled before the first render: a length field handed `undefined` has nothing to show)
@@ -224,8 +246,7 @@
     {@const shown = drag[p.id] ?? (sv.various || byk ? null : (sv.value as number))}
     <label class="rng"><span>{p.label} {#if byk}<b class="byk">By Kind</b>{:else}<b>{shown === null ? 'VARIOUS' : (p.format?.(shown) ?? String(shown))}</b>{/if}</span>
       <input type="range" min={p.min} max={p.max} step={p.step} value={shown ?? p.min} aria-label={p.label}
-        oninput={(e) => (drag[p.id] = Number(e.currentTarget.value))}
-        onchange={(e) => { const v = Number(e.currentTarget.value); delete drag[p.id]; write(p, v); }} />
+        oninput={(e) => slide(p, Number(e.currentTarget.value))} onchange={() => letSlide(p)} onpointerup={() => letSlide(p)} onkeyup={() => letSlide(p)} onblur={() => letSlide(p)} />
       {#if p.byKind}<button class="small ico" title="By Kind" aria-label={`${p.label}: By Kind`} disabled={byk} onclick={() => write(p, '')}><RotateCcw size={14} /></button>{/if}
     </label>
   {:else if p.control === 'color'}
