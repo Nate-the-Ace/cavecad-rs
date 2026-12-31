@@ -37,6 +37,13 @@ Adding: **Camera** takes one page after another, finding the paper's edges and s
 one step in `scans` undo. A cave with no survey can take pages: they wait for the survey as they do now. An empty Scans screen is
 the two buttons. Build with Apple's own document scanner and photo picker if they can be reached from the app; to prove first.
 
+**Trimming on the iPad.** The rules of `2026-12-31-trim-and-place-design.md`, unchanged, by hand: the Pencil loops a sketch, fingers move
+and zoom the page, and a tap names a station. The card at the bottom says Plan, Profile or Section, and holds delete and Complete.
+A tap opens the name pad in the margin away from the tap, so the drawing stays clear: suggested names first (never for a section), then
+the letters this cave uses, the numbers, and abc for the system keyboard. After two stations the others show as rings where they should
+be, the farthest one largest; tapping a ring fills in its name. A section asks for its station, then a wall and which side it is.
+Placed points drag. A name not surveyed yet is amber and waits. Complete greys the area.
+
 **Notebook.** The table at the left. At the right the plan with the picked shot lit, and the number pad under it. A corrected
 number moves the plan at once. The check key goes to the next reading.
 
