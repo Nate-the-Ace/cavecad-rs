@@ -4,6 +4,8 @@
   // note already has text (growing while the phone makes it, then editable), the note-by slot, Re-record (after a
   // recording) and Done; Remove when opened from Notes. Language and Transcribe again are folded under Transcript options. Title, station and text are written as edits in `scope`: the
   // same settings the property registry edits (lib/property-defs.ts), so nothing here is a setting of its own.
+  import { centered } from '../lib/centered';
+  import { phone } from '../lib/phone.svelte';
   import { ChevronRight, Play, Square } from '@lucide/svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
@@ -77,6 +79,7 @@
 </script>
 
 {#if n}
+  <div class:mid={!phone.on} use:centered>
   <div class="veil" role="presentation" onclick={() => leave(onclose)}></div>
   <div class="sheet" role="dialog" aria-label="Voice note at {n.station_label}">
     <header>
@@ -124,11 +127,14 @@
     {#if onremove}<button class="rm" onclick={remove}>Remove</button>{/if}
     {#if message}<p class="msg" role="status">{message}</p>{/if}
   </div>
+  </div>
 {/if}
 
 <style>
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 40; }
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 88%; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); background: var(--panel); border-radius: 14px 14px 0 0; box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.2); max-width: 560px; margin: 0 auto; }
+  .mid > .veil { z-index: 70; }
+  .mid > .sheet { z-index: 71; top: var(--mid); bottom: auto; transform: translateY(-50%); max-height: min(88%, var(--tall)); width: min(560px, calc(100% - 24px)); box-sizing: border-box; padding-bottom: 14px; border: 1px solid var(--line); border-radius: 0; }
   header { display: flex; justify-content: space-between; align-items: center; }
   header button { min-height: 40px; padding: 0 10px; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
   header .done { font-weight: 700; }

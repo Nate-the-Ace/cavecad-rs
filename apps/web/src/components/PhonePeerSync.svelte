@@ -1,6 +1,7 @@
 <script lang="ts">
   // Phone-to-phone sync (lib/peer-link.svelte.ts): a button in the phone's top bar, and its sheet. The instruments
   // phone opens the link and taps Sync; the other phones Join. Native phone app only.
+  import { phone } from '../lib/phone.svelte';
   import { onDestroy } from 'svelte';
   import { ArrowLeftRight, Check, Radio, RefreshCw, Search, Square } from '@lucide/svelte';
   import { peer, startPeer, stopPeer, syncPeers, ago } from '../lib/peer-link.svelte';
@@ -31,7 +32,7 @@
 
 {#if open}
   <div class="veil" role="presentation" onclick={() => (open = false)}></div>
-  <div class="sheet" role="dialog" aria-label="Phone sync">
+  <div class="sheet" class:mid={!phone.on} role="dialog" aria-label="Phone sync">
     <header><b>Phone sync</b><button class="done" onclick={() => (open = false)}>Done</button></header>
     <div class="row">
       <button class:on={peer.mode === 'hub'} onclick={() => startPeer('hub')} disabled={!cave.hasCave}><Radio size={18} /> Instruments phone</button>
@@ -67,6 +68,7 @@
     padding: var(--p-pad) var(--p-pad) calc(var(--p-pad) + env(safe-area-inset-bottom)); box-sizing: border-box;
     background: var(--panel); color: var(--text); border-top: 1px solid var(--line); border-radius: var(--p-radius) var(--p-radius) 0 0;
   }
+  .sheet.mid { left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); width: min(560px, calc(100% - 24px)); padding-bottom: var(--p-pad); border: 1px solid var(--line); border-radius: 0; } /* the iPad: in the middle */
   header { display: flex; align-items: center; justify-content: space-between; padding-left: 4px; flex: none; }
   .row { display: flex; gap: var(--p-gap); align-items: center; flex: none; }
   .row > * { flex: 1 1 0; min-width: 0; }

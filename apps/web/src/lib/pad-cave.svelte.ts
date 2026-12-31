@@ -16,6 +16,7 @@ export type PadView = 'map' | 'profile' | 'section';
 /** The cave is entered in the app only, never on the website (Nathan, 2026-12-31); a developer's own page may. */
 export const inCaveHere = showInstruments && (isDesktop() || import.meta.env.DEV);
 
+export type PadMedia = 'photos' | 'videos' | 'notes';
 export const padCave = $state({
   /** The in-cave bars are on the page. */
   on: false,
@@ -27,6 +28,8 @@ export const padCave = $state({
   way: 'once' as SlideWay,
   /** Where north is on the Map's screen, radians clockwise from up (its compass). */
   north: 0,
+  /** A station's Photos, Videos or Notes laid over the drawing in the cave ('' for none). */
+  media: '' as '' | PadMedia,
   /** What the last slide measured, for the test. */
   measured: '',
 });
@@ -79,6 +82,17 @@ const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const ease = (k: number) => (k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2);
 const frame = () => new Promise<number>((r) => requestAnimationFrame(r));
 
+/**
+ * A panel asked for while in the cave. The dock is out of sight there and the Map on screen is the dock's own, so bringing
+ * another panel to the front would put the Map away and leave the drawing blank (Nathan, 2026-12-31). A station's photos,
+ * videos and notes open over the drawing instead; anything else waits for nobody. True when that settled it.
+ */
+export function showInCave(id: string): boolean {
+  if (!padCave.on) return false;
+  if (id === 'photos' || id === 'videos' || id === 'notes') padCave.media = id;
+  return true;
+}
+
 /** In the cave, or back out of it. */
 export async function switchCave(into: boolean): Promise<void> {
   if (padCave.moving || into === padCave.on) return;
@@ -92,6 +106,7 @@ export async function switchCave(into: boolean): Promise<void> {
   const home = dock.parentElement;
   if (!home) return;
   padCave.moving = true;
+  padCave.media = '';
   padCave.view = 'map'; // the Map is what slides, both ways
   if (into) {
     padCave.on = true;

@@ -156,3 +156,11 @@ strip is one row held upright too.
 "The plan profile and section tabs just look like buttons, make them rectangular tabs that tie into the canvas below. Sharp
 corners on these controls, make that a design rule from now on." The rule is in CLAUDE.md (Interface rules). The avatar and the
 X1's connection button stay round.
+
+## Windows, and the dock while in the cave (Nathan, 2026-12-31)
+
+- In the cave the Map on screen is the dock's own, so **no panel may come to the front of the dock**: where they are tabs of
+  one group that puts the Map away and the drawing goes blank. `showPanel` asks `showInCave` first. A tap on a station's
+  camera or microphone mark opens its Photos, Videos or Notes in a window over the drawing.
+- **Windows stand in the middle of the iPad's screen**: the one after a photo or clip, a voice note's, a station's photos,
+  Sync, Get ready (`lib/centered.ts`). They stay above the on-screen keyboard. The phone keeps its sheets at the bottom.
