@@ -15,6 +15,8 @@ export interface Candidate {
   detail?: string;
   /** Selects it. `final` is false while the pointer or the arrow keys only pass over it (no panels open, nothing logged). */
   choose: (final: boolean) => void;
+  /** Whether it is still in the cave: asked when the cave changes while the list is open (a shot, a save, a sync). */
+  alive?: () => boolean;
 }
 
 export const cycle = $state({
@@ -22,11 +24,13 @@ export const cycle = $state({
   x: 0,
   y: 0,
   items: [] as Candidate[],
+  /** Opened by a finger or pencil: rows are finger-sized. */
+  touch: false,
   /** The row lit (and selected) right now. */
   index: 0,
   /** The row that was chosen (the top one until another is clicked): where passing over the rows returns to. */
   chosen: 0,
-  /** `cave.version` when the list opened: an edit closes it (a row could name a thing that is gone). */
+  /** `cave.version` when the rows were last known good: an edit that takes one away closes the list. */
   version: 0,
 });
 
@@ -42,7 +46,7 @@ export function setCycling(on: boolean) {
  * A click at screen (`x`, `y`) landed on `items`, topmost first, and the view has already selected the first. Opens the
  * list when there is more than one (and cycling is on); otherwise closes any list still open.
  */
-export function offerStack(x: number, y: number, items: Candidate[]) {
+export function offerStack(x: number, y: number, items: Candidate[], touch = false) {
   const unique = items.filter((it, i) => items.findIndex((o) => o.key === it.key) === i);
   if (!cyclingOn() || unique.length < 2) {
     closeCycle();
@@ -51,6 +55,7 @@ export function offerStack(x: number, y: number, items: Candidate[]) {
   cycle.x = x;
   cycle.y = y;
   cycle.items = unique;
+  cycle.touch = touch;
   cycle.index = 0;
   cycle.chosen = 0;
   cycle.version = cave.version;
@@ -75,6 +80,12 @@ export function backToChosen() {
 export function acceptRow() {
   if (cycle.open) lightRow(cycle.index, true);
   closeCycle();
+}
+
+/** The cave changed under the open list: it stays while every row says it is still there. */
+export function recheck() {
+  if (cycle.items.every((it) => it.alive?.() ?? false)) cycle.version = cave.version;
+  else closeCycle();
 }
 
 export function closeCycle() {

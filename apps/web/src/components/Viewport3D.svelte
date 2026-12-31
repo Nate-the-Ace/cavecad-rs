@@ -606,11 +606,12 @@
   let down: { x: number; y: number } | null = null;
   /** What was selected when the press began (before it added anything): what the selection cycling list builds on. */
   let pressBase: { lines: string[]; picks: { kind: PickKind; id: string }[] } = { lines: [], picks: [] };
-  // phone cave mode: a tap on a station picks it; the cross sections beside stations are not dragged there
+  // in the cave (phone or iPad) a tap on a station picks it; the cross sections beside stations are not dragged there
   $effect(() => {
     const on = caveMode.on;
+    const inPad = padCave.on;
     if (view) {
-      view.dragSections = !on;
+      view.dragSections = !on && !inPad;
       view.bottomInset = on ? 52 : 0;
       view.requestRender();
     }
@@ -631,7 +632,7 @@
     // Everything under the click, topmost first: drawn lines (drawn over the survey), then stations, then legs and splays.
     // The first is selected; when there is more than one, the selection cycling list offers the rest.
     // the nearest station within the usual reach, and others only when they truly sit on the same spot (two levels in plan)
-    const stations = view.stationsAt(e.clientX, e.clientY).filter((st, i) => i === 0 || st.d <= 7);
+    const stations = view.stationsAt(e.clientX, e.clientY, e.pointerType !== 'mouse' && !phone.on ? 20 : undefined).filter((st, i) => i === 0 || st.d <= 7);
     const same = (a: number[], b: number[]) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
     // a leg or splay running out of a station under the click is that station's own, not something stacked on it
     const shots = view.shotsAt(e.clientX, e.clientY).filter((sh) => !stations.some((st) => same(st.at, sh.from) || same(st.at, sh.to)));
@@ -680,6 +681,12 @@
         z: -Infinity,
       })),
     ];
+    const touch = e.pointerType !== 'mouse';
+    // A finger on the iPad: a station can be tapped only where it is, a line anywhere along itself, so the station is first.
+    if (touch && !phone.on) {
+      const st = (k: { key: string }) => (k.key.startsWith('station:') ? 0 : 1);
+      if (items.every((k) => Number.isFinite(k.z) || k.key.startsWith('scan:'))) items.sort((a, b) => st(a) - st(b)); // (a photo mark keeps its place on top)
+    }
     const top = items[0];
     // A touch screen has no Escape: a tap away from things lets go of the selection (Nathan, 2026-12-31), on the phone and
     // the iPad, in the cave and out. With a mouse, Escape does. A command gathering its objects keeps what it has.
@@ -700,7 +707,9 @@
         closeCycle();
         return;
       }
-      const base = pressBase;
+      // By touch the choice moves from one stacked thing to another: none of the others stays selected (there is no Shift).
+      const stacked = new Set(items.map((it) => it.key));
+      const base = touch ? { lines: pressBase.lines.filter((id) => !stacked.has(`line:${id}`)), picks: pressBase.picks.filter((p) => !stacked.has(`${p.kind}:${p.id}`)) } : pressBase;
       const rows: Candidate[] = items.map((it) => {
         const cut = it.key.indexOf(':');
         const kind = it.key.slice(0, cut);
@@ -711,6 +720,7 @@
           key: it.key,
           label: it.label,
           detail: it.detail,
+          alive: () => (line ? !!engine.lineInfo(line) : picked?.kind === 'station' ? !!scene?.stations.some((s) => s.id === picked.id) : picked?.kind === 'leg' || picked?.kind === 'splay' ? !!engine.shotDetail(picked.id) : true),
           choose: (final: boolean) => {
             selectIds(line ? [...base.lines.filter((id) => id !== line), line] : base.lines);
             const picks = picked ? [...base.picks.filter((p) => !(p.kind === picked.kind && p.id === picked.id)), picked] : base.picks;
@@ -729,7 +739,7 @@
       const zs = items.map((it) => it.z).filter(Number.isFinite);
       if (zs.length && Math.max(...zs) - Math.min(...zs) > 0.5) rows.forEach((r, i) => Number.isFinite(items[i].z) && (r.detail = [r.detail, formatLength(items[i].z, cave.units, 1)].filter(Boolean).join(' · ')));
       rows[0].choose(false); // the topmost, exactly as a row would select it (the press had added a line already)
-      offerStack(e.clientX, e.clientY, rows);
+      offerStack(e.clientX, e.clientY, rows, touch);
       return;
     }
     if (!lines.length) top.choose(true); // a drawn line was already selected by the press
@@ -918,6 +928,7 @@
       if (k !== clipKeep) clipKeep = k;
       if (padCave.on && Math.abs(v.north - padCave.north) > 0.002) padCave.north = v.north; // its compass
     };
+    v.onHandleTap = (x, y) => (down = { x, y }); // onUp, which runs next, picks there
     v.onSelectLine = (id, how) => {
       if (how === 'add') selectIds([...selectedIds(), id]);
       else if (how === 'remove') selectIds(selectedIds().filter((i) => i !== id));

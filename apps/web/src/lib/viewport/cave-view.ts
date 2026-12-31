@@ -167,6 +167,8 @@ export class CaveView {
   onLineEdited: (id: string, points: [number, number][], widths: number[] | null, straight?: string) => void = () => {};
   /** Which stretches of a map line are straight changed (its points did not). */
   onLineStraight: (id: string, straight: string) => void = () => {};
+  /** A handle was tapped, not dragged (touch): the view's click handling takes it as a plain tap. */
+  onHandleTap: (x: number, y: number) => void = () => {};
   /** A line clicked: `true` toggles it (a phone tap), `add`/`remove` change the selection (a desktop click / Shift-click), else it alone is selected (`''` clears). */
   onSelectLine: (id: string, how?: boolean | 'add' | 'remove') => void = () => {};
   /** The lines under the last press that selected, topmost first (see `takePressStack`). */
@@ -765,6 +767,15 @@ export class CaveView {
         this.lineEdit = null;
         clearPick();
         this.controls.enabled = true;
+        if (e.pointerType !== 'mouse' && from && Math.hypot(e.clientX - from.x, e.clientY - from.y) <= (e.pointerType === 'pen' ? 5 : 10)) {
+          // a finger or pencil is never quite still: a tap on a handle moves nothing, and picks what is there (a handle often
+          // sits right on a station)
+          const r = canvas.getBoundingClientRect();
+          this.pressStack = this.linesAt(e.clientX - r.left, e.clientY - r.top);
+          if (e.type === 'pointerup') this.onHandleTap(e.clientX, e.clientY);
+          this.requestRender();
+          return;
+        }
         if (edit.bar && Math.hypot(e.clientX - edit.bar.x, e.clientY - edit.bar.y) <= 4) {
           // a click on a midpoint bar with no drag: nothing is added, nothing is saved
           this.requestRender();

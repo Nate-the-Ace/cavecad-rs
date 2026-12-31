@@ -184,3 +184,12 @@ X1's connection button stay round.
 - A role change at the X1 device runs a Sync by itself. The phone's views and tools follow at once, and a line says the new
   part for a few seconds. The iPad always has every view and tool, whatever its holder draws.
 - Moving the X1 to another device is not part of this.
+
+## Picking among stacked things by touch (Nathan, 2026-12-31)
+
+- A tap on a station with a line through it picks the station (a line can be tapped anywhere along itself); the list offers
+  the rest. By touch a choice **moves** the selection: the other stacked things are let go.
+- The list stays open while its rows still exist (`alive`, `recheck` in `lib/cycle.svelte.ts`): shots, saves and syncs used to
+  close it. A row is chosen as the finger lifts, not by the click an iPad may never send.
+- A tap on a selected line's handle moves nothing and picks what is there; only a drag moves the point.
+- In the cave the small cross sections beside stations take no taps on the iPad either.
