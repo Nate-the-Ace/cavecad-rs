@@ -48,8 +48,8 @@ It uses the same colour variables as the desktop, so the desktop needs no colour
 - Search, cave rows, title bar buttons, open ends and trips all run edge to edge; the picked cave and open end are lit as everything else.
 - The facts line becomes a row of cells, name above and large value below, as in `CaveFacts.svelte` (Get ready). Build one shared piece.
 - On touch: bars 46 px, rows 40 px or more, words 15 px and up.
-- `CaveShelf.svelte` says "Kept in this browser" and "This browser may clear saved caves" without asking `isDesktop()`, so the iPad and
-  desktop apps say it too. A wording fix, kept apart from the restyle.
+- Where a cave is kept is worded by `inHere()` and `keeper()` in `apps/web/src/lib/where.ts` ("on this iPad" in the app, "in this browser"
+  on the web), and the "may clear saved caves" line is hidden in the app. Keep those helpers when restyling. The pictures show the web.
 - It is also embedded in the phone's Caves tab (`PhoneShell`) and in Get ready (`PhoneGetReady`): check both, change neither's layout.
 
 ## Proposed tokens
