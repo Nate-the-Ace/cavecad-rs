@@ -1186,6 +1186,36 @@ export class CaveView {
     this.requestRender();
   }
 
+  /** Where north is on the screen, in radians clockwise from up. */
+  get north(): number {
+    // the way up the screen on the ground: ahead of a tilted camera, its own up when it looks straight down
+    const ahead = this.cameraOffset.negate().normalize();
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    const g = Math.hypot(ahead.x, ahead.y) > 0.05 ? ahead : up;
+    return -Math.atan2(g.x, g.y);
+  }
+
+  /** Turns the view about the middle of the screen until north is up. A plan turns flat, the short way round, at the same
+   *  size and place; any other view swings to Top. Nothing while the view is locked. */
+  faceNorth() {
+    if (this.locked) return;
+    const off = this.cameraOffset;
+    if (!off.length() || off.z / off.length() < 0.999) return this.snapTo(HOME_DIR);
+    const from = this.north;
+    const began = performance.now();
+    let done = 0;
+    const step = (now: number) => {
+      const t = Math.max(0, Math.min(1, (now - began) / 280));
+      const want = -from * (1 - Math.pow(1 - t, 3));
+      const r = this.canvas.getBoundingClientRect();
+      this.twistBy(want - done, r.left + r.width / 2, r.top + r.height / 2);
+      done = want;
+      if (t < 1) this.anim = requestAnimationFrame(step);
+    };
+    cancelAnimationFrame(this.anim);
+    this.anim = requestAnimationFrame(step);
+  }
+
   /** Turns the camera around the cave: `dAzimuth` about the vertical axis, `dPolar` toward or away
    *  from straight down. Radians. Used when the view cube is dragged. */
   orbitBy(dAzimuth: number, dPolar: number) {

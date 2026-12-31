@@ -44,3 +44,14 @@ export function menuIds(picks: Pick[], kind: string, order: string[], id: string
   const picked = new Set(picks.filter((p) => p.kind === kind).map((p) => p.id));
   return picked.has(id) ? order.filter((x) => picked.has(x)) : [id];
 }
+
+/**
+ * Whether a tap lets go of what is selected (a touch screen has no Escape; Nathan, 2026-12-31): a tap on nothing does, and
+ * so does one on a placed scan alone, which lies under everything and would otherwise be picked instead. With only scans
+ * picked, a tap on a scan adds it or takes it out as before. `under`: the keys under the tap, `scan:...` for a scan.
+ */
+export function tapLetsGo(under: readonly string[], picks: readonly Pick[], lines: number): boolean {
+  if (!under.length) return true;
+  if (!under.every((k) => k.startsWith('scan:'))) return false;
+  return lines > 0 || picks.some((p) => p.kind !== 'scan');
+}

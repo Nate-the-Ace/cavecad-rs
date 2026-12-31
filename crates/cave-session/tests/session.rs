@@ -1271,3 +1271,30 @@ fn a_typed_shot_missing_a_reading_is_refused() {
     assert!(!s.typed_shot(&mut book, &from, "X9", m));
     assert_eq!(book.edits(), 0);
 }
+
+/// A leg shot with no trip open is not lost (Nathan's first X1 leg on the iPad, 2026-12-31): the instrument was told it
+/// arrived, so it waits here, through a lost link too, and is written once a trip is open and it is accepted.
+#[test]
+fn a_leg_shot_before_a_trip_is_open_waits_for_one() {
+    let mut book = Book::new();
+    let mut s = Session::new();
+    s.connected(true);
+    for _ in 0..3 {
+        s.reading(&mut book, r(5.0, 100.0, 2.0));
+    }
+    s.settle_now(&mut book);
+    assert_eq!(
+        s.snapshot(&book).held.len(),
+        1,
+        "three close shots, one leg"
+    );
+    s.accept(&mut book);
+    s.link_down();
+    assert_eq!(s.snapshot(&book).held.len(), 1, "still waiting");
+    assert_eq!(book.edits(), 0);
+    s.sync_to_trip(&book, book.trip);
+    assert_eq!(s.snapshot(&book).held[0].text, "A1 to A2");
+    s.accept(&mut book);
+    assert_eq!(book.leg_names(), "A1-A2");
+    assert!(s.snapshot(&book).held.is_empty());
+}

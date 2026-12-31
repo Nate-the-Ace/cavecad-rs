@@ -41,7 +41,8 @@
     void cave.trip;
     void cave.opened;
     void setup;
-    untrack(() => ready && live.syncToTrip());
+    // once the engine is ready too: `setup` stays '' while no trip is chosen, so on its own it would never run again
+    if (ready) untrack(() => live.syncToTrip());
   });
 
   const history = $derived.by(() => {
@@ -115,6 +116,12 @@
 
   <div class="over">
     <button onclick={() => mapCommands.fit?.()} aria-label="Fit to cave" title="Fit to cave"><Maximize size={20} /></button>
+    <button class="compass" onclick={() => mapCommands.faceNorth?.()} aria-label="North up" title="North up">
+      <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true" style="transform: rotate({padCave.north}rad)">
+        <text x="16" y="9">N</text>
+        <path class="n" d="M16 11 L20.5 21 L16 19 Z M16 11 L11.5 21 L16 19 Z" /><path class="s" d="M16 21.5 V30" />
+      </svg>
+    </button>
     {#if cave.tool}<button class="go" aria-label="Done" onclick={() => arm('')}><Check size={20} />{#if !icons} Done{:else if line} {line.label}{/if}</button>{/if}
   </div>
 
@@ -156,6 +163,8 @@
   .open header, .open .strip { transform: none; }
   .names { display: flex; align-items: center; color: var(--muted); }
   .names input { width: 3.4em; height: 40px; padding: 0 2px; border: 0; background: none; font: inherit; font-size: 24px; text-align: center; color: var(--muted); }
+  /* boxed, so they read as what they are: names to type */
+  .names input { box-sizing: border-box; height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
   .names .at { font-weight: 700; color: var(--text); }
   .names.past input { color: var(--warn); }
   .back-to { margin-right: auto; height: 36px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--warn); border-radius: 6px; background: none; color: var(--warn); font-size: 18px; font-weight: 600; white-space: nowrap; }
@@ -170,6 +179,10 @@
   .open .over, .open .tools, .open .menu { opacity: 1; }
   .over { position: absolute; left: 6px; top: calc(env(safe-area-inset-top) + 50px); display: flex; gap: 6px; }
   .over button { height: 44px; min-width: 44px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 18px; font-weight: 600; }
+  .over .compass { padding: 0; }
+  .compass text { font-size: 10.5px; font-weight: 700; text-anchor: middle; fill: currentColor; }
+  .compass .n { fill: var(--danger); }
+  .compass .s { stroke: var(--muted); stroke-width: 2; stroke-linecap: round; }
   .over .go { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); }
   .scrim { position: absolute; inset: 0; border: 0; background: none; }
 

@@ -21,6 +21,8 @@ export const padCave = $state({
   /** The Map is sliding. */
   moving: false,
   way: 'once' as SlideWay,
+  /** Where north is on the Map's screen, radians clockwise from up (its compass). */
+  north: 0,
   /** What the last slide measured, for the test. */
   measured: '',
 });

@@ -4,6 +4,7 @@
   import { HOLDS, setViewHold, viewHold } from '../lib/view-hold';
   import { padCave } from '../lib/pad-cave.svelte';
   import { LOOK_FROM, mapCommands } from '../lib/map-commands';
+  import { tapLetsGo } from '../lib/pick-run';
   import { offerCommands } from '../lib/panel-commands.svelte';
   import { moveToOtherLevel } from '../lib/line-level';
   import { looks } from '../lib/ink';
@@ -617,14 +618,15 @@
     showMenu = false; // a press on the map closes the Show menu
     cubeMenu = false;
     wrap.focus({ preventScroll: true }); // so Delete and Escape reach the map
-    down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
+    // a second finger makes it a pinch or a twist, never a tap
+    down = e.button === 0 && e.isPrimary ? { x: e.clientX, y: e.clientY } : null;
   }
   function onUp(e: PointerEvent) {
     const d = down;
     down = null;
     const lines = view?.takePressStack() ?? [];
     // a click during Copy or Paste is a point for that command: it picks nothing under it (picking would end the Copy)
-    if (!d || !view || cave.tool || copyOp.on || pasteOp.on || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;
+    if (!d || !view || cave.tool || copyOp.on || pasteOp.on || Math.hypot(e.clientX - d.x, e.clientY - d.y) > (e.pointerType === 'mouse' ? 4 : 10)) return; // a finger is never quite still
     // Everything under the click, topmost first: drawn lines (drawn over the survey), then stations, then legs and splays.
     // The first is selected; when there is more than one, the selection cycling list offers the rest.
     // the nearest station within the usual reach, and others only when they truly sit on the same spot (two levels in plan)
@@ -678,11 +680,16 @@
       })),
     ];
     const top = items[0];
-    if (!top) {
-      if (phone.on) setPick('', ''); // empty space lets go on the phone; on the desktop Escape does
+    // A touch screen has no Escape: a tap away from things lets go of the selection (Nathan, 2026-12-31), on the phone and
+    // the iPad, in the cave and out. With a mouse, Escape does. A command gathering its objects keeps what it has.
+    const lets = phone.on || ((e.pointerType !== 'mouse' || padCave.on) && !cave.gathering);
+    if (lets && !e.shiftKey && tapLetsGo(items.map((it) => it.key), pressBase.picks, pressBase.lines.length)) {
+      setPick('', '');
+      if (!cave.gathering) selectIds([]);
       closeCycle();
       return;
     }
+    if (!top) return closeCycle();
     if (!phone.on) {
       // The desktop: a click adds the topmost thing to the selection (Shift takes out), and when several things are
       // stacked under it the selection cycling list opens, as in AutoCAD, to add another of them instead. Each row
@@ -908,6 +915,7 @@
       if (hint !== drawHint) drawHint = hint;
       const k = zoomKeep(v.pixelsPerMetreAt([target.x, target.y, target.z]) ?? 0); // clip depth points in full when close
       if (k !== clipKeep) clipKeep = k;
+      if (padCave.on && Math.abs(v.north - padCave.north) > 0.002) padCave.north = v.north; // its compass
     };
     v.onSelectLine = (id, how) => {
       if (how === 'add') selectIds([...selectedIds(), id]);
@@ -1044,6 +1052,7 @@
     setActiveView(v);
     mapCommands.fit = () => v.fit();
     mapCommands.look = (dir) => v.snapTo(dir);
+    mapCommands.faceNorth = () => v.faceNorth();
     mapCommands.frame = (box, opts) => v.frame(box, opts);
     mapCommands.drawingSection = () => v.drawingSection();
     mapCommands.refresh = refresh;

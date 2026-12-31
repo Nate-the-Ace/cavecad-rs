@@ -392,6 +392,11 @@ export async function runInCave(params: URLSearchParams): Promise<FuzzReport | n
         if (cave.tool === 'eraser') mayLoseDrawn = true;
       }
     }],
+    ['north up', 3, async () => {
+      if (!tap($('.pad .compass'))) return;
+      await wait(450);
+      if (Math.abs(padCave.north) > 0.01) problem('north up', `left at ${padCave.north} rad`);
+    }],
     ['button text', 2, async () => {
       setOption('inCaveText', !option('inCaveText', true));
       // the Map takes its new room when the page is next laid out, however long that frame takes
