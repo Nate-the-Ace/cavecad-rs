@@ -18,7 +18,7 @@ Replaces the out-of-cave half of `2026-12-31-ipad-cave-switch-design.md`. The ph
 **Shelf.** The same Cave Shelf as the desktop and website, in the same look (Nathan: "let's have the shelf still in the look like
 the desktop and website"): search, order, pictures or list, New group, New cave, account; the caves with stars, groups and Samples
 at the left; tiles at the right. Import file and the close cross go. Only the bottom row changes: in place of Open it names the picked cave and its sync state, then the four jobs. Scans
-shows how many pages are left to finish, Notebook how many trips. A cave with no survey has only Start Trip available.
+shows how many pages are left to finish, Notebook how many trips. A cave with no survey offers Scans and Start Trip.
 New cave asks for a name and feet or metres; it is kept on the iPad.
 
 **Draw.** The in-cave canvas without readings, media buttons or Next: Caves, cave name, Plan / Profile / Section, undo, tools.
@@ -28,6 +28,14 @@ Caves goes back with one tap.
 
 **Scans.** The one Scans panel of `2026-12-31-trim-and-place-design.md`, full screen: page list at the left, the page beside it,
 Turn, Page complete, Previous, Next and undo in the bar.
+Pages come two ways (Nathan: "sometimes it would be scans saved to an account, but could also be photos straight from the ipad
+camera"). Pages kept with the cave in the account are listed by themselves, in their folders (`lib/cave-pages.svelte.ts` does this
+already). Today a page is fetched only when first shown; the iPad should fetch a cave's unfinished pages while it is online, so
+they are there without a signal. Pages added on the iPad are kept with the cave in the account the same way, once online.
+Adding: **Camera** takes one page after another, finding the paper's edges and straightening each;
+**Photos** picks one or more. They land under New pages, not on a trip, and move to a trip when their stations are named. Adding is
+one step in `scans` undo. A cave with no survey can take pages: they wait for the survey as they do now. An empty Scans screen is
+the two buttons. Build with Apple's own document scanner and photo picker if they can be reached from the app; to prove first.
 
 **Notebook.** The table at the left. At the right the plan with the picked shot lit, and the number pad under it. A corrected
 number moves the plan at once. The check key goes to the next reading.
@@ -39,7 +47,7 @@ number moves the plan at once. The check key goes to the next reading.
 | Shelf, new cave, sync, trips, repair | Import, export, bringing one cave into another, Surface |
 | Draw: Plan, Profile, Section, symbols | Sheets, map style, layers, patterns, 3D view |
 | Shots, photos, video with depth, voice, notes at a station | Photos, Videos, Notes and Cavers list panels |
-| Scans, Notebook | Ribbon, docks, saved layouts, Console, aliases, Rooms, Chat |
+| Scans (adding pages too), Notebook | Ribbon, docks, saved layouts, Console, aliases, Rooms, Chat |
 
 Only the interface goes. Everything in a cave is still kept, synced and carried, including what the iPad cannot show.
 
@@ -52,5 +60,5 @@ Only the interface goes. Everything in a cave is still kept, synced and carried,
 
 ## Open
 
-- Whether the iPad adds scan pages itself (camera or photos). Drawn as no.
+- Whether a camera page is also kept in the iPad's Photos. Drawn as no.
 - Which trip a line drawn in Draw belongs to, since no trip is running. To settle in the build plan.
