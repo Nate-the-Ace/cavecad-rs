@@ -60,6 +60,7 @@ pub(crate) fn trims_of(doc: &Document, trip: Id, path: &str) -> Vec<Id> {
         .filter(|id| {
             doc.entity(*id).is_some_and(|e| {
                 e.reference(Field::ScanTrimTrip) == Some(trip)
+                    && !crate::records::is_record(e)
                     && crate::split_piece(&e.text(Field::ScanTrimPath)).0 == path
             })
         })

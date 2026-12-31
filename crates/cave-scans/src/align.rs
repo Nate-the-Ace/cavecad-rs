@@ -3,7 +3,7 @@
 //! is), so a placed scan moves with the survey when it is adjusted or revised.
 
 use crate::{ScanError, key, key_checked};
-use cave_doc::{Action, Document, Field, Kind, Value};
+use cave_doc::{Action, Document, Kind};
 use cave_id::Id;
 use serde::Serialize;
 use std::collections::HashMap;
@@ -57,6 +57,65 @@ pub struct Anchor {
     pub seen: Option<(f64, f64)>,
 }
 
+impl FitMode {
+    /// The word it is kept as.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            FitMode::Rigid => "rigid",
+            FitMode::Warp => "warp",
+            FitMode::Rubber => "rubber",
+        }
+    }
+
+    /// The mode a kept word names.
+    pub(crate) fn named(word: &str) -> Option<FitMode> {
+        [FitMode::Rigid, FitMode::Warp, FitMode::Rubber]
+            .into_iter()
+            .find(|m| m.name() == word)
+    }
+}
+
+impl Anchor {
+    /// `px,py,target`, and where the station was seen as a fourth field older readers skip.
+    pub(crate) fn encode(&self) -> String {
+        let target = match self.target {
+            Target::Station { id } => id.to_string(),
+            Target::Point { x, y } => format!("{x}:{y}"),
+        };
+        let mut out = format!("{},{},{target}", self.px, self.py);
+        if let (Target::Station { .. }, Some((x, y))) = (self.target, self.seen) {
+            out.push_str(&format!(",{x}:{y}"));
+        }
+        out
+    }
+
+    /// Reads a kept match back.
+    pub(crate) fn decode(text: &str) -> Option<Anchor> {
+        let finite = |s: &str| s.parse::<f64>().ok().filter(|v| v.is_finite());
+        let mut f = text.split(',');
+        let (px, py, t) = (finite(f.next()?)?, finite(f.next()?)?, f.next()?);
+        let seen = f
+            .next()
+            .and_then(|s| s.split_once(':'))
+            .and_then(|(x, y)| Some((finite(x)?, finite(y)?)));
+        let target = match t.split_once(':') {
+            Some((x, y)) => Target::Point {
+                x: finite(x)?,
+                y: finite(y)?,
+            },
+            None => Target::Station {
+                id: t.parse().ok()?,
+            },
+        };
+        Some(Anchor {
+            px,
+            py,
+            target,
+            seen,
+        })
+    }
+}
+
 /// A scan's matches in one view, and how to fit them.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Alignment {
@@ -71,22 +130,11 @@ pub struct Alignment {
 pub type Positions = HashMap<Id, (f64, f64)>;
 
 impl Alignment {
-    fn encode(&self) -> String {
-        let mode = match self.mode {
-            FitMode::Rigid => "rigid",
-            FitMode::Warp => "warp",
-            FitMode::Rubber => "rubber",
-        };
-        let mut out = String::from(mode);
+    pub(crate) fn encode(&self) -> String {
+        let mut out = String::from(self.mode.name());
         for a in &self.anchors {
-            let target = match a.target {
-                Target::Station { id } => id.to_string(),
-                Target::Point { x, y } => format!("{x}:{y}"),
-            };
-            out.push_str(&format!(";{},{},{}", a.px, a.py, target));
-            if let (Target::Station { .. }, Some((x, y))) = (a.target, a.seen) {
-                out.push_str(&format!(",{x}:{y}")); // a fourth field older readers skip
-            }
+            out.push(';');
+            out.push_str(&a.encode());
         }
         out
     }
@@ -94,38 +142,10 @@ impl Alignment {
     /// Reads kept matches back; `None` when the text is not a set of matches.
     pub(crate) fn decode(text: &str) -> Option<Alignment> {
         let mut parts = text.split(';');
-        let mode = match parts.next()? {
-            "rigid" => FitMode::Rigid,
-            "warp" => FitMode::Warp,
-            "rubber" => FitMode::Rubber,
-            _ => return None,
-        };
-        let finite = |s: &str| s.parse::<f64>().ok().filter(|v| v.is_finite());
+        let mode = FitMode::named(parts.next()?)?;
         let anchors = parts
             .filter(|p| !p.is_empty())
-            .map(|p| {
-                let mut f = p.split(',');
-                let (px, py, t) = (finite(f.next()?)?, finite(f.next()?)?, f.next()?);
-                let seen = f
-                    .next()
-                    .and_then(|s| s.split_once(':'))
-                    .and_then(|(x, y)| Some((finite(x)?, finite(y)?)));
-                let target = match t.split_once(':') {
-                    Some((x, y)) => Target::Point {
-                        x: finite(x)?,
-                        y: finite(y)?,
-                    },
-                    None => Target::Station {
-                        id: t.parse().ok()?,
-                    },
-                };
-                Some(Anchor {
-                    px,
-                    py,
-                    target,
-                    seen,
-                })
-            })
+            .map(Anchor::decode)
             .collect::<Option<Vec<_>>>()?;
         Some(Alignment { mode, anchors })
     }
@@ -181,8 +201,7 @@ impl Alignment {
 
 /// The matches kept for a scan on a trip in a view, or `None` when it has none.
 pub fn alignment(doc: &Document, trip: Id, view: &str, path: &str) -> Option<Alignment> {
-    let e = doc.entity(trip).filter(|e| e.kind() == Kind::Trip)?;
-    Alignment::decode(e.map(Field::TripScanAlign).get(&key(view, path)?)?)
+    Alignment::decode(crate::records::kept_page(doc, trip, path).get(&key(view, path)?)?)
 }
 
 /// Writes (or, with `None`, clears) a scan's matches in a view.
@@ -194,11 +213,11 @@ pub fn set_alignment(
     want: Option<Alignment>,
 ) -> Result<Vec<Action>, ScanError> {
     let k = key_checked(view, path)?;
-    let e = doc
-        .entity(trip)
+    doc.entity(trip)
         .filter(|e| e.kind() == Kind::Trip)
         .ok_or(ScanError::NoSuchTrip)?;
-    let mut map = e.map(Field::TripScanAlign);
+    let have = crate::records::kept_page(doc, trip, path);
+    let mut map = have.clone();
     let adding = want.as_ref().is_some_and(|a| !a.anchors.is_empty());
     match want.filter(|a| !a.anchors.is_empty()) {
         Some(a) => {
@@ -215,14 +234,7 @@ pub fn set_alignment(
             map.remove(&k);
         }
     }
-    if map == e.map(Field::TripScanAlign) {
-        return Ok(Vec::new());
-    }
-    let actions = vec![Action::Set {
-        id: trip,
-        field: Field::TripScanAlign,
-        value: Value::Map(map),
-    }];
+    let actions = crate::records::write(doc, trip, &have, &map);
     Ok(if adding {
         crate::with_link(doc, trip, path, actions)
     } else {
@@ -588,9 +600,8 @@ fn pixel_size(m: &[f64; 6]) -> f64 {
 /// The runs whose Profile has a scan matched in it, in name order: the views `profile:<run>` worth asking for placements.
 pub fn profile_runs(doc: &Document) -> Vec<String> {
     let mut out = std::collections::BTreeSet::new();
-    for trip in crate::trip_order(doc) {
-        let Some(e) = doc.entity(trip) else { continue };
-        for (k, text) in e.map(Field::TripScanAlign) {
+    for (_, kept) in crate::records::kept_all(doc, crate::trip_order(doc)) {
+        for (k, text) in kept {
             let run = crate::split_key(&k).and_then(|(view, _)| view.strip_prefix("profile:"));
             if let Some(run) = run.filter(|_| Alignment::decode(&text).is_some()) {
                 out.insert(run.to_string());
@@ -613,17 +624,20 @@ pub fn placements(doc: &Document, view: &str, positions: &Positions) -> Vec<Plac
     // first on different trips, then merged; or an old file), the earlier trip in the notebook's
     // order wins, the same on every device and whichever was written first
     let mut taken: std::collections::HashSet<(String, u32)> = std::collections::HashSet::new();
-    for trip in crate::trip_order(doc) {
-        let Some(e) = doc.entity(trip) else { continue };
-        for (k, text) in e.map(Field::TripScanAlign) {
-            let Some((v, key_path)) = crate::split_key(&k) else {
+    let kept = crate::records::kept_all(doc, crate::trip_order(doc));
+    let looks: HashMap<Id, _> = kept.iter().map(|(t, m)| (*t, m)).collect();
+    let look = |trip: Id, path: &str| crate::look::look_in(looks[&trip], view, path);
+    for (trip, kept) in &kept {
+        let trip = *trip;
+        for (k, text) in kept {
+            let Some((v, key_path)) = crate::split_key(k) else {
                 continue;
             };
             let (path, piece) = crate::split_piece(key_path);
             if v != view {
                 continue;
             }
-            let Some(al) = Alignment::decode(&text) else {
+            let Some(al) = Alignment::decode(text) else {
                 continue;
             };
             if !taken.insert((path.to_string(), piece)) {
@@ -653,7 +667,7 @@ pub fn placements(doc: &Document, view: &str, positions: &Positions) -> Vec<Plac
                 out.push(Placed {
                     trip,
                     trim: crate::trim(doc, trip, view, key_path),
-                    look: crate::look(doc, trip, view, key_path),
+                    look: look(trip, key_path),
                     path: path.to_string(),
                     piece,
                     matrix: f.matrix,
@@ -680,7 +694,7 @@ pub fn placements(doc: &Document, view: &str, positions: &Positions) -> Vec<Plac
         for (trip, path, piece, mode, ((px, py), (x, y)), stations) in singles {
             out.push(Placed {
                 trim: crate::trim(doc, trip, view, &crate::piece_path(&path, piece)),
-                look: crate::look(doc, trip, view, &crate::piece_path(&path, piece)),
+                look: look(trip, &crate::piece_path(&path, piece)),
                 trip,
                 path,
                 piece,

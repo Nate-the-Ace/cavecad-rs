@@ -27,7 +27,15 @@ const THING_KINDS: [Kind; 9] = [
 
 /// Every live thing that is on a layer, in kind then id order.
 pub(crate) fn things(doc: &Document) -> impl Iterator<Item = Id> + '_ {
-    THING_KINDS.iter().flat_map(|k| doc.ids_of(*k))
+    THING_KINDS
+        .iter()
+        .flat_map(|k| doc.ids_of(*k))
+        .filter(|id| {
+            // a scan's matches, fits and looks are kept as trims with a marked view (`match|map`): not things of their own
+            doc.entity(*id).is_none_or(|e| {
+                e.kind() != Kind::ScanTrim || !e.text(Field::ScanTrimView).contains('|')
+            })
+        })
 }
 
 /// Every live thing on layer `layer` (drawn things, survey and media), in kind order: what Select objects on layer
