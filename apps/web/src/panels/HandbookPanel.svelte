@@ -51,7 +51,7 @@
   {/if}
   {#if wide || !showList}
     <article>
-      <div class="bar">
+      <div class="bar strip">
         <button onclick={goBack} disabled={!handbook.back.length} title="Back" aria-label="Back"><ChevronLeft size={15} /></button>
         <button onclick={goForward} disabled={!handbook.forward.length} title="Forward" aria-label="Forward"><ChevronRight size={15} /></button>
         <span class="crumb">{page?.group} › {page?.title}</span>

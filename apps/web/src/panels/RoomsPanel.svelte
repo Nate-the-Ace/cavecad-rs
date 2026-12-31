@@ -84,7 +84,7 @@
 </script>
 
 <div class="panel">
-  <div class="bar">
+  <div class="bar strip">
     {#if cave.hasCave}<b>{cave.name}</b>{/if}
     {#if caveRooms.you}<span class="muted">· {roleText[caveRooms.you]}</span>{/if}
     <span class="sync" class:err={room.status === 'error'}>{syncText}</span>

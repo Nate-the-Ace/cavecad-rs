@@ -88,7 +88,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the panel takes Ctrl/Cmd+Z for its own history -->
 <div class="panel" class:compact role="region" aria-label="Cavers" tabindex="-1" onkeydown={onKey}>
-  <div class="bar">
+  <div class="bar strip">
     {#if lead}{@render lead()}{/if}
     <PanelUndo scope="cavers" label="in Cavers" />
     <span class="where">{plural(count, 'caver', 'cavers')}</span>

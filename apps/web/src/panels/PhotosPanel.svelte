@@ -166,7 +166,7 @@
     void add(e.dataTransfer?.files);
   }}
 >
-  <div class="bar">
+  <div class="bar strip">
     {#if lead}{@render lead()}{/if}
     <span class="pt">{clips ? 'Videos' : 'Photos'} {#if at}<span>{atLabel} · {here.length}</span>{:else if clips && listed.length}<span>{listed.length} {listed.length === 1 ? 'clip' : 'clips'} · {totalText} total</span>{/if}</span>
     {#if at}<button onclick={() => (at = '')}>All</button>{/if}

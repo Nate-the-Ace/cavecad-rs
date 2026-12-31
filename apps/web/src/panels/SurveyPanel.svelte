@@ -316,7 +316,7 @@
 {:else}
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the panel takes Space, Enter, Escape and Ctrl/Cmd+Z for the survey -->
 <div class="panel" role="region" aria-label="Survey" tabindex="-1" onkeydown={onKey}>
-  <div class="bar">
+  <div class="bar strip">
     <PanelUndo scope="notebook" label="in the notebook" />
     <span class="chip" class:on={survey.status === 'connected'} class:warn={survey.status === 'lost' || survey.status === 'error'} role="status">
       {#if survey.status === 'connected'}{survey.device || 'Connected'}

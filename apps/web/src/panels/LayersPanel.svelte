@@ -341,7 +341,7 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 <div class="panel" tabindex="0" role="region" aria-label="Layers" onkeydown={keydown}>
-  <div class="top">
+  <div class="top strip">
     <input class="filter" type="search" placeholder="Filter layers" aria-label="Filter layers" bind:value={layersUi.text} />
     {#if layersUi.text}<button class="ib" title="Clear the filter" aria-label="Clear the filter" onclick={() => (layersUi.text = '')}><X size={14} /></button>{/if}
   </div>

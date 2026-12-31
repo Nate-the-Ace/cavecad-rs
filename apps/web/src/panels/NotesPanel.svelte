@@ -94,7 +94,7 @@
     if (desk) void add(e.dataTransfer?.files);
   }}
 >
-  <div class="bar">
+  <div class="bar strip">
     {#if lead}{@render lead()}{/if}
     <span class="pt">Notes {#if one}<span>{atLabel} · {here.length}</span>{/if}</span>
     {#if one}<button onclick={() => (at = '')}>All</button>{/if}

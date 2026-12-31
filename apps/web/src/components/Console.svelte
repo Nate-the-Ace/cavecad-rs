@@ -55,7 +55,7 @@
 </script>
 
 <section>
-  <div class="tools">
+  <div class="tools strip">
     <select bind:value={min} aria-label="Minimum level">
       <option value="info">Info</option>
       <option value="detail">Detail</option>

@@ -126,7 +126,7 @@
     </div>
     <PhoneObjectSettings kinds={['station']} />
   {:else}
-  <div class="bar">
+  <div class="bar strip">
     <PanelUndo scope="stations" label="in the station table" />
     <div class="chips" role="group" aria-label="Kinds of station">
       {#each KINDS as k}

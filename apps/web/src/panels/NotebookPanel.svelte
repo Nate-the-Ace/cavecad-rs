@@ -402,7 +402,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the panel takes Ctrl/Cmd+Z for its own undo -->
 <div class="panel" class:compact role="region" aria-label="Survey notebook" tabindex="-1" onkeydown={onKey}>
   {#if !compact}
-  <div class="bar">
+  <div class="bar strip">
     <PanelUndo scope="notebook" label="in the notebook" />
     <div class="tripchip">
       <button class="chipbtn" aria-haspopup="listbox" aria-expanded={listOpen} title="Turn to another trip, or pick trips to change their settings together" onclick={() => (listOpen = !listOpen)}>{trips.find((t) => t.id === cave.trip) ? tripLabel(trips.find((t) => t.id === cave.trip)!) : 'No trip'} <ChevronDown size={13} /></button>
@@ -500,7 +500,7 @@
         {/key}
       </table>
     </div>
-    <div class="add">
+    <div class="add strip low">
       <label>From <input class="st-in" bind:value={from} tabindex="-1" maxlength="40" aria-label="Shot starts at" /></label>
       <label>To <input class="st-in" bind:value={to} oninput={() => (toTyped = true)} maxlength="40" aria-label="Shot ends at" onkeydown={(e) => e.key === 'Enter' && add(false)} /></label>
       <button onclick={() => add(false)} disabled={!from.trim() || !to.trim()}>Add shot</button>
