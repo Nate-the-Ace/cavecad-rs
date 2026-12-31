@@ -246,7 +246,7 @@
   <h2>Decided</h2>
   <table class="d">
     <tr><td>The switch</td><td>Top right, beside your picture. The Map stays on screen and everything else slides around it.</td></tr>
-    <tr><td>Going out</td><td>Tap, then hold. It ends the trip, as on the phone. If a phone has the laser, the trip is that phone's and carries on.</td></tr>
+    <tr><td>Going out</td><td>Tap, then hold. Only this device leaves the trip, and it syncs as it goes. The trip carries on for each device until that one leaves too, whoever has the laser.</td></tr>
     <tr><td>Shots while out</td><td>They wait. Nothing is written until you go back in and add them, or throw them away.</td></tr>
     <tr><td>Hand</td><td>Left-handed is the default: card and tools on the right, pen side clear. Right-handed is the setting.</td></tr>
     <tr><td>Drawing</td><td>Pen or finger, once a tool is picked. Two fingers move the map. Done puts the tool down. A resting palm is ignored once the pen is in use.</td></tr>
@@ -317,8 +317,8 @@ const SCENES = [
   [35.1, 'Move the map', 'With a tool picked, two fingers move the map. After Done, one finger does too.'],
   [38.2, 'Section', 'Section draws the slice at the station you are standing at, over its splays.'],
   [46, 'Turn it', 'Upright, the card and the tools move to the bottom. Same station, same place on the Map. This wall is drawn with a finger.'],
-  [55.2, 'Going out', 'Tap the switch, then hold. That ends the trip, as on the phone.'],
-  [59.8, 'Out', 'The dock again, with everything drawn in the cave already there. A shot fired now waits, and says so beside the switch.'],
+  [55.2, 'Going out', 'Tap the switch, then hold. This iPad leaves the trip; anyone still in the cave carries on.'],
+  [59.8, 'Out', 'The dock again, with everything drawn in the cave already there. Leaving syncs the iPad, so the others get its work. A shot fired now waits, and says so beside the switch.'],
   [67.6, 'Back in', 'Get ready starts a new trip unless you pick an earlier one, from today or any other day. Here Trip 5 is picked and carries on. The waiting shot is then added or thrown away.'],
 ];
 /* taps: time, target, how long it is held */
@@ -348,6 +348,7 @@ function state(t) {
   if (t > 68.5) s.ready = Math.min(seg(t, 68.5, 68.8), 1 - seg(t, 71.3, 71.5));
   s.again = t > 60; s.linked = t > 7.2;
   s.out = Math.min(seg(t, 56.0, 56.3), 1 - seg(t, 58.2, 58.4)); s.hold = t < 60 ? seg(t, 57.0, 58.2) : 0;
+  s.sync = t > 59 && t < 62 ? 1 : t >= 62 && t < 68.3 ? 2 : 0;
   s.list = s.ph && t > 20.1 && t < 22.3; s.old = t > 69.9;
   return s;
 }
@@ -484,8 +485,8 @@ function words(t, s, port) {
   html($('names'), `<b>${s.at}</b>${ic('chevron-right', 's')}<span>${s.next}</span>`);
   html($('views'), ['Plan', 'Profile', 'Section'].map((v) => `<b data-view="${v}" class="${v === s.view ? 'on' : ''}">${v}</b>`).join(''));
   html($('sw'), `<span class="${s.inCave ? '' : 'on'}">${ic('mountain', 's')}Out of cave</span><span class="${s.inCave ? 'on' : ''}">${ic('flashlight', 's')}In cave</span>`);
-  const tr = $('trip'); tr.style.display = s.held && s.e < 0.5 ? '' : 'none'; tr.style.opacity = seg(1 - s.e, 0.85, 1); tr.className = s.held ? 'wait' : '';
-  html(tr, `${ic('triangle-alert', 's')}${s.held} shot waiting`);
+  const tr = $('trip'); tr.style.display = (s.held || s.sync) && s.e < 0.5 ? '' : 'none'; tr.style.opacity = seg(1 - s.e, 0.85, 1); tr.className = s.held ? 'wait' : '';
+  html(tr, s.held ? `${ic('triangle-alert', 's')}${s.held} shot waiting` : s.sync === 1 ? `${ic('cloud', 's')}Syncing with Ari's phone` : `${ic('check', 's')}Synced with Ari's phone`);
   html($('rail'), TOOLS.map(([i, l]) => `<div data-tool="${l}" class="${l === s.tool ? 'on' : ''}${l === 'Danger' ? ' dg' : ''}">${TOOLSVG[l] ?? ic(i, 'l')}<span>${l}</span></div>`).join(''));
   html($('fit'), ic('maximize')); html($('done'), ic('check') + 'Done');
   const L = s.last, lr = LRUD[s.at], here = s.shots.filter((q) => q.from === s.at && !q.to).length;
@@ -509,7 +510,7 @@ function words(t, s, port) {
   const g2 = s.again;
   html($('ready'), `<b>Get ready</b><div class="f"><small>Cave</small>Pitfall Cave</div>${s.ph ? '' : `<div class="seg2"><b class="${s.old ? '' : 'on'}">New trip</b><b class="${s.old ? 'on' : ''}" id="old">Earlier trip</b></div>`}<div class="f"><small>Trip</small>${s.ph ? 'Trip 5, on Ari\'s phone' : s.old ? 'Trip 5 · 31 Dec' : g2 ? 'Trip 6 · 31 Dec' : 'Trip 5 · 31 Dec'}<em>${s.ph ? 'Nathan, Ari' : s.old ? '12 shots' + ic('chevron-down', 's') : 'Nathan, Ari'}</em></div><div class="f"><small>Start at</small>${g2 ? 'D12' : 'D10'}<em>next station ${g2 ? 'D13' : 'D11'}</em></div><div class="f"><small>Laser</small>${s.ph ? 'Ari\'s phone' : 'Cavway X1'}<em class="${s.linked ? 'ok' : ''}">${s.linked ? ic('check', 's') + 'Connected · 84%' : 'Connecting…'}</em></div><div class="big go" id="goin">${ic('flashlight')}Go in</div><div class="big">Not now</div>`);
   const n = s.shots.length, legs = s.shots.filter((q) => q.to).length;
-  html($('out'), `<b>${s.at}, Trip 5</b><div class="sum">${legs} ${legs === 1 ? 'leg' : 'legs'} · ${n - legs} splays · X1 connected</div><div class="big hold end" id="holdout"><i style="width:${(s.hold * 100).toFixed(0)}%"></i><span>${ic('log-out')}${s.ph ? 'Hold to go out' : 'Hold to end trip and go out'}</span></div><div class="big">Stay in the cave</div>`);
+  html($('out'), `<b>${s.at}, Trip 5</b><div class="sum">${legs} ${legs === 1 ? 'leg' : 'legs'} · ${n - legs} splays · X1 connected</div><div class="big hold end" id="holdout"><i style="width:${(s.hold * 100).toFixed(0)}%"></i><span>${ic('log-out')}Hold to leave trip and go out</span></div><div class="big">Stay in the cave</div>`);
   const mins = t < 11 ? 9 * 60 + 12 : t < 59 ? 11 * 60 + 40 + Math.floor(t - 11) : t < 67.6 ? 13 * 60 + 5 : 14 * 60 + 2;
   html($('clock'), `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}`); html($('batt'), `${t < 11 ? 96 : t < 59 ? 81 : 74}%`);
 }

@@ -13,7 +13,7 @@ they need the regular interface.
 
 1. **The switch** ("Out of cave | In cave") is at the top right, beside the avatar in the dock and in the same corner in
    the cave.
-2. **Going out ends the trip**, as End does on the phone, when the iPad has the laser (else see 13).
+2. **Going out takes this device off the trip** (see 13). On its own, that is the end of the trip.
 3. **Shots fired while out wait.** Nothing is written; an amber chip beside the switch counts them. Back in, the card
    offers Add at the standing station, or discard (the stored-shots card).
 4. **Going out is a tap, then a hold** (`HOLD_MS`). Going in is a tap, then the Get ready sheet.
@@ -32,13 +32,20 @@ they need the regular interface.
 12. **With the laser on a phone, the iPad still shows the shots as they sync**, so any device can check the data, but
     small, to give the room to the sketch: one strip under the Map with the newest shot, and Shots to open the list. L R U
     D and Next station are the laser phone's; Photo / Clip / Note come from tapping a station, as on a phone without the X1.
-13. **With the laser on a phone, going out on the iPad leaves the trip running.** Only the phone with the laser ends it.
+13. **A trip carries on for each device until that device leaves, and leaving syncs it**, so its data reaches the others
+    (Nathan: "the trip should carry on for each device until it leaves and then syncs to get the data disseminated"). This
+    holds whichever device has the laser. No device ends the trip for another. Leaving is never held up by the sync: with
+    nobody in range the chip beside the switch says "Not synced yet" and it syncs by itself at the next meeting or network.
 
 Kept from the phone: shots come from the X1's own button (no Shoot), Previous shot removes nothing, Danger, L R U D,
 Photo / Clip / Note, Undo per view, and reopening in cave mode after a restart.
 
 ## To settle before building
 
+- **This changes the phone.** Phone spec decision 15 has the X1's phone alone end the trip for everyone; decision 13 here
+  replaces that, so End on a phone should also mean "this phone leaves, and syncs". Not changed in the phone's code yet.
+- **If the device with the laser leaves first**, the others stay on the trip and can draw, but no new shots come until
+  one of them links to the laser. The app needs a way to hand the laser over mid-trip.
 - **One Map.** The phone shell and the dock each mount their own Map today, so swapping them would cut, not slide. The Map
   must stay alive across the switch. Try this first on a real iPad with a big cave: the mockup's Map is a flat drawing and
   proves nothing about resizing the 3D one.
