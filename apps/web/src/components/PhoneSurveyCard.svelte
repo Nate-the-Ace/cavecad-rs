@@ -334,7 +334,7 @@
   .dock button:disabled { opacity: 0.45; }
 
   /* the iPad's strip: one row lying down, two held upright; controls edge to edge, words as large as they fit */
-  .pad { --p-gap: 6px; --p-pad: 6px; --p-row: 40px; --p-radius: 6px; --p-font: 16px; --p-font-small: 16px; --p-hit: 44px; position: relative; display: flex; }
+  .pad { --p-gap: 6px; --p-pad: 6px; --p-row: 40px; --p-radius: 0px; --p-font: 16px; --p-font-small: 16px; --p-hit: 44px; position: relative; display: flex; }
   .up { position: absolute; left: 0; bottom: 100%; width: min(460px, 100%); padding: 6px; display: flex; flex-direction: column; gap: 6px; box-sizing: border-box; background: var(--panel); border: 1px solid var(--line); }
   .up .small { min-height: 44px; min-width: 44px; justify-content: center; }
   .nums, .acts { display: flex; height: var(--bar, 48px); min-width: 0; }

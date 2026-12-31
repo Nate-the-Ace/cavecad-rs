@@ -316,7 +316,7 @@
   header b { flex: 1; }
   .who { font-size: var(--p-font-small); color: var(--muted); padding-right: 6px; }
   .steps { display: flex; gap: 2px; padding: var(--p-gap); flex: none; overflow-x: auto; }
-  .steps button { flex: 1 0 auto; min-height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--muted); font: inherit; font-size: var(--p-font-small); display: inline-flex; align-items: center; justify-content: center; gap: 3px; cursor: pointer; touch-action: manipulation; }
+  .steps button { flex: 1 0 auto; min-height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--muted); font: inherit; font-size: var(--p-font-small); display: inline-flex; align-items: center; justify-content: center; gap: 3px; cursor: pointer; touch-action: manipulation; }
   .steps button.done { color: var(--text); }
   .steps button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
   main { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: var(--p-gap); padding: var(--p-pad); }
@@ -346,7 +346,7 @@
   .member { display: flex; align-items: center; gap: var(--p-gap); padding: 4px 0 4px 6px; border-bottom: 1px solid var(--line); }
   .member b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chips { display: flex; gap: 3px; flex: none; }
-  .chip { min-height: 34px; padding: 0 8px; font-size: var(--p-font-small); border-radius: 999px; }
+  .chip { min-height: 34px; padding: 0 8px; font-size: var(--p-font-small); border-radius: var(--p-radius); }
   .chip.on { background: var(--accent-bg, var(--panel-2)); }
   .chip.twice { border-color: var(--warn); color: var(--warn); }
   .entry { display: flex; justify-content: space-between; font-size: var(--p-font-small); padding: 4px 2px; border-bottom: 1px solid var(--line); }

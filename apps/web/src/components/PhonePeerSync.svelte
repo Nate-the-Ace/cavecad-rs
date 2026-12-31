@@ -65,7 +65,7 @@
   .sheet {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 51; max-height: 75vh; display: flex; flex-direction: column; gap: var(--p-gap);
     padding: var(--p-pad) var(--p-pad) calc(var(--p-pad) + env(safe-area-inset-bottom)); box-sizing: border-box;
-    background: var(--panel); color: var(--text); border-top: 1px solid var(--line); border-radius: 12px 12px 0 0;
+    background: var(--panel); color: var(--text); border-top: 1px solid var(--line); border-radius: var(--p-radius) var(--p-radius) 0 0;
   }
   header { display: flex; align-items: center; justify-content: space-between; padding-left: 4px; flex: none; }
   .row { display: flex; gap: var(--p-gap); align-items: center; flex: none; }

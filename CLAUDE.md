@@ -157,6 +157,12 @@ A selected line shows grips the way AutoCAD shows a polyline's: a square on each
 - **No always-visible helper or instruction text.** No tips under lists, "Click … for …" lines, paragraphs under switches or empty-state essays. Where a control is not obvious, fix the control: a clearer name or a lucide icon, an empty state that is itself the action button, a `title` tooltip on the desktop (never the only way to learn something essential), the panel's ? Handbook link. Status that needs action ("2 to check", errors, warnings) and data labels stay.
 - **Flat line icons (lucide, `@lucide/svelte`) only.** No emoji or text glyphs as icons (▶ ⚠ ★ ✓ ▸ ▾ ‹ › ⋯ × and the like). Reactions people send each other (presence emoji, `lib/presence.svelte.ts`) are messages, not icons, and stay. A menu switch is `checked` on its `MenuEntry`, drawn with a tick icon.
 
+- **Sharp corners, and tabs that join what they open** (Nathan, 2026-12-31). Controls have square corners: buttons, fields,
+  menus, chips, switches, sheets, windows (no `border-radius`; the phone's `--p-radius` goes to 0 as its screens are redone).
+  Only round things stay round: a person's avatar, the X1's connection button beside it, status dots. A choice between views
+  of one canvas (Plan, Profile, Section) is a row of rectangular tabs, never buttons: full height of the bar, the open tab in
+  the canvas's own colour with no line between them (`.views` in `components/PadCave.svelte`).
+
 - **Questions go through `ask`** (`apps/web/src/lib/ask.ts`), always awaited: never call `confirm`. In the desktop app Tauri's dialog plugin makes `window.confirm` give a promise, so `if (confirm(...))` is always yes and the thing is done before the person answers. `npm run test:ask` holds this.
 
 ## Active panel tabs (Nathan, 2026-12-23)

@@ -148,3 +148,9 @@ The X1 shoots legs and splays, and the splays are the walls, so the L R U D fiel
 off by default on the iPad and the phone; Settings has "L R U D in the cave" (`inCaveWalls`). They show by themselves while
 the survey needs them: the Manual standard, or shots taken as walls (`showWalls`, `lib/survey.svelte.ts`). Without them the
 strip is one row held upright too.
+
+## Square corners, and tabs for the views (Nathan, 2026-12-31)
+
+"The plan profile and section tabs just look like buttons, make them rectangular tabs that tie into the canvas below. Sharp
+corners on these controls, make that a design rule from now on." The rule is in CLAUDE.md (Interface rules). The avatar and the
+X1's connection button stay round.

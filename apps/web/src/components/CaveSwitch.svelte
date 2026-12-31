@@ -12,8 +12,8 @@
 </div>
 
 <style>
-  .switch { flex: none; display: flex; border: 1px solid var(--line); border-radius: 99px; background: var(--panel-2); overflow: hidden; }
-  button { min-height: 34px; padding: 0 12px; border: 0; border-radius: 99px; background: none; color: var(--muted); font: inherit; font-size: 15px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+  .switch { flex: none; display: flex; border: 1px solid var(--line); background: var(--panel-2); overflow: hidden; }
+  button { min-height: 34px; padding: 0 12px; border: 0; border-radius: 0; background: none; color: var(--muted); font: inherit; font-size: 15px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
   .on { background: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
   /* held upright the header needs the room: words on the side you are on only, on a mini on neither */
   @media (max-width: 1000px) { button:not(.on) span { display: none; } }

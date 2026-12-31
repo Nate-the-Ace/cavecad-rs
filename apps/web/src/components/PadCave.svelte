@@ -211,21 +211,21 @@
   .names { display: flex; align-items: center; color: var(--muted); }
   .names input { width: 3.4em; height: 40px; padding: 0 2px; border: 0; background: none; font: inherit; font-size: 24px; text-align: center; color: var(--muted); }
   /* boxed, so they read as what they are: names to type */
-  .names input { box-sizing: border-box; height: 36px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
+  .names input { box-sizing: border-box; height: 36px; border: 1px solid var(--line); border-radius: 0; background: var(--panel-2); }
   .names .at { font-weight: 700; color: var(--text); }
   .names.past input { color: var(--warn); }
-  .back-to { min-width: 0; overflow: hidden; height: 36px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--warn); border-radius: 6px; background: none; color: var(--warn); font-size: 18px; font-weight: 600; white-space: nowrap; }
-  .views { display: flex; height: 36px; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-  .views button { padding: 0 8px; border: 0; background: none; font-size: 17px; font-weight: 600; color: var(--muted); }
-  .views button + button { border-left: 1px solid var(--line); }
-  .views .on { color: var(--accent); background: var(--accent-bg); }
+  .back-to { min-width: 0; overflow: hidden; height: 36px; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--warn); border-radius: 0; background: none; color: var(--warn); font-size: 18px; font-weight: 600; white-space: nowrap; }
+  /* tabs of the canvas, not buttons: as tall as the header, the open one in the canvas's own colour with no line below it */
+  .views { align-self: stretch; display: flex; margin-bottom: -1px; border-left: 1px solid var(--line); }
+  .views button { padding: 0 9px; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0; background: none; font-size: 17px; font-weight: 600; color: var(--muted); }
+  .views .on { color: var(--text); background: var(--panel-2); border-bottom-color: var(--panel-2); box-shadow: inset 0 3px 0 var(--accent); }
   .steps { flex: none; display: flex; margin-left: auto; }
   .steps button { width: 44px; height: 44px; padding: 0; border: 0; background: none; display: grid; place-items: center; }
   .steps button:disabled { opacity: 0.35; }
-  header { --p-row: 40px; --p-gap: 6px; --p-pad: 8px; --p-radius: 8px; --p-font-small: 16px; }
-  .trip { flex: none; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 8px; background: none; }
+  header { --p-row: 40px; --p-gap: 6px; --p-pad: 8px; --p-radius: 0px; --p-font-small: 16px; }
+  .trip { flex: none; width: 40px; height: 40px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 0; background: none; }
   .status { --p-font-small: 16px; position: absolute; left: 0; right: 0; bottom: calc(var(--strip) + env(safe-area-inset-bottom)); z-index: 1; background: var(--panel); }
-  .test { height: 34px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 6px; background: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .test { height: 34px; padding: 0 8px; border: 1px dashed var(--line); border-radius: 0; background: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
   header > :global(.link), header > :global(.user) { flex: none; margin-left: -8px; } /* where the ribbon has them, so they stand still in the slide */
   header :global(.user .win) { top: calc(env(safe-area-inset-top) + 45px); max-height: calc(100vh - env(safe-area-inset-top) - 57px); }
   .slot { flex: 1; min-height: 0; order: 1; position: relative; z-index: 0; }
@@ -238,11 +238,11 @@
   .over, .tools, .menu { opacity: 0; transition: opacity calc(var(--slide) / 2); }
   .open .over, .open .tools, .open .menu { opacity: 1; }
   .over { position: absolute; left: 6px; top: calc(env(safe-area-inset-top) + 50px); display: flex; gap: 6px; }
-  .over button { height: 44px; min-width: 44px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); font-size: 18px; font-weight: 600; }
-  .over { --p-row: 44px; --p-gap: 0px; --p-radius: 8px; font-size: 18px; }
-  .over select { height: 44px; max-width: 220px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; font-weight: 600; }
+  .over button { height: 44px; min-width: 44px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--line); border-radius: 0; background: var(--panel); font-size: 18px; font-weight: 600; }
+  .over { --p-row: 44px; --p-gap: 0px; --p-radius: 0px; font-size: 18px; }
+  .over select { height: 44px; max-width: 220px; padding: 0 10px; border: 1px solid var(--line); border-radius: 0; background: var(--panel); color: var(--text); font: inherit; font-weight: 600; }
   .over :global(.at) { position: relative; }
-  .over :global(.at .chip) { border-radius: 8px; }
+  .over :global(.at .chip) { border-radius: 0; }
   .over :global(.scrim) { position: fixed; }
   .over .compass { padding: 0; }
   .compass text { font-size: 10.5px; font-weight: 700; text-anchor: middle; fill: currentColor; }

@@ -489,8 +489,8 @@
 
 <style>
   /* Get ready on an iPad: the phone's own sheet in a box over the dock or the in-cave screen */
-  .padready { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); background: rgba(0, 0, 0, 0.4); --p-pad: 8px; --p-gap: 6px; --p-row: 44px; --p-hit: 44px; --p-radius: 8px; --p-font: 17px; --p-font-small: 16px; font-size: 18px; }
-  .padready > div { position: relative; width: min(560px, 96vw); height: min(720px, 94%); overflow: hidden; border: 1px solid var(--line); border-radius: 12px; }
+  .padready { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); background: rgba(0, 0, 0, 0.4); --p-pad: 8px; --p-gap: 6px; --p-row: 44px; --p-hit: 44px; --p-radius: 0px; --p-font: 17px; --p-font-small: 16px; font-size: 18px; }
+  .padready > div { position: relative; width: min(560px, 96vw); height: min(720px, 94%); overflow: hidden; border: 1px solid var(--line); }
   .padready :global(.ready) { padding: 0; }
   .shell { display: flex; flex-direction: column; height: 100%; }
   /* an iPad (the page reaches under the status bar and home bar): keep the dock clear of them; the phone layout pads itself */
