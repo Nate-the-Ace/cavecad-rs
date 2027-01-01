@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modular profiles mockup</title>
+<style>
+  :root { --bg:#161e25; --panel:#1e2730; --panel-2:#263340; --canvas:#243040; --line:#3b4a5a; --text:#dbe3ea; --strong:#fff; --muted:#a3b1bf; --accent:#4590ff; --accent-bg:#2b4a78; --warn:#f0b04a; --hover:#2c3b4c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:13px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; padding:18px 22px 60px; }
+  h1 { font-size:18px; margin:0 0 4px; color:var(--strong); } h2 { font-size:14px; margin:26px 0 8px; color:var(--strong); }
+  p { margin:0 0 12px; color:var(--muted); max-width:86ch; } ol { max-width:88ch; padding-left:20px; margin:0; } li { margin:7px 0; }
+  svg.i { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  button,select,input { font:12px system-ui,-apple-system,sans-serif; color:var(--text); background:var(--panel-2); border:1px solid var(--line); border-radius:6px; height:23px; padding:0 8px; }
+  button { cursor:pointer; display:inline-flex; align-items:center; gap:5px; } button:hover { background:var(--hover); } button:disabled { opacity:.4; cursor:default; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .try { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 14px; } .try button { height:28px; }
+  .app { border:1px solid var(--line); border-radius:10px; overflow:hidden; background:var(--panel); min-width:900px; } .scroll { overflow-x:auto; }
+  .tabs { display:flex; gap:4px; padding:8px 10px 0; background:var(--bg); } .tabs span { padding:6px 14px; border-radius:7px 7px 0 0; color:var(--muted); } .tabs .on { background:#34475e; color:#fff; box-shadow:inset 0 2px 0 var(--accent); }
+  .ribbon { display:flex; height:98px; border-block:1px solid var(--line); padding:8px 0; overflow:hidden; }
+  .grp { display:flex; flex-direction:column; padding:0 14px; border-right:1px solid var(--line); } .grp .body { height:59px; display:flex; flex-direction:column; justify-content:center; gap:5px; } .grp .name { height:20px; text-align:center; font-size:11.5px; color:var(--muted); }
+  .r { display:flex; align-items:center; gap:5px; white-space:nowrap; } .sq { width:25px; padding:0; justify-content:center; }
+  .chip.end { border-color:var(--accent); } .chip.pick { background:var(--accent); color:#fff; } .seg { display:inline-flex; } .seg button { border-radius:0; margin-left:-1px; } .seg button:first-child { border-radius:6px 0 0 6px; } .seg button:last-child { border-radius:0 6px 6px 0; } .seg .on { background:var(--accent-bg); color:#fff; }
+  .panes { display:grid; grid-template-columns:38% 62%; } .pane + .pane { border-left:1px solid var(--line); } .ptab { padding:7px 10px; color:var(--strong); background:var(--bg); border-bottom:1px solid var(--line); display:flex; justify-content:space-between; }
+  .cv { position:relative; height:330px; background:var(--canvas); overflow:hidden; } .cv > svg { width:100%; height:100%; display:block; } .bar { position:absolute; left:8px; top:8px; display:flex; gap:5px; background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:5px; }
+  .warn { color:var(--warn); border-color:var(--warn); background:var(--panel); } text { font:11px system-ui,sans-serif; fill:var(--muted); } .st { cursor:pointer; } .st:hover text { fill:#fff; } .plus { cursor:pointer; } .plus rect { fill:var(--panel); stroke:var(--accent); } .plus:hover rect { fill:var(--accent); } .plus text { fill:#fff; }
+  .two { display:flex; gap:26px; flex-wrap:wrap; align-items:flex-start; } .sheet { width:560px; background:#fff; border-radius:4px; padding:14px; color:#111; } .sheet svg { width:100%; height:190px; border:1px solid #111; } .sheet text { fill:#111; } .sheet h3 { margin:0 0 6px; font-size:14px; }
+  .phone { width:270px; height:400px; border:7px solid #0b0f13; border-radius:32px; overflow:hidden; background:var(--canvas); display:flex; flex-direction:column; } .phone .top { background:var(--panel); padding:16px 12px 8px; display:flex; flex-direction:column; gap:8px; } .phone select { height:36px; font-size:15px; width:100%; } .phone .ends { display:grid; grid-template-columns:1fr 1fr 36px; gap:6px; } .phone .ends button { height:36px; padding:0; justify-content:center; } .phone svg.v { flex:1; min-height:0; width:100%; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<svg style="display:none">
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="pen" viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></symbol><symbol id="swap" viewBox="0 0 24 24"><path d="M8 3 4 7l4 4M4 7h16M16 21l4-4-4-4M20 17H4"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol><symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol><symbol id="reset" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/></symbol>
+</svg>
+<h1>Modular profiles</h1>
+<p>Working mockup on a made-up cave: A leads into B, C leaves B2 and rejoins at B4. Click a station button in the ribbon, then a station on the Map. Or use the small + buttons at either end of the profile. Shortcuts to each case:</p>
+<div class="try">
+  <button data-go="0">1. A reaches B1</button><button data-go="1">2. B tied to A4</button><button data-go="2">3. One long profile</button><button data-go="3">4. The other way round the loop</button><button data-go="4">5. Shortened, with drawings outside</button><button data-go="5">6. Turned around</button>
+</div>
+<div class="scroll"><div class="app">
+  <div class="tabs"><span>Home</span><span>Draw</span><span>View</span><span class="on">Profile</span></div>
+  <div class="ribbon">
+    <div class="grp"><div class="body"><div class="r"><select id="sel" aria-label="Profile" style="width:210px"></select></div><div class="r"><button id="new"><svg class="i"><use href="#plus"/></svg>New</button><button id="ren" class="sq" title="Rename"><svg class="i"><use href="#pen"/></svg></button><button id="del" class="sq" title="Delete"><svg class="i"><use href="#trash"/></svg></button></div></div><div class="name">Profile</div></div>
+    <div class="grp"><div class="body"><div class="r" id="chips"></div><div class="r"><button id="swap"><svg class="i"><use href="#swap"/></svg>Turn around</button><button id="auto"><svg class="i"><use href="#reset"/></svg>Automatic</button></div></div><div class="name">Stations</div></div>
+    <div class="grp" id="gdraw"><div class="body" id="over"></div><div class="name">Drawing used</div></div>
+    <div class="grp"><div class="body"><label class="r"><input type="checkbox" id="lines" checked style="height:auto"> Sketches</label><label class="r"><input type="checkbox" id="scan" checked style="height:auto"> Scans</label></div><div class="name">Show</div></div>
+  </div>
+  <div class="panes">
+    <div class="pane"><div class="ptab">Map</div><div class="cv"><svg id="map" viewBox="-3 -5 50 28"></svg></div></div>
+    <div class="pane"><div class="ptab">Profile</div><div class="cv"><svg id="prof" viewBox="0 0 720 330"></svg><div class="bar"><select id="sel2" aria-label="Profile"></select><button id="out" class="warn" hidden></button></div></div></div>
+  </div>
+</div></div>
+<h2>On a sheet, and on the phone</h2>
+<div class="two">
+  <div><div class="r" style="margin-bottom:8px"><span>Frame shows</span><select id="sel3" aria-label="Frame shows"></select></div><div class="sheet"><h3 id="stitle"></h3><svg id="shp" viewBox="0 0 720 260"></svg></div></div>
+  <div class="phone"><div class="top"><select id="sel4" aria-label="Profile"></select><div class="ends"><button id="pf"></button><button id="pl"></button><button id="ps" title="Turn around"><svg class="i"><use href="#swap"/></svg></button></div></div><svg class="v" id="ph" viewBox="0 0 720 720"></svg></div>
+</div>
+<h2>How it works</h2>
+<ol>
+  <li><b>Every survey keeps its own profile</b> (A, B, C), now with ends you can move. Until you move them they are automatic: from the station it was surveyed off, to the first station of the survey it leads into.</li>
+  <li><b>New</b> makes a profile between any stations, with its own name. Stations between the ends are only needed to choose the way round a loop.</li>
+  <li><b>Sketches belong to legs, not to a profile.</b> Any profile that passes a leg shows what was drawn on it. They are the same drawings, never copies: an edit shows everywhere.</li>
+  <li><b>Turned around</b>, the drawings mirror and the words still read normally.</li>
+  <li><b>Outside the ends</b> nothing is deleted. An amber button counts what is outside; pressing it stretches the profile to take it in.</li>
+</ol>
+<h2>Open questions</h2>
+<ol>
+  <li>A leg drawn in two profiles (A4 to B1 here): start with the drawing of the survey the leg belongs to, and let you switch per leg?</li>
+  <li>Loops: take the shortest way, and add a station in between to go the other way?</li>
+  <li>At a fork, should an automatic profile stop at its last station instead of guessing which survey comes next?</li>
+  <li>May a profile be made of stretches that are not connected (A1 to A4, then C1 to C3), drawn with a gap between them?</li>
+  <li>Phone: choose a profile and its two ends only, with New, middle stations and drawing choice on the desktop?</li>
+</ol>
+<script>
+const $ = (id) => document.getElementById(id), NS = 'http://www.w3.org/2000/svg';
+const P = { A1:[0,14,0], A2:[9,11,0], A3:[12,11,-2], A4:[19,7,-2], B1:[24,10,-7], B2:[30,9,-8], B3:[36,12,-8], B4:[43,9,-9], C1:[31,3,-6], C2:[37,0,-5], C3:[43,2,-7] };
+const LEGS = ['A1-A2','A2-A3','A3-A4','A4-B1','B1-B2','B2-B3','B3-B4','B2-C1','C1-C2','C2-C3','C3-B4'].map((l) => l.split('-'));
+const near = (s) => LEGS.flatMap(([a, b]) => (a === s ? [b] : b === s ? [a] : []));
+const len = (a, b) => Math.hypot(P[a][0] - P[b][0], P[a][1] - P[b][1]);
+const id = (a, b) => LEGS.some(([x, y]) => x === a && y === b) ? `${a}-${b}` : `${b}-${a}`;
+function way(a, b, avoid = []) { // shortest way through the survey
+  const d = { [a]: 0 }, from = {}, open = new Set([a]), done = new Set(avoid.filter((s) => s !== a && s !== b));
+  while (open.size) { const s = [...open].sort((x, y) => d[x] - d[y])[0]; open.delete(s); done.add(s); if (s === b) break;
+    for (const n of near(s)) if (!done.has(n) && d[s] + len(s, n) < (d[n] ?? 1e9)) { d[n] = d[s] + len(s, n); from[n] = s; open.add(n); } }
+  if (a !== b && !from[b]) return null; const out = [b]; while (out[0] !== a) out.unshift(from[out[0]]); return out;
+}
+const route = (stops) => stops.slice(1).reduce((r, s) => { const w = way(r.at(-1), s, r) ?? way(r.at(-1), s); return r.concat(w.slice(1)); }, [stops[0]]);
+// what was drawn, per leg and per profile it was drawn in: ceiling and floor above and below the leg
+const seeded = (n) => { let x = n * 9301 + 49297; return () => ((x = (x * 9301 + 49297) % 233280) / 233280); };
+const DRAWN = {}; LEGS.forEach(([a, b], n) => { for (const src of a + b === 'A4B1' ? ['B', 'A'] : [a === 'C3' ? 'C' : b[0]]) { const r = seeded(n + src.charCodeAt(0)); (DRAWN[`${a}-${b}`] ??= {})[src] = { up: [0,1,2,3,4,5,6].map((i) => [i / 6, i % 6 ? 1.6 + r() * 1.3 : 2]), down: [0,1,2,3,4,5,6].map((i) => [i / 6, i % 6 ? -.9 - r() * .9 : -1.2]), rock: [.3 + r() * .4, -.7] }; } });
+const AUTO = { A: ['A1','B1'], B: ['A4','B4'], C: ['B2','C3','B4'] };
+let list = [{ n:'A', own:1, stops:[...AUTO.A] }, { n:'B', own:1, stops:[...AUTO.B] }, { n:'C', own:1, stops:[...AUTO.C] }], at = 0, pick = null, use = {};
+const el = (p, t, a = {}, txt) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); if (txt != null) e.textContent = txt; p.append(e); return e; };
+const name = (p) => p.n + (p.own ? ` · ${p.stops[0]} to ${p.stops.at(-1)}` : '');
+function drawProfile(svg, W, H, ink, words, handles) {
+  svg.replaceChildren(); const p = list[at], r = route(p.stops), s = [0]; for (let i = 1; i < r.length; i++) s.push(s[i - 1] + len(r[i - 1], r[i]));
+  const zs = r.map((x) => P[x][2]), hi = Math.max(...zs) + 4, lo = Math.min(...zs) - 3, k = Math.min((W - 170) / Math.max(s.at(-1), 1), (H - 90) / (hi - lo)), ox = (W - s.at(-1) * k) / 2, oy = (H - (hi - lo) * k) / 2 + 14;
+  const X = (v) => ox + v * k, Y = (z) => oy + (hi - z) * k;
+  if (handles) for (let g = 0; g < W; g += 36) { el(svg, 'path', { d:`M${g} 0V${H}M0 ${g}H${W}`, stroke:'#33445599', fill:'none' }); }
+  for (let i = 1; i < r.length; i++) {
+    const a = r[i - 1], b = r[i], leg = id(a, b), back = !leg.startsWith(a + '-'), set = DRAWN[leg], src = set[use[leg]] ? use[leg] : Object.keys(set)[0], d = set[src];
+    const pt = ([t, h]) => { const u = back ? 1 - t : t; return [X(s[i - 1] + u * (s[i] - s[i - 1])), Y(P[a][2] + u * (P[b][2] - P[a][2]) + h)]; };
+    if ($('scan').checked && handles) { const c = [pt([0, 2.9]), pt([1, 2.9]), pt([1, -2.1]), pt([0, -2.1])]; el(svg, 'path', { d:`M${c.join('L')}Z`, fill:src === 'A' ? '#8f9aa533' : '#a38f6a33' }); }
+    if ($('lines').checked || !handles) { for (const q of [d.up, d.down]) { const m = q.map(pt); el(svg, 'path', { d:`M${m.join('L')}`, fill:'none', stroke:ink, 'stroke-width':2.2, 'stroke-linejoin':'round' }); } const [x, y] = pt(d.rock); el(svg, 'path', { d:`M${x - 9} ${y + 5}l5 -9 9 -2 6 8 -4 6z`, fill:'none', stroke:ink, 'stroke-width':1.4 }); if (leg === 'B1-B2' || leg === 'A1-A2') el(svg, 'text', { x:x - 22, y:y - 14, style:`fill:${ink}` }, leg === 'A1-A2' ? '2\u2032 height' : 'breakdown'); }
+    el(svg, 'path', { d:`M${X(s[i - 1])} ${Y(P[a][2])}L${X(s[i])} ${Y(P[b][2])}`, stroke:words, 'stroke-width':handles ? 1.6 : .8, 'stroke-dasharray':handles ? '' : '4 3' });
+  }
+  r.forEach((n, i) => { const x = X(s[i]), y = Y(P[n][2]); el(svg, 'path', { d:`M${x} ${y - 5}l5 8h-10z`, fill:handles ? '#243040' : '#fff', stroke:words, 'stroke-width':1.5 }); el(svg, 'text', { x:x + 6, y:y - 6, style:`fill:${words}` }, n); });
+  if (!handles) return;
+  for (const end of [0, 1]) { const n = end ? r.at(-1) : r[0], x = X(end ? s.at(-1) : 0), y = Y(P[n][2]); near(n).filter((m) => !r.includes(m)).forEach((m, j) => { const g = el(svg, 'g', { class:'plus', transform:`translate(${end ? x + 22 : x - 66},${y - 10 + j * 26})` }); el(g, 'rect', { width:44, height:21, rx:6 }); el(g, 'text', { x:7, y:15 }, '+ ' + m); g.onclick = () => { end ? p.stops.push(m) : p.stops.unshift(m); tidy(p); draw(); }; }); }
+}
+function tidy(p) { const s = p.stops; for (let i = s.length - 2; i > 0; i--) { const t = s.filter((_, j) => j !== i); if (route(t).join() === route(s).join()) s.splice(i, 1); } }
+function draw() {
+  const p = list[at], r = route(p.stops);
+  for (const q of ['sel','sel2','sel3','sel4']) $(q).replaceChildren(...list.map((x, i) => new Option(name(x), i, false, i === at)));
+  $('ren').disabled = $('del').disabled = !!p.own; $('auto').disabled = !p.own || AUTO[p.n].join() === p.stops.join();
+  $('chips').replaceChildren(); p.stops.forEach((n, i) => { const end = !i || i === p.stops.length - 1, b = document.createElement('button'); b.className = 'chip' + (end ? ' end' : '') + (pick === i ? ' pick' : ''); b.textContent = (i ? (end ? 'Last ' : '') : 'First ') + n; b.title = 'Pick another station on the Map'; b.onclick = () => { pick = pick === i ? null : i; draw(); }; if (i) $('chips').insertAdjacentHTML('beforeend', '<svg class="i"><use href="#right"/></svg>'); $('chips').append(b); if (!end) { const x = document.createElement('button'); x.className = 'sq'; x.title = 'Take this station out'; x.innerHTML = '<svg class="i"><use href="#x"/></svg>'; x.onclick = () => { p.stops.splice(i, 1); pick = null; draw(); }; $('chips').append(x); } });
+  const via = document.createElement('button'); via.className = 'sq' + (pick === 'via' ? ' chip pick' : ''); via.title = 'Go through a station'; via.innerHTML = '<svg class="i"><use href="#plus"/></svg>'; via.onclick = () => { pick = pick === 'via' ? null : 'via'; draw(); }; $('chips').append(via);
+  const legs = r.slice(1).map((n, i) => id(r[i], n)), twice = legs.filter((l) => Object.keys(DRAWN[l]).length > 1); $('gdraw').hidden = !twice.length;
+  $('over').replaceChildren(...twice.map((l) => { const d = document.createElement('div'); d.className = 'r'; d.append(l.replace('-', ' to ')); const g = document.createElement('span'); g.className = 'seg'; for (const src of Object.keys(DRAWN[l]).sort()) { const b = document.createElement('button'); b.textContent = src; b.className = (use[l] ?? Object.keys(DRAWN[l])[0]) === src ? 'on' : ''; b.onclick = () => { use[l] = src; draw(); }; g.append(b); } d.append(g); return d; }));
+  const missing = p.own ? Object.keys(DRAWN).filter((l) => DRAWN[l][p.n] && !legs.includes(l)).length : 0; $('out').hidden = !missing; $('out').textContent = `${missing * 3} outside`; $('out').title = 'Stretch the profile to take them in'; $('out').onclick = () => { p.stops = [...AUTO[p.n]]; draw(); };
+  const m = $('map'); m.replaceChildren(); for (const [a, b] of LEGS) { const on = legs.includes(id(a, b)); el(m, 'path', { d:`M${P[a][0]} ${P[a][1]}L${P[b][0]} ${P[b][1]}`, stroke:on ? '#4590ff' : '#7d8b99', 'stroke-width':on ? .55 : .18 }); }
+  for (const n in P) { const [x, y] = P[n], g = el(m, 'g', { class:'st' }); el(g, 'circle', { cx:x, cy:y, r:1.6, fill:'transparent' }); el(g, 'path', { d:`M${x} ${y - .7}l.7 1.1h-1.4z`, fill:'#243040', stroke:pick !== null ? '#f0b04a' : '#fff', 'stroke-width':.2 }); el(g, 'text', { x:x + .8, y:y - .8, style:'font-size:1.5px' }, n);
+    g.onclick = () => { if (pick === null) return; if (pick === 'via') { const i = Math.max(1, p.stops.length - 1); p.stops.splice(i, 0, n); } else p.stops[pick] = n; p.stops = p.stops.filter((q, i, s) => q !== s[i - 1]); if (p.stops.length < 2) p.stops.push(near(p.stops[0])[0]); pick = null; draw(); }; }
+  drawProfile($('prof'), 720, 330, '#e6edf3', '#fff', true); drawProfile($('shp'), 720, 260, '#111', '#111', false); drawProfile($('ph'), 720, 720, '#e6edf3', '#fff', false);
+  $('stitle').textContent = p.own ? `Profile ${p.n}` : p.n; $('pf').textContent = 'First ' + p.stops[0]; $('pl').textContent = 'Last ' + p.stops.at(-1);
+}
+for (const q of ['sel','sel2','sel3','sel4']) $(q).onchange = (e) => { at = +e.target.value; pick = null; draw(); };
+$('swap').onclick = $('ps').onclick = () => { list[at].stops.reverse(); draw(); }; $('auto').onclick = () => { const p = list[at]; p.stops = [...AUTO[p.n]]; draw(); };
+$('new').onclick = () => { const p = list[at]; list.push({ n:`Profile ${list.length - 2}`, stops:[p.stops[0], p.stops.at(-1)] }); at = list.length - 1; pick = 1; draw(); };
+$('ren').onclick = () => { const o = $('sel'), i = document.createElement('input'); i.value = list[at].n; i.style.width = '210px'; o.hidden = true; o.after(i); i.focus(); i.select(); let end = false; const ok = () => { if (end) return; end = true; list[at].n = i.value.trim() || list[at].n; i.remove(); o.hidden = false; draw(); }; i.onblur = ok; i.onkeydown = (e) => { if (e.key === 'Enter') ok(); }; };
+$('del').onclick = () => { list.splice(at, 1); at = 0; draw(); }; $('lines').onchange = $('scan').onchange = draw;
+const long = (stops) => { let i = list.findIndex((p) => !p.own && p.demo); if (i < 0) { list.push({ n:'Entrance to the end', demo:1 }); i = list.length - 1; } list[i].stops = stops; at = i; };
+const GO = [() => { at = 0; list[0].stops = [...AUTO.A]; }, () => { at = 1; list[1].stops = [...AUTO.B]; }, () => long(['A1','B4']), () => long(['A1','C2','B4']), () => { at = 0; list[0].stops = ['A2','A4']; }, () => long(['B4','A1'])];
+document.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => { pick = null; GO[+b.dataset.go](); draw(); }));
+draw();
+</script>
+</body>
+</html>

@@ -73,6 +73,9 @@ pub enum Kind {
     LayerState,
     /// One trip's things on one layer: Show, Lock and Plot for just those. Its id comes from the pair.
     TripLayer,
+    /// A profile: the stations an extended elevation goes through. A survey's own profile has an id made from the
+    /// survey's key and is only ever set; a profile a person made has a random id and a name.
+    Profile,
 }
 
 /// The type of value a field holds.
@@ -618,6 +621,11 @@ pub enum Field {
     TripStartUpNear,
     /// See `TripStartLeftNear`.
     TripStartDownNear,
+    /// The name of a profile a person made (a survey's own profile goes by the survey's key and has none).
+    ProfileName,
+    /// The stations a profile goes through, in order: station ids separated by spaces, the first and last station and
+    /// any in between that say which way it goes. Empty on a survey's own profile: its ends are found automatically.
+    ProfileStations,
 }
 
 impl Field {
@@ -790,6 +798,7 @@ impl Field {
             TripStartLeftNear | TripStartRightNear | TripStartUpNear | TripStartDownNear => {
                 (K::Trip, V::Number)
             }
+            ProfileName | ProfileStations => (K::Profile, V::Text),
         }
     }
 

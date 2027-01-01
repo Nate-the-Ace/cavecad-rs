@@ -106,7 +106,7 @@ export const PROFILE_SHOWS = 'profile:';
 
 /** Run choices for a profile frame: each run of the cave (`key · N stations`), plus each held run no longer listed. */
 export function runChoices(runs: RunInfo[], held: string[]): [string, string][] {
-  const out: [string, string][] = runs.map((r) => [r.key, `${r.key} · ${r.stations} station${r.stations === 1 ? '' : 's'}`]);
+  const out: [string, string][] = runs.map((r) => [r.key, `${r.name || r.key} · ${r.stations} station${r.stations === 1 ? '' : 's'}`]);
   for (const k of held) if (k && !out.some(([v]) => v === k)) out.push([k, `${k} (not in the cave now)`]);
   return out;
 }
@@ -242,7 +242,7 @@ export function frameProps<S extends Subject>(io: FrameIO, scales: () => [number
     {
       // the run a profile frame shows; the engine centres the frame on the new run's band
       id: 'frame.run',
-      label: 'Run',
+      label: 'Profile',
       group: 'Frame',
       control: 'select',
       options: (subjects = []) => runChoices(io.profileRuns?.(true) ?? [], subjects.filter(isProfileFrame).map(runOf)),

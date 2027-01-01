@@ -4,6 +4,7 @@
 //! Derived data only: [`build`] reads a [`Document`] and runs the survey math; nothing is stored
 //! back. The canvas stays dumb: it receives a [`Scene`] and draws it.
 
+mod bands;
 mod damage;
 mod detail;
 mod filter;
@@ -18,6 +19,10 @@ mod stations;
 mod under;
 mod walls3d;
 
+pub use bands::{
+    ProfileMove, ProfileSpace, ScanRoom, Share, profile_moved, profile_refusal, profile_scan_room,
+    profile_space,
+};
 pub use damage::{DamagePlan, Marks, damage_plan};
 pub use detail::{
     NoteField, ShotDetail, StationDetail, SweepInfo, WallsOut, shot_detail, shot_details,
@@ -31,8 +36,9 @@ pub use maplines::{
 };
 pub use mesh::{ColorMode, LoftMode, Mesh, passage_legs, passage_mesh};
 pub use profile::{
-    BandAxis, BandSection, ProfileScene, RunInfo, Sketch3d, profile_axes, profile_frames,
-    profile_scene, profile_scene_filtered, profile_sketches_3d, profile_sketches_3d_filtered, runs,
+    BandAxis, BandSection, BandStop, ProfileScene, RunInfo, Sketch, Sketch3d, profile_axes,
+    profile_axes_whole, profile_frames, profile_scene, profile_scene_filtered, profile_sketches_3d,
+    profile_sketches_3d_filtered, profiles, runs, survey_frames, survey_scene,
 };
 pub use section::{
     MapSection, SectionSketch, SectionStation, StationSection, map_sections, placements,

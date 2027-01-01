@@ -21,6 +21,8 @@ pub mod blobs;
 pub mod map_style;
 pub use map_style::*;
 pub mod patterns;
+pub mod profiles;
+pub use profiles::*;
 
 use cave_doc::{
     Action, AnchorError, Document, Field, Frame, Kind, Value, anchor_stroke, anchor_stroke_path,
@@ -56,6 +58,10 @@ pub enum DrawError {
     NoBearing,
     /// There is no such trip.
     NoTrip,
+    /// A name that is empty or too long.
+    BadName,
+    /// There is no profile of that key that a person made.
+    NoSuchProfile,
 }
 
 impl From<AnchorError> for DrawError {

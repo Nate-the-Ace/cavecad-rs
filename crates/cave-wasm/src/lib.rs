@@ -26,6 +26,7 @@ mod layers;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod native;
 mod photos;
+mod profiles;
 mod sheet_passage;
 mod sheets;
 mod snap;
@@ -434,31 +435,49 @@ pub fn add_map_line(
 }
 
 /// Moves the fit points of a line already drawn (`points` in the space it was drawn in: band
-/// metres, plan metres or section metres). Profile and map lines are re-anchored to the survey.
+/// metres, plan metres or section metres). Profile and map lines are re-anchored to the survey; `run` is the profile it was
+/// moved on (empty: its own survey's), and a line that goes on past that profile is refused, since only a piece of it shows.
 /// One undoable edit. Returns `ok` or `error: ...`.
 #[wasm_bindgen]
-pub fn edit_line(id: &str, points: &str, widths: &str, adjusted: bool) -> String {
-    edit_line_with(id, points, widths, adjusted, None, None)
+pub fn edit_line(id: &str, points: &str, widths: &str, adjusted: bool, run: &str) -> String {
+    edit_line_with(id, points, widths, adjusted, run, None, None)
 }
 
 /// Moves a line's points and sets its words as one undoable edit: a symbol whose label is cleared drops its label's note
 /// point with it, so the note's grip goes and a label added later starts beside the symbol again. Returns `ok` or `error: ...`.
 #[wasm_bindgen]
-pub fn edit_line_text(id: &str, points: &str, text: &str, adjusted: bool) -> String {
-    edit_line_with(id, points, "", adjusted, None, Some(text))
+pub fn edit_line_text(
+    id: &str,
+    points: &str,
+    text: &str,
+    adjusted: bool,
+    run: &str,
+) -> String {
+    edit_line_with(id, points, "", adjusted, run, None, Some(text))
 }
 
 /// Moves a leader's points and sets its style (where its arrows are fastened) as one undoable edit. Returns `ok` or `error: ...`.
 #[wasm_bindgen]
-pub fn edit_leader(id: &str, points: &str, style: &str, adjusted: bool) -> String {
-    edit_line_with(id, points, "", adjusted, Some(style), None)
+pub fn edit_leader(
+    id: &str,
+    points: &str,
+    style: &str,
+    adjusted: bool,
+    run: &str,
+) -> String {
+    edit_line_with(id, points, "", adjusted, run, Some(style), None)
 }
 
+/// Why a line that runs on past a profile's end is not reshaped there.
+const PAST_THE_END: &str = "This line goes on past the end of this profile.";
+
+#[allow(clippy::too_many_arguments)]
 fn edit_line_with(
     id: &str,
     points: &str,
     widths: &str,
     adjusted: bool,
+    run: &str,
     style: Option<&str>,
     text: Option<&str>,
 ) -> String {
@@ -480,8 +499,15 @@ fn edit_line_with(
         let scope = e.text(cave_doc::Field::FeatureView);
         let frames = match scope.as_str() {
             "profile" => {
-                cave_scene::profile_frames(doc, &e.text(cave_doc::Field::FeatureRun), adjusted)
-                    .unwrap_or_default()
+                let home = e.text(cave_doc::Field::FeatureRun);
+                let on = if run.is_empty() { &home } else { run };
+                let space = cave_scene::profile_space(doc, on, adjusted).ok_or("no such profile")?;
+                if let cave_doc::Value::Anchored(Some(a)) = e.get(cave_doc::Field::FeatureAnchored)
+                    && space.goes_past(&a, &home)
+                {
+                    return Err(PAST_THE_END.to_string());
+                }
+                space.frames
             }
             "map" => cave_scene::map_frames(doc, adjusted),
             _ => Vec::new(),
@@ -1638,14 +1664,16 @@ pub fn paste_lines(view: &str, target: &str, adjusted: bool, items: &str) -> Str
         let doc = slot.as_mut().ok_or("no cave is open")?;
         enum Space {
             Map(Vec<cave_doc::Frame>),
-            Profile(Vec<cave_doc::Frame>),
+            Profile(Vec<cave_doc::Frame>, Vec<String>),
             Section(cave_id::Id, Option<cave_id::Id>),
         }
         let space = match view {
             "map" => Space::Map(cave_scene::map_frames(doc, adjusted)),
-            "profile" => Space::Profile(
-                cave_scene::profile_frames(doc, target, adjusted).ok_or("no such run")?,
-            ),
+            "profile" => {
+                let space = cave_scene::profile_space(doc, target, adjusted).ok_or("no such run")?;
+                let homes = items.iter().map(|it| space.home(&it.points)).collect();
+                Space::Profile(space.frames, homes)
+            }
             "section" => Space::Section(
                 target
                     .parse::<cave_id::Id>()
@@ -1657,14 +1685,14 @@ pub fn paste_lines(view: &str, target: &str, adjusted: bool, items: &str) -> Str
         let mut ids = random_ids();
         let mut all = Vec::new();
         let mut made = Vec::new();
-        for it in items {
+        for (i, it) in items.into_iter().enumerate() {
             let widths = it.widths.filter(|w| w.len() == it.points.len());
             let (id, actions) = match &space {
                 Space::Map(frames) => {
                     cave_draw::map_line(doc, &mut ids, &it.kind, &it.points, widths, frames)
                 }
-                Space::Profile(frames) => cave_draw::profile_sketch(
-                    doc, &mut ids, &it.kind, target, &it.points, widths, frames,
+                Space::Profile(frames, homes) => cave_draw::profile_sketch(
+                    doc, &mut ids, &it.kind, &homes[i], &it.points, widths, frames,
                 ),
                 Space::Section(station, trip) => cave_draw::section_sketch(
                     doc, &mut ids, &it.kind, *station, &it.points, widths, *trip,
@@ -1753,12 +1781,54 @@ pub fn erase_lines(view: &str, target: &str, adjusted: bool, plan: &str) -> Stri
                 && !cave_layers::locked(doc, id))
             .then_some(id)
         };
-        let frames_for = |doc: &cave_doc::Document, run: &str| -> Vec<cave_doc::Frame> {
-            match view {
-                "profile" => cave_scene::profile_frames(doc, run, adjusted).unwrap_or_default(),
-                "map" => cave_scene::map_frames(doc, adjusted),
-                _ => Vec::new(),
+        // what the lines are drawn on: a profile's lines on the profile on screen, whichever survey each is kept with
+        let on = |home: &str| if target.is_empty() { home } else { target }.to_string();
+        let mut spaces: std::collections::HashMap<String, Option<cave_scene::ProfileSpace>> =
+            Default::default();
+        if view == "profile" {
+            for id in plan
+                .edits
+                .iter()
+                .map(|x| &x.id)
+                .chain(plan.adds.iter().map(|x| &x.from))
+            {
+                let Some(id) = drawn(doc, id) else { continue };
+                let key = on(&doc
+                    .entity(id)
+                    .map(|e| e.text(cave_doc::Field::FeatureRun))
+                    .unwrap_or_default());
+                spaces
+                    .entry(key)
+                    .or_insert_with_key(|k| cave_scene::profile_space(doc, k, adjusted));
             }
+        }
+        let map_frames = if view == "map" {
+            cave_scene::map_frames(doc, adjusted)
+        } else {
+            Vec::new()
+        };
+        let frames_for = |home: &str| -> &[cave_doc::Frame] {
+            match view {
+                "profile" => spaces
+                    .get(&on(home))
+                    .and_then(|s| s.as_ref())
+                    .map_or(&[], |s| &s.frames),
+                _ => &map_frames,
+            }
+        };
+        // a line that goes on past this profile shows only in part: it is taken away whole or left, never cut to the piece
+        let past = |doc: &cave_doc::Document, id: cave_id::Id| -> bool {
+            view == "profile"
+                && doc.entity(id).is_some_and(|e| {
+                    let home = e.text(cave_doc::Field::FeatureRun);
+                    match e.get(cave_doc::Field::FeatureAnchored) {
+                        cave_doc::Value::Anchored(Some(a)) => spaces
+                            .get(&on(&home))
+                            .and_then(|s| s.as_ref())
+                            .is_none_or(|s| s.goes_past(&a, &home)),
+                        _ => false,
+                    }
+                })
         };
         let mut all = Vec::new();
         let (mut removed, mut cut) = (0usize, 0usize);
@@ -1774,14 +1844,14 @@ pub fn erase_lines(view: &str, target: &str, adjusted: bool, plan: &str) -> Stri
             let Some(id) = drawn(doc, &ed.id) else {
                 continue;
             };
-            if gone.contains(&id) {
+            if gone.contains(&id) || past(doc, id) {
                 continue;
             }
             let e = doc.entity(id).ok_or("no such line")?;
-            let frames = frames_for(doc, &e.text(cave_doc::Field::FeatureRun));
+            let frames = frames_for(&e.text(cave_doc::Field::FeatureRun));
             let widths = ed.widths.filter(|w| w.len() == ed.points.len());
             all.extend(
-                cave_draw::edit_stroke(doc, id, &ed.points, widths, &frames)
+                cave_draw::edit_stroke(doc, id, &ed.points, widths, frames)
                     .map_err(|e| format!("{e:?}"))?,
             );
             let was_closed = match e.get(cave_doc::Field::FeatureAnchored) {
@@ -1814,7 +1884,7 @@ pub fn erase_lines(view: &str, target: &str, adjusted: bool, plan: &str) -> Stri
             let Some(from) = drawn(doc, &add.from) else {
                 continue;
             };
-            if gone.contains(&from) {
+            if gone.contains(&from) || past(doc, from) {
                 continue;
             }
             let e = doc.entity(from).ok_or("no such line")?;
@@ -1827,15 +1897,14 @@ pub fn erase_lines(view: &str, target: &str, adjusted: bool, plan: &str) -> Stri
                     &kind,
                     &add.points,
                     widths,
-                    &cave_scene::map_frames(doc, adjusted),
+                    &map_frames,
                 ),
                 "profile" => {
                     let mut run = e.text(cave_doc::Field::FeatureRun);
                     if run.is_empty() {
                         run = target.to_string();
                     }
-                    let frames =
-                        cave_scene::profile_frames(doc, &run, adjusted).ok_or("no such run")?;
+                    let frames = frames_for(&run);
                     cave_draw::profile_sketch(
                         doc,
                         &mut ids,
@@ -1843,7 +1912,7 @@ pub fn erase_lines(view: &str, target: &str, adjusted: bool, plan: &str) -> Stri
                         &run,
                         &add.points,
                         widths,
-                        &frames,
+                        frames,
                     )
                 }
                 _ => {
@@ -2218,14 +2287,15 @@ fn random_ids() -> cave_id::EntropyIds<impl FnMut() -> u64> {
     })
 }
 
-/// Runs of the open cave for the Profile panel's dropdown (JSON array).
+/// The open cave's profiles for the Profile panel's list (JSON array): each survey's own, then the ones people made (with
+/// a `name`).
 #[wasm_bindgen]
 pub fn profile_runs(adjusted: bool) -> String {
     DOC.with(|d| {
         let runs = d
             .borrow()
             .as_ref()
-            .map(|doc| cave_scene::runs(doc, adjusted))
+            .map(|doc| cave_scene::profiles(doc, adjusted))
             .unwrap_or_default();
         serde_json::to_string(&runs).unwrap_or_else(|_| "[]".to_string())
     })
@@ -2294,9 +2364,12 @@ pub fn add_profile_sketch(
     let result = DOC.with(|d| {
         let mut slot = d.borrow_mut();
         let doc = slot.as_mut().ok_or("no cave is open")?;
-        let frames = cave_scene::profile_frames(doc, run, adjusted).ok_or("no such run")?;
+        let (home, frames) = {
+            let space = cave_scene::profile_space(doc, run, adjusted).ok_or("no such run")?;
+            (space.home(&points), space.frames)
+        };
         let (id, actions) =
-            cave_draw::profile_sketch(doc, &mut random_ids(), kind, run, &points, widths, &frames)
+            cave_draw::profile_sketch(doc, &mut random_ids(), kind, &home, &points, widths, &frames)
                 .map_err(|e| format!("{e:?}"))?;
         let actions = cave_draw::with_closed(actions, closed).map_err(|e| format!("{e:?}"))?;
         let actions = cave_draw::with_text(actions, id, text);
@@ -3962,16 +4035,12 @@ fn view_positions(
     adjusted: bool,
 ) -> Vec<(cave_id::Id, String, (f64, f64))> {
     if let Some(run) = view.strip_prefix("profile:") {
-        let by_label: std::collections::HashMap<String, cave_id::Id> = doc
-            .ids_of(cave_doc::Kind::Station)
-            .into_iter()
-            .filter_map(|id| Some((doc.entity(id)?.text(cave_doc::Field::StationLabel), id)))
-            .collect();
-        return cave_scene::profile_scene(doc, run, adjusted)
-            .map(|band| {
-                band.stations
-                    .iter()
-                    .filter_map(|s| Some((*by_label.get(&s.label)?, s.label.clone(), (s.s, s.z))))
+        return cave_scene::profile_scan_room(doc, run, adjusted)
+            .map(|room| {
+                profiles::places(&room)
+                    .filter_map(|(id, at)| {
+                        Some((id, doc.entity(id)?.text(cave_doc::Field::StationLabel), at))
+                    })
                     .collect()
             })
             .unwrap_or_default();
@@ -4033,7 +4102,7 @@ pub fn scan_profile_placements(adjusted: bool) -> String {
         let v: Vec<Out> = cave_scans::profile_runs(doc)
             .into_iter()
             .filter_map(|run| {
-                let axes = cave_scene::profile_axes(doc, &run, adjusted)?;
+                let axes = cave_scene::profile_axes_whole(doc, &run, adjusted)?;
                 let positions: cave_scans::Positions = axes
                     .iter()
                     .filter_map(|a| Some((a.id.parse().ok()?, (a.s, a.z))))
@@ -4096,7 +4165,7 @@ pub fn scan_alignment(trip: &str, view: &str, path: &str) -> String {
         let slot = d.borrow();
         let out = parse_id(trip).zip(slot.as_ref()).and_then(|(t, doc)| {
             cave_scans::alignment(doc, t, view, path).map(|al| Out {
-                drift: al.drift(&raw_positions(doc, view)),
+                drift: al.drift(&al.read_on(view, &raw_positions(doc, view))),
                 mode: al.mode,
                 anchors: al
                     .anchors

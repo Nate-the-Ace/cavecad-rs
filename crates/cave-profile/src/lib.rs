@@ -16,6 +16,7 @@
 mod band;
 mod hierarchy;
 mod names;
+mod route;
 mod runs;
 mod walls;
 
@@ -25,6 +26,7 @@ pub use names::{
     Split, is_number_name, member_seq, run_key_of, seq_num_of, seq_order, split_name,
     tie_name_of_run,
 };
+pub use route::{Ways, lay_out};
 pub use runs::{
     Chain, Graph, LegInfo, Run, Runs, better_chain, group_runs, group_runs_linked, longest_chain,
 };

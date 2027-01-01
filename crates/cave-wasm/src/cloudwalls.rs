@@ -81,7 +81,7 @@ fn walls(
         out.plan = plan_walls(points, at, &Cut { height, thickness });
     }
     if want("profile") {
-        for run in cave_scene::runs(doc, true) {
+        for run in cave_scene::profiles(doc, true) {
             let Some(axis) = cave_scene::profile_axes(doc, &run.key, true)
                 .and_then(|a| a.into_iter().find(|a| a.id == station))
             else {

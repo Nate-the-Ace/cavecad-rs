@@ -48,8 +48,12 @@ function savedSections(): { map: boolean; profile: boolean; profileSketches: boo
  *  is `lib/sheet-pick.svelte.ts`). */
 export type PickKind = '' | 'station' | 'leg' | 'splay' | 'halo' | 'viewframe' | 'scan' | 'sectiongrid' | 'photo' | 'voice' | 'measure' | 'trip' | 'member' | 'scanpage' | 'sheet' | 'sheetlines' | 'layer';
 
+/** While something asks for a station (an end of a profile), the next one picked anywhere goes to it and is not picked. */
+export const stationTaker: { take: ((id: string) => void) | null } = { take: null };
+
 /** Picks a thing (a tool and a selected line are put down: one thing is picked at a time). */
 export function setPick(kind: PickKind, id: string) {
+  if (kind === 'station' && stationTaker.take) return stationTaker.take(id);
   cave.pick = { kind, id: kind ? id : '' };
   cave.picks = kind ? [{ kind, id }] : [];
   if (kind) cave.selected = '';
@@ -61,6 +65,7 @@ export function setPick(kind: PickKind, id: string) {
  * joins only others of its kind. A halo is always picked alone.
  */
 export function togglePick(kind: PickKind, id: string) {
+  if (kind === 'station' && stationTaker.take) return stationTaker.take(id);
   if (!kind) return setPick('', '');
   const next = toggledPicks(cave.picks, kind, id) as { kind: PickKind; id: string }[] | null;
   if (!next) return setPick(kind, id);

@@ -84,14 +84,14 @@ import { planFrame } from '../lib/snap-types';
     arrowOp: (id) => (cave.arrowOp.id === id ? cave.arrowOp.op : ''),
     arrowDone: () => (cave.arrowOp = { id: '', op: '' }),
     commitLeader: (id, pts, style) => {
-      const r = engine.editLeader(id, pts, style, cave.adjusted);
+      const r = engine.editLeader(id, pts, style, cave.adjusted, cave.run);
       message = r === 'ok' ? '' : r;
       changed();
     },
     select: (id, additive) => (additive ? toggleSelected(id) : cave.gathering ? gatherSelected(id) : selectIds(id ? [id] : [])),
     append: () => phone.on && !cave.tool,
     commit: (id, pts, widths, straight) => {
-      const r = engine.commitLine(id, pts, widths, cave.adjusted, straight);
+      const r = engine.commitLine(id, pts, widths, cave.adjusted, straight, cave.run);
       message = r === 'ok' ? '' : r;
       changed();
     },
@@ -186,7 +186,7 @@ import { planFrame } from '../lib/snap-types';
     if (!runs.some((r) => r.key === cave.run)) cave.run = runs[0]?.key ?? '';
     band = cave.run ? engine.profileBand(cave.run, cave.adjusted, wireFilter()) : null;
     axes = cave.run ? engine.profileAxes(cave.run, cave.adjusted) : null;
-    placed = cave.run ? engine.scanPlacements(`profile:${cave.run}`, cave.adjusted).filter((p) => scanTripShown(p.trip) && have(p.path)) : [];
+    placed = cave.run ? engine.profileScans(cave.run, cave.adjusted).filter((p) => scanTripShown(p.trip) && have(p.path)) : [];
     const dots = band ? engine.scene(cave.adjusted, wireFilter()).stations : [];
     fixed = new Set(dots.filter((x) => x.benchmark).map((x) => x.label));
     pickedLabel = cave.pick.kind === 'station' ? (dots.find((x) => x.id === cave.pick.id)?.label ?? '') : '';
@@ -371,7 +371,7 @@ import { planFrame } from '../lib/snap-types';
         const look = sp.look ?? SCAN_LOOK_DEFAULT;
         const img = look.clean ? cleanScan(sp.path, look.strength, c.text, schedule) : scanImage(sp.path, schedule);
         if (img) drawScan(g, img, sp, { ox, oy, scale }, look.opacity);
-        if (cave.picks.some((pk) => pk.kind === 'scan' && pk.id === scanRefId({ trip: sp.trip, view: `profile:${cave.run}`, path: piecePath(sp.path, sp.piece) }))) {
+        if (cave.picks.some((pk) => pk.kind === 'scan' && pk.id === scanRefId({ trip: sp.trip, view: sp.view ?? `profile:${cave.run}`, path: piecePath(sp.path, sp.piece) }))) {
           const outline = placedOutline(sp);
           if (outline) drawScanOutline(g, outline, { ox, oy, scale }, c.accent);
         }
@@ -928,7 +928,7 @@ import { planFrame } from '../lib/snap-types';
       let result: string;
       if (pickup) {
         const joined = joinFit(pickup.line, fit, pickup.atStart);
-        result = engine.editLine(pickup.line.id, joined.pts, joined.widths, cave.adjusted);
+        result = engine.editLine(pickup.line.id, joined.pts, joined.widths, cave.adjusted, cave.run);
         cave.selected = '';
       } else {
         result = engine.addSketch(cave.run, cave.tool, fit.pts, fit.widths, closed, cave.adjusted, '', toolStyle());

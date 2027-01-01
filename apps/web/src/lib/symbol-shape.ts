@@ -45,7 +45,7 @@ export function setShape(id: string, view: string, change: { size?: number; rota
   const size = change.size ?? now.size;
   const rotation = change.rotation ?? now.rotation;
   if (!(size > 0) || !Number.isFinite(rotation)) return 'error: not a size or a rotation';
-  return engine.editLine(id, pointsFor(pts[0], size, rotation), null, cave.adjusted);
+  return engine.editLine(id, pointsFor(pts[0], size, rotation), null, cave.adjusted, view === 'profile' ? cave.run : '');
 }
 
 /** Sets a line's words. A symbol whose label is cleared loses its label's note point too (one undo step), so no stray grip is left
@@ -55,7 +55,7 @@ export function setText(id: string, text: string): string {
   if (info?.kind === 'name' && !text.trim()) return 'ok'; // a passage name keeps its words: clearing them is no edit
   if (info && isSymbolKind(info.kind) && !text.trim()) {
     const pts = placedPoints(id, info.view);
-    if (pts && pts.length > 2) return engine.editLineText(id, pts.slice(0, 2), text, cave.adjusted);
+    if (pts && pts.length > 2) return engine.editLineText(id, pts.slice(0, 2), text, cave.adjusted, info.view === 'profile' ? cave.run : '');
   }
   return engine.setLineText(id, text);
 }

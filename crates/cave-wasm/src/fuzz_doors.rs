@@ -521,13 +521,13 @@ impl Fuzz {
             8 | 9 => {
                 let (id, p, w) = (self.line(), self.points(), self.widths());
                 self.door("edit_line", format!("{id}, {p:?}, {w:?}, {adj}"), || {
-                    edit_line(&id, &p, &w, adj)
+                    edit_line(&id, &p, &w, adj, "")
                 });
             }
             10 => {
                 let (id, p, t) = (self.line(), self.points(), self.text());
                 self.door("edit_line_text", format!("{id}, {p:?}, {t:?}"), || {
-                    edit_line_text(&id, &p, &t, adj)
+                    edit_line_text(&id, &p, &t, adj, "")
                 });
             }
             11 | 12 => {
@@ -1235,11 +1235,11 @@ impl Fuzz {
                 });
                 let id = last_added_id();
                 self.door("edit_line", id.clone(), || {
-                    edit_line(&id, "[[0,0],[6,6],[12,0]]", "", true)
+                    edit_line(&id, "[[0,0],[6,6],[12,0]]", "", true, "")
                 });
                 self.door("undo", "map".into(), || undo("map").to_string());
                 self.door("edit_line", id.clone(), || {
-                    edit_line(&id, "[[1,1],[2,2]]", "", true)
+                    edit_line(&id, "[[1,1],[2,2]]", "", true, "")
                 });
                 self.door("set_line_kind", id.clone(), || set_line_kind(&id, "ledge"));
                 self.door("redo", "map".into(), || redo("map").to_string());
@@ -1252,7 +1252,7 @@ impl Fuzz {
                 let id = last_added_id();
                 self.door("delete_line", id.clone(), || delete_line(&id));
                 self.door("edit_line", id.clone(), || {
-                    edit_line(&id, "[[0,0],[1,1]]", "", true)
+                    edit_line(&id, "[[0,0],[1,1]]", "", true, "")
                 });
                 self.door("set_line_text", id.clone(), || set_line_text(&id, "gone"));
                 self.door("set_line_closed", id.clone(), || {
@@ -1281,7 +1281,7 @@ impl Fuzz {
                 let plumb = self.rng.one_in(2);
                 self.open(plumb);
                 self.door("edit_line", line.clone(), || {
-                    edit_line(&line, "[[0,0],[1,1]]", "", true)
+                    edit_line(&line, "[[0,0],[1,1]]", "", true, "")
                 });
                 self.door("rename_station", station.clone(), || {
                     rename_station(&station, "X1")

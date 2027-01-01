@@ -17,9 +17,24 @@ export function screenMatrix(m: ScanPlacement['matrix'], f: Frame): [number, num
   return [f.scale * m[0], -f.scale * m[3], f.scale * m[1], -f.scale * m[4], f.ox + f.scale * m[2], f.oy - f.scale * m[5]];
 }
 
+/** Keeps what is drawn next to a stretch along a profile (`clip`, metres); nothing to do without one. */
+export function clipAlong(g: CanvasRenderingContext2D, clip: ScanPlacement['clip'], f: Frame) {
+  if (!clip) return;
+  const FAR = 1e5;
+  const x0 = clip[0] === null ? -FAR : f.ox + f.scale * clip[0];
+  const x1 = clip[1] === null ? FAR : f.ox + f.scale * clip[1];
+  g.beginPath();
+  g.rect(x0, -FAR, x1 - x0, 2 * FAR);
+  g.clip();
+}
+
+/** Whether a place this far along a profile is on the stretch a scan shows. */
+export const onStretch = (clip: ScanPlacement['clip'], s: number): boolean => !clip || ((clip[0] === null || s >= clip[0]) && (clip[1] === null || s <= clip[1]));
+
 /** Draws one placed scan at `opacity`, clipped to its trim. */
-export function drawScan(g: CanvasRenderingContext2D, img: CanvasImageSource, p: Pick<ScanPlacement, 'matrix' | 'trim' | 'warp'>, f: Frame, opacity: number) {
+export function drawScan(g: CanvasRenderingContext2D, img: CanvasImageSource, p: Pick<ScanPlacement, 'matrix' | 'trim' | 'warp' | 'clip'>, f: Frame, opacity: number) {
   g.save();
+  clipAlong(g, p.clip, f);
   g.globalAlpha = opacity;
   if (p.warp) {
     // A rubber sheet: the picture is drawn through a grid that follows the warp, clipped to the warped outline.

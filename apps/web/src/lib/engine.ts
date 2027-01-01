@@ -5,6 +5,7 @@ import { sheet_unband } from '../wasm/cave_wasm.js';
 import { sheet_passage } from '../wasm/cave_wasm.js';
 import { sheet_set_piece } from '../wasm/cave_wasm.js';
 import { sheet_look, set_sheet_look } from '../wasm/cave_wasm.js';
+import { profile_add, profile_move, profile_remove, profile_rename, profile_scans, profile_set_stops } from '../wasm/cave_wasm.js';
 import { page_look, set_page_look, sheet_add_profile, sheet_add_inset, sheet_legend } from '../wasm/cave_wasm.js';
 import { sheet_hide_except, sheet_remove_overrides, sheet_set_frame_in, sheet_noplot, sheet_frame_families, sheet_survey_without, sheet_passage_without, sheet_band_without } from '../wasm/cave_wasm.js';
 import type { FrameLayer, NoPlot } from './frame-layers';
@@ -594,11 +595,18 @@ export interface RunInfo {
   stations: number;
   length: number;
   tie: string | null;
+  /** The name of a profile a person made (its key is an id); absent for a survey's own. */
+  name?: string;
+}
+/** A station a profile goes through. */
+export interface BandStop {
+  id: string;
+  label: string;
 }
 export interface ProfileScene {
   key: string;
   tie: string | null;
-  stations: { label: string; s: number; z: number; up: number | null; down: number | null }[];
+  stations: { id?: string; label: string; s: number; z: number; up: number | null; down: number | null }[];
   /** [s1, z1, s2, z2] */
   legs: [number, number, number, number][];
   ceiling: [number, number][][];
@@ -609,11 +617,21 @@ export interface ProfileScene {
   ledge_marks?: [number, number][];
   /** Near-level splays as [s, z] ticks. */
   flat: [number, number][];
-  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; layer?: string; straight?: string; locked?: boolean }[];
+  sketches: { id: string; kind: string; points: [number, number][]; widths: number[] | null; closed: boolean; text?: string; style?: string; look?: string; layer?: string; straight?: string; locked?: boolean; run?: string; clipped?: boolean }[];
   /** Cross-section sketches of the stations on this band. */
   sections: BandSection[];
   /** Sketches that cannot be placed because a station they hang on is not on this band. */
   unplaced: number;
+  /** Sketches of this survey that a person's own choice of ends leaves out, wholly or in part. */
+  outside: number;
+  /** The name of a profile a person made; '' for a survey's own. */
+  name: string;
+  /** True for a survey's own profile whose ends were found, not set. */
+  auto: boolean;
+  /** The stations it goes through: first, any that settle the way, last. */
+  stops: BandStop[];
+  /** Where it can be carried on to, one leg from its first station and from its last, nearest first. */
+  next: [BandStop[], BandStop[]];
   omitted: number;
   note: string | null;
   /** [minS, minZ, maxS, maxZ] */
@@ -871,6 +889,10 @@ export interface ScanPlacement {
   trim: [number, number][] | null;
   /** How it is drawn in this view, kept in the cave (absent from an older engine: the defaults then). */
   look?: ScanLook;
+  /** On a profile: the view its matches are kept in (this profile, or the survey whose stretch it lies on). */
+  view?: string;
+  /** On a profile: how far along it shows, from and to (null: no limit that side). */
+  clip?: [number | null, number | null];
 }
 /** How a placed scan is drawn in one view: Clean paper (and how strongly), and how strongly the scan shows. */
 export interface ScanLook {
@@ -1756,8 +1778,9 @@ const rawEngine = {
     return r.startsWith('error:') ? r : (JSON.parse(r) as { ids: string[] });
   },
   /** Moves the fit points of a line already drawn (in the space it was drawn in); re-anchors it to the survey. */
-  editLeader: (id: string, points: number[][], style: string, adjusted: boolean): string => edit_leader(id, JSON.stringify(points), style, adjusted),
-  editLine: (id: string, points: [number, number][], widths: number[] | null, adjusted: boolean): string => edit_line(id, JSON.stringify(points), widths ? JSON.stringify(widths) : '', adjusted),
+  /** `run` (here and in the other line edits) is the profile the line was moved on; '' in any other view. */
+  editLeader: (id: string, points: number[][], style: string, adjusted: boolean, run = ''): string => edit_leader(id, JSON.stringify(points), style, adjusted, run),
+  editLine: (id: string, points: [number, number][], widths: number[] | null, adjusted: boolean, run = ''): string => edit_line(id, JSON.stringify(points), widths ? JSON.stringify(widths) : '', adjusted, run),
   /** The legs a map line hangs on (to glow) and the other level it could be on, or null. */
   mapLineLevel: (id: string, adjusted: boolean): { legs: [[number, number, number], [number, number, number]][]; other: [string, string] | null } | null => JSON.parse(map_line_level(id, adjusted)),
   /** Moves a map line onto the level of the leg between stations `a` and `b`. */
@@ -1912,7 +1935,7 @@ const rawEngine = {
   /** The language a note's transcript is made in (BCP-47; '' for the device's own). */
   setNoteLanguage: (id: string, lang: string, scope: Scope = 'notes'): string => note_set_language(id, lang, scope),
   /** Moves a line's points and sets its words, one undoable edit. */
-  editLineText: (id: string, points: number[][], text: string, adjusted: boolean): string => edit_line_text(id, JSON.stringify(points), text, adjusted),
+  editLineText: (id: string, points: number[][], text: string, adjusted: boolean, run = ''): string => edit_line_text(id, JSON.stringify(points), text, adjusted, run),
   setLineStyle: (id: string, style: string): string => set_line_style(id, style),
   setLineFlip: (id: string, flip: boolean): string => set_line_flip(id, flip),
   /** The papers and plot scales a sheet offers. */
@@ -2005,10 +2028,10 @@ const rawEngine = {
    * Saves a line's fit points and, when `straight` is given, which of its stretches are straight, as ONE undo step
    * (what a grip's menu does: adding or taking out a vertex moves the flags with the points).
    */
-  commitLine: (id: string, points: [number, number][], widths: number[] | null, adjusted: boolean, straight?: string): string => {
-    if (straight === undefined) return engine.editLine(id, points, widths, adjusted);
+  commitLine: (id: string, points: [number, number][], widths: number[] | null, adjusted: boolean, straight?: string, run = ''): string => {
+    if (straight === undefined) return engine.editLine(id, points, widths, adjusted, run);
     return engine.editGroup(() => {
-      const r = engine.editLine(id, points, widths, adjusted);
+      const r = engine.editLine(id, points, widths, adjusted, run);
       return r === 'ok' ? engine.setLineStraight(id, straight) : r;
     });
   },
@@ -2032,6 +2055,17 @@ const rawEngine = {
   /** The type palette. */
   palette: (): TypeStyle[] => JSON.parse(palette()),
   profileRuns: (adjusted: boolean): RunInfo[] => JSON.parse(profile_runs(adjusted)),
+  /** The scans a profile shows: its own, and on legs none of those cover, the ones of the survey the leg belongs to. */
+  profileScans: (run: string, adjusted: boolean): ScanPlacement[] => JSON.parse(profile_scans(run, adjusted)),
+  /** Changes where a profile goes; one undo step in `profile`. `ok` or `error: ...`. */
+  profileMove: (run: string, what: 'first' | 'last' | 'through' | 'without' | 'turn', station = ''): string => profile_move(run, what, station),
+  /** Sets the stations a profile goes through; none puts a survey's own profile back to finding its ends. */
+  profileSetStops: (run: string, stops: string[]): string => profile_set_stops(run, JSON.stringify(stops)),
+  /** Makes a profile through these stations: its key, or `error: ...`. */
+  profileAdd: (name: string, stops: string[]): string => profile_add(name, JSON.stringify(stops)),
+  profileRename: (run: string, name: string): string => profile_rename(run, name),
+  /** Deletes a profile a person made; what is drawn along it stays. */
+  profileRemove: (run: string): string => profile_remove(run),
   /** One run's band; with a working view's `filter` (`wireFilter()`), what it holds back for now is left out (sheets pass none). */
   profileBand: (run: string, adjusted: boolean, filter = ''): ProfileScene | null => JSON.parse(filter ? profile_band_view(run, adjusted, filter) : profile_band(run, adjusted)),
   /** Every station of a run's band with its band position and ground direction (where LiDAR profile walls land). */

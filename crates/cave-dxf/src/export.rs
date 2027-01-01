@@ -809,7 +809,7 @@ fn draw_map_work(g: &mut Geometry, doc: &Document, adjusted: bool, survey: &[[f6
 fn draw_profiles(g: &mut Geometry, doc: &Document, adjusted: bool, plan_min: [f64; 2]) {
     let mut base_y = plan_min[1] - 150.0;
     for run in cave_scene::runs(doc, adjusted) {
-        let Some(p) = cave_scene::profile_scene(doc, &run.key, adjusted) else {
+        let Some(p) = cave_scene::survey_scene(doc, &run.key, adjusted) else {
             continue;
         };
         let Some(b) = p.bounds else { continue };

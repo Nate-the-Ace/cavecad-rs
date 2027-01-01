@@ -11,7 +11,7 @@ import { baseName, isDesktop, listScansNative, pickFolderNative, readScanNative,
 import { folderOff, isDerived, isHiddenPage, pageKey, type HeldPage, scanKind, shownPages, type ScanKind } from './scan-tree';
 import { cleanPixels, inkOf } from './scan-clean';
 import { CleanCache } from './clean-cache';
-import { insidePolygon, scanOutline } from './scan-draw';
+import { insidePolygon, onStretch, scanOutline } from './scan-draw';
 import { parseScanRef, piecePath, scanRefId } from './scan-ref';
 import { engine, type ScanPlacement } from './engine';
 import { MAX_PAGE_BYTES, cannotAdd, onServer, waitUntilAddable, deleteServerPages, fetchPage, pages, refreshPages, uploadPages } from './cave-pages.svelte';
@@ -1293,7 +1293,7 @@ export function scansUnder(placed: ScanPlacement[], view: string, at: [number, n
     const img = images.get(p.path);
     const size = img && img.naturalWidth > 0 ? { w: img.naturalWidth, h: img.naturalHeight } : null;
     const outline = scanOutline(p, size);
-    if (outline && insidePolygon(outline, at[0], at[1])) out.push(scanRefId({ trip: p.trip, view, path: piecePath(p.path, p.piece) }));
+    if (outline && onStretch(p.clip, at[0]) && insidePolygon(outline, at[0], at[1])) out.push(scanRefId({ trip: p.trip, view: p.view ?? view, path: piecePath(p.path, p.piece) }));
   }
   return out;
 }

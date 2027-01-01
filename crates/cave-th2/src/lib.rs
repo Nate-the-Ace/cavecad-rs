@@ -274,7 +274,7 @@ pub fn import_profile(
     let runs: Vec<(views::Band, Vec<cave_doc::Frame>)> = cave_scene::runs(doc, adjusted)
         .into_iter()
         .filter_map(|r| {
-            let frames = cave_scene::profile_frames(doc, &r.key, adjusted)?;
+            let frames = cave_scene::survey_frames(doc, &r.key, adjusted)?;
             let band = views::Band {
                 key: r.key.clone(),
                 legs: frames

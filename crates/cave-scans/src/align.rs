@@ -130,6 +130,41 @@ impl Alignment {
         Some(Alignment { mode, anchors })
     }
 
+    /// How a profile has been relaid since the matches were made: what was at `x` is at `sign * x + shift` now, with
+    /// `sign` -1 when it was turned round. `None` in any other view, and where the matches do not say.
+    fn relaid(&self, view: &str, positions: &Positions) -> Option<(f64, f64)> {
+        view.strip_prefix("profile:")?;
+        let pairs: Vec<(f64, f64)> = self
+            .anchors
+            .iter()
+            .filter_map(|a| match a.target {
+                Target::Station { id } => Some((a.seen?.0, positions.get(&id)?.0)),
+                Target::Point { .. } => None,
+            })
+            .collect();
+        if pairs.len() < 2 {
+            return None;
+        }
+        let n = pairs.len() as f64;
+        let (p, q) = pairs
+            .iter()
+            .fold((0.0, 0.0), |(p, q), (a, b)| (p + a / n, q + b / n));
+        let same: f64 = pairs.iter().map(|(a, b)| (a - p) * (b - q)).sum();
+        let sign = if same < -1e-9 { -1.0 } else { 1.0 };
+        Some((sign, q - sign * p))
+    }
+
+    /// The positions to read these matches against in `view`: a profile turned round since they were made is read as it
+    /// was laid then (a page cannot be fitted to its own mirror image; [`placements`] turns it over afterwards).
+    pub fn read_on(&self, view: &str, positions: &Positions) -> Positions {
+        match self.relaid(view, positions) {
+            Some((sign, _)) if sign < 0.0 => {
+                positions.iter().map(|(id, p)| (*id, (-p.0, p.1))).collect()
+            }
+            _ => positions.clone(),
+        }
+    }
+
     /// How far the survey has bent under this scan since its matches were made or last kept: the
     /// largest distance (in the view's units) by which a matched station is off from where its
     /// match-time spot lands once all of them are moved, turned and scaled together. Moving, turning or
@@ -569,6 +604,29 @@ pub struct Placed {
     pub look: crate::Look,
 }
 
+impl Placed {
+    /// Moves the scan along: what was at `x` goes to `sign * x + shift` (`sign` -1 is its mirror image).
+    pub fn along(&mut self, sign: f64, shift: f64) {
+        for x in &mut self.matrix[..3] {
+            *x *= sign;
+        }
+        self.matrix[2] += shift;
+        if let Some(t) = &mut self.warp {
+            for x in t.wx.iter_mut().chain(&mut t.ax) {
+                *x *= sign;
+            }
+            t.ax[0] += shift;
+        }
+    }
+}
+
+/// True for the view of a profile a person made (its key is an id): its places are counted from its first station, so
+/// they move when that does. A survey's own profile keeps its places.
+fn named_profile_view(view: &str) -> bool {
+    view.strip_prefix("profile:")
+        .is_some_and(|k| k.parse::<Id>().is_ok())
+}
+
 /// The stations a scan's matches are (matches to a place, not a station, are left out).
 fn station_ids(al: &Alignment) -> Vec<Id> {
     al.anchors
@@ -629,15 +687,21 @@ pub fn placements(doc: &Document, view: &str, positions: &Positions) -> Vec<Plac
             if !taken.insert((path.to_string(), piece)) {
                 continue;
             }
+            // On a profile that was relaid since, matched places move along with the stations; one that was turned round
+            // is read mirrored back, and the page turned over once it is fitted.
+            let (sign, shift) = al.relaid(view, positions).unwrap_or((1.0, 0.0));
+            let turned = sign < 0.0;
+            let moves = turned || (shift.abs() > 1e-6 && named_profile_view(view));
             let pairs: Vec<_> = al
                 .anchors
                 .iter()
                 .filter_map(|a| {
-                    let at = match a.target {
+                    let (x, y) = match a.target {
                         Target::Station { id } => *positions.get(&id)?,
+                        Target::Point { x, y } if moves => (sign * x + shift, y),
                         Target::Point { x, y } => (x, y),
                     };
-                    Some(((a.px, a.py), at))
+                    Some(((a.px, a.py), if turned { (-x, y) } else { (x, y) }))
                 })
                 .collect();
             if pairs.len() == 1 {
@@ -650,7 +714,7 @@ pub fn placements(doc: &Document, view: &str, positions: &Positions) -> Vec<Plac
                     station_ids(&al),
                 ));
             } else if let Some(f) = fit(&pairs, al.mode) {
-                out.push(Placed {
+                let mut placed = Placed {
                     trip,
                     trim: crate::trim(doc, trip, view, key_path),
                     look: crate::look(doc, trip, view, key_path),
@@ -666,7 +730,11 @@ pub fn placements(doc: &Document, view: &str, positions: &Positions) -> Vec<Plac
                         None
                     },
                     stations: station_ids(&al),
-                });
+                };
+                if turned {
+                    placed.along(-1.0, 0.0);
+                }
+                out.push(placed);
             }
         }
     }
@@ -883,5 +951,73 @@ mod tests {
         let old = format!("warp;10,20,{};30,40,{}", st[0], st[1]);
         let read = Alignment::decode(&old).unwrap();
         assert!(read.anchors.iter().all(|x| x.seen.is_none()));
+    }
+
+    /// A page matched on a profile that is then turned round: the same picture, mirrored, whatever the fit.
+    #[test]
+    fn a_page_is_turned_over_with_its_profile() {
+        use cave_doc::{ActorId, Document};
+        for mode in ["rigid", "warp", "rubber"] {
+            let mut doc = Document::new(ActorId(1));
+            let mut ids = cave_id::SeqIds::new(1);
+            let trip = cave_id::IdSource::next_id(&mut ids);
+            let st: Vec<Id> = (0..4)
+                .map(|_| cave_id::IdSource::next_id(&mut ids))
+                .collect();
+            let at = [(0.0, 10.0), (12.0, 8.0), (20.0, 11.0), (31.0, 9.0)];
+            let text = std::iter::once(mode.to_string())
+                .chain(st.iter().zip(at).map(|(s, (x, y))| {
+                    // drawn at 10 pixels to the metre, a little off
+                    format!("{},{},{s},{x}:{y}", 50.0 + x * 10.0, 400.0 - y * 10.0)
+                }))
+                .collect::<Vec<_>>()
+                .join(";");
+            assert!(Alignment::decode(&text).is_some(), "{text}");
+            doc.edit(vec![
+                cave_doc::Action::Create {
+                    id: trip,
+                    kind: cave_doc::Kind::Trip,
+                },
+                cave_doc::Action::Set {
+                    id: trip,
+                    field: Field::TripScanAlign,
+                    value: cave_doc::Value::Map(
+                        [("profile:A|p.png".to_string(), text)]
+                            .into_iter()
+                            .collect(),
+                    ),
+                },
+            ])
+            .unwrap();
+            let pos = |f: &dyn Fn(f64) -> f64| -> Positions {
+                st.iter()
+                    .zip(at)
+                    .map(|(s, (x, y))| (*s, (f(x), y)))
+                    .collect()
+            };
+            let put = |p: &Placed, px: f64, py: f64| match &p.warp {
+                Some(t) => t.at(px, py),
+                None => (
+                    p.matrix[0] * px + p.matrix[1] * py + p.matrix[2],
+                    p.matrix[3] * px + p.matrix[4] * py + p.matrix[5],
+                ),
+            };
+            let was = &placements(&doc, "profile:A", &pos(&|x| x))[0];
+            let turned = &placements(&doc, "profile:A", &pos(&|x| 31.0 - x))[0];
+            for (px, py) in [(60.0, 300.0), (200.0, 350.0), (333.0, 280.0)] {
+                let (a, b) = (put(was, px, py), put(turned, px, py));
+                assert!(
+                    (b.0 - (31.0 - a.0)).abs() < 1e-6 && (b.1 - a.1).abs() < 1e-6,
+                    "{mode}: {b:?} mirrors {a:?}"
+                );
+            }
+            let al = Alignment::decode(&placed_text(&doc, trip)).unwrap();
+            let now = pos(&|x| 31.0 - x);
+            assert!(al.drift(&al.read_on("profile:A", &now)).unwrap() < 1e-9);
+        }
+    }
+
+    fn placed_text(doc: &cave_doc::Document, trip: Id) -> String {
+        doc.entity(trip).unwrap().map(Field::TripScanAlign)["profile:A|p.png"].clone()
     }
 }

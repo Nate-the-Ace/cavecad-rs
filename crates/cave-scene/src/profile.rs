@@ -2,13 +2,11 @@
 //!
 //! Coordinates are `(s, z)` in metres: `s` is distance along the run, `z` is elevation.
 
-use crate::solved::{Solved, solve};
+use crate::bands::{Bands, Shown, frames_of, spots};
+use crate::solved::Solved;
 use cave_doc::{Document, Field, Frame, Kind, Value};
 use cave_id::Id;
-use cave_profile::{
-    FLAT_SPLAY_DEG, Graph, LegInfo, WallInput, band_wall_runs, group_runs_linked, hierarchy,
-    unroll_band,
-};
+use cave_profile::{FLAT_SPLAY_DEG, LegInfo, WallInput, band_wall_runs};
 use cave_survey::LegKind;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
@@ -24,11 +22,25 @@ pub struct RunInfo {
     pub length: f64,
     /// Label of the parent station this run ties in at, if any.
     pub tie: Option<String>,
+    /// The name of a profile a person made; empty for a survey's own.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+}
+
+/// A station a profile goes through.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct BandStop {
+    /// The station's id as text.
+    pub id: String,
+    /// Its label.
+    pub label: String,
 }
 
 /// A station on the band.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct BandDot {
+    /// The station's id as text.
+    pub id: String,
     /// Label.
     pub label: String,
     /// Distance along the run.
@@ -71,6 +83,12 @@ pub struct Sketch {
     /// True when its layer, its trip or its trip on that layer is locked: drawn, but never picked.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub locked: bool,
+    /// The survey it is kept with.
+    pub run: String,
+    /// True when the line goes on to legs this profile does not pass: this is only the piece shown here, so it can be
+    /// picked but not reshaped.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub clipped: bool,
 }
 
 /// A station's cross-section sketches as the band shows them, next to the station.
@@ -120,8 +138,18 @@ pub struct ProfileScene {
     pub sketches: Vec<Sketch>,
     /// Cross-section sketches of the stations on this band.
     pub sections: Vec<BandSection>,
-    /// Sketches that cannot be placed because a station they hang on is not on this band.
+    /// Sketches of this survey that cannot be placed because a station they hang on is not on this band.
     pub unplaced: usize,
+    /// Sketches of this survey that a person's own choice of ends leaves out, wholly or in part.
+    pub outside: usize,
+    /// The name of a profile a person made; empty for a survey's own.
+    pub name: String,
+    /// True for a survey's own profile whose ends were found, not set.
+    pub auto: bool,
+    /// The stations it goes through: first, any that settle the way, last.
+    pub stops: Vec<BandStop>,
+    /// The stations one leg on from its first station and from its last, nearest first: where it can be carried on to.
+    pub next: [Vec<BandStop>; 2],
     /// How many run stations are not on the band (side branches).
     pub omitted: usize,
     /// Plain-language note when the band stopped short.
@@ -206,7 +234,7 @@ fn band_walls(
     )
 }
 
-fn leg_infos(s: &Solved) -> Vec<LegInfo> {
+pub(crate) fn leg_infos(s: &Solved) -> Vec<LegInfo> {
     let plan: HashMap<Id, f64> =
         s.ex.legs
             .iter()
@@ -229,41 +257,45 @@ fn leg_infos(s: &Solved) -> Vec<LegInfo> {
     infos
 }
 
-fn graph(s: &Solved) -> Graph {
-    Graph::new(&leg_infos(s))
+fn run_info(s: &Solved, band: &cave_profile::Band, name: String) -> RunInfo {
+    let ends = (band.stations.first(), band.stations.last());
+    RunInfo {
+        key: band.key.clone(),
+        stations: band.stations.len(),
+        length: match ends {
+            (Some(a), Some(b)) => b.s - a.s,
+            _ => 0.0,
+        },
+        tie: band.tie.map(|t| s.labels[&t].clone()),
+        name,
+    }
 }
 
-/// The station each run ties in at, decided by the shot graph (the station on the parent's side
-/// of the leg that placed the run), as the old app does. Only stations with a position count.
-fn tie_stations(s: &Solved, runs: &cave_profile::Runs) -> HashMap<String, Id> {
-    let seq: HashMap<Id, usize> = s.order.iter().enumerate().map(|(i, id)| (*id, i)).collect();
-    hierarchy(runs, &leg_infos(s), &seq)
-        .ties
-        .into_iter()
-        .filter_map(|(k, t)| t.filter(|t| s.positions.contains_key(t)).map(|t| (k, t)))
+/// Every survey (run) in the cave with the length of its own stations' band, in survey order.
+pub fn runs(doc: &Document, use_adjustment: bool) -> Vec<RunInfo> {
+    let b = Bands::new(doc, use_adjustment);
+    b.grouped
+        .runs
+        .iter()
+        .filter_map(|r| b.natural(&r.key))
+        .map(|band| run_info(&b.s, &band, String::new()))
         .collect()
 }
 
-/// Every run in the cave with its band length, in survey order.
-pub fn runs(doc: &Document, use_adjustment: bool) -> Vec<RunInfo> {
-    let s = solve(doc, use_adjustment);
-    let g = graph(&s);
-    let z_of = |id: Id| s.positions.get(&id).map(|p| p.z);
-    let grouped = group_runs_linked(&s.labels, &s.order, &leg_infos(&s));
-    let ties = tie_stations(&s, &grouped);
-    grouped
+/// Every profile there is to show: each survey's own, in survey order, then the ones people made, by name.
+pub fn profiles(doc: &Document, use_adjustment: bool) -> Vec<RunInfo> {
+    let b = Bands::new(doc, use_adjustment);
+    b.grouped
         .runs
         .iter()
-        .map(|run| {
-            let tie = ties.get(&run.key).copied();
-            let band = unroll_band(run, tie, &g, &s.labels, &z_of, &s.ex.lruds);
-            RunInfo {
-                key: run.key.clone(),
-                stations: band.stations.len(),
-                length: band.stations.last().map_or(0.0, |x| x.s),
-                tie: band.tie.map(|t| s.labels[&t].clone()),
-            }
-        })
+        .map(|r| r.key.clone())
+        .chain(
+            cave_draw::named_profiles(doc)
+                .into_iter()
+                .map(|p| p.id.to_string()),
+        )
+        .filter_map(|key| b.shown(&key))
+        .map(|p| run_info(&b.s, &p.band, p.name.unwrap_or_default()))
         .collect()
 }
 
@@ -283,50 +315,103 @@ pub fn profile_scene_filtered(
     use_adjustment: bool,
     filter: &crate::ViewFilter,
 ) -> Option<ProfileScene> {
-    let s = solve(doc, use_adjustment);
-    let g = graph(&s);
-    let z_of = |id: Id| s.positions.get(&id).map(|p| p.z);
-    let grouped = group_runs_linked(&s.labels, &s.order, &leg_infos(&s));
-    let run = grouped.runs.iter().find(|r| r.key == key)?;
-    let tie = tie_stations(&s, &grouped).get(key).copied();
-    let band = unroll_band(run, tie, &g, &s.labels, &z_of, &s.ex.lruds);
+    let b = Bands::new(doc, use_adjustment);
+    let shown = b.shown(key)?;
+    Some(scene_on(doc, &b, shown, false, filter))
+}
+
+/// A survey's own band as an export draws it: its own stations whatever ends its profile was given, and each line once
+/// over all the surveys (a line is on its survey's band; only one that runs on to other surveys' legs is in pieces).
+pub fn survey_scene(doc: &Document, key: &str, use_adjustment: bool) -> Option<ProfileScene> {
+    let b = Bands::new(doc, use_adjustment);
+    let band = (*b.natural(key)?).clone();
+    let shown = Shown {
+        band,
+        name: None,
+        stops: Vec::new(),
+        auto: true,
+    };
+    Some(scene_on(
+        doc,
+        &b,
+        shown,
+        true,
+        &crate::ViewFilter::default(),
+    ))
+}
+
+fn scene_on(
+    doc: &Document,
+    b: &Bands,
+    shown: Shown,
+    once: bool,
+    filter: &crate::ViewFilter,
+) -> ProfileScene {
+    let s = &b.s;
+    let Shown {
+        band,
+        name,
+        stops,
+        auto,
+    } = shown;
+    let key = band.key.clone();
+
+    let named = |ids: &[Id]| -> Vec<BandStop> {
+        ids.iter()
+            .map(|x| BandStop {
+                id: x.to_string(),
+                label: s.labels.get(x).cloned().unwrap_or_default(),
+            })
+            .collect()
+    };
 
     // Sketches are anchored to stations: place them from where the stations are NOW.
-    let at: HashMap<Id, [f64; 2]> = band.stations.iter().map(|x| (x.id, [x.s, x.z])).collect();
-    let mut unplaced = 0;
-    let sketches: Vec<Sketch> = doc
-        .ids_of(Kind::Feature)
-        .into_iter()
-        .filter_map(|id| {
-            let e = doc.entity(id)?;
-            if e.text(Field::FeatureView) != cave_draw::VIEW_PROFILE
-                || e.text(Field::FeatureRun) != key
-                || !filter.thing_shown(doc, id)
-            {
-                return None;
-            }
-            let Value::Anchored(Some(anchored)) = e.get(Field::FeatureAnchored) else {
-                return None;
-            };
-            let Some(points) = anchored.place(&|st| at.get(&st).copied()) else {
-                unplaced += 1;
-                return None;
-            };
-            Some(Sketch {
-                id: id.to_string(),
-                kind: e.text(Field::FeatureType),
-                points,
-                widths: anchored.widths.clone(),
-                closed: anchored.closed,
-                text: e.text(Field::FeatureText),
-                style: e.text(Field::FeatureStyle),
-                look: cave_draw::item_look_text(e),
-                layer: crate::own_layer_text(doc, id),
-                straight: e.text(Field::FeatureStraight),
-                locked: filter.thing_locked(doc, id),
+    let at = spots(&band);
+    let (mut unplaced, mut outside) = (0, 0);
+    let mut sketches: Vec<Sketch> = Vec::new();
+    for id in doc.ids_of(Kind::Feature) {
+        let Some(e) = doc.entity(id) else { continue };
+        if e.text(Field::FeatureView) != cave_draw::VIEW_PROFILE || !filter.thing_shown(doc, id) {
+            continue;
+        }
+        let Value::Anchored(Some(anchored)) = e.get(Field::FeatureAnchored) else {
+            continue;
+        };
+        let (home, kind) = (e.text(Field::FeatureRun), e.text(Field::FeatureType));
+        let own = home == key;
+        if once
+            && !own
+            && b.natural(&home).is_some_and(|n| {
+                let on = spots(&n);
+                anchored.stations().all(|x| on.contains_key(&x))
             })
-        })
-        .collect();
+        {
+            continue;
+        }
+        let straight = e.text(Field::FeatureStraight);
+        let pieces = b.place(&at, &anchored, &home, &kind, &straight, own && auto);
+        if own && auto && pieces.is_empty() {
+            unplaced += 1;
+        }
+        if own && !auto && (pieces.is_empty() || pieces.iter().any(|p| p.clipped)) {
+            outside += 1;
+        }
+        sketches.extend(pieces.into_iter().map(|p| Sketch {
+            id: id.to_string(),
+            kind: kind.clone(),
+            points: p.points,
+            widths: p.widths,
+            closed: p.closed,
+            text: e.text(Field::FeatureText),
+            style: e.text(Field::FeatureStyle),
+            look: cave_draw::item_look_text(e),
+            layer: crate::own_layer_text(doc, id),
+            straight: p.straight,
+            locked: filter.thing_locked(doc, id),
+            run: home.clone(),
+            clipped: p.clipped,
+        }));
+    }
 
     let all_sketches = crate::sketches_by_station(doc, filter);
     let placed = crate::placements(doc, "profile");
@@ -347,7 +432,7 @@ pub fn profile_scene_filtered(
     // a hidden trip's shots take no part in the ceiling and floor (its legs and splays are left out first)
     let trip_ok =
         |shot: Id| filter.trip_shown(doc.entity(shot).and_then(|e| e.reference(Field::ShotTrip)));
-    let walls = band_walls(&s, &band, &|_| true, &trip_ok);
+    let walls = band_walls(s, &band, &|_| true, &trip_ok);
     let (ceiling, floor, ledges, ledge_marks) = if filter.type_shown("profile-wall") {
         (walls.ceiling, walls.floor, walls.ledges, walls.ledge_marks)
     } else {
@@ -359,7 +444,7 @@ pub fn profile_scene_filtered(
     } else {
         let splay_shown =
             |sp: &cave_survey::Splay| filter.shot_shown(doc, sp.shot, crate::splay_type(sp));
-        band_walls(&s, &band, &splay_shown, &trip_ok).flat
+        band_walls(s, &band, &splay_shown, &trip_ok).flat
     };
     let flat: Vec<[f64; 2]> = ticks.iter().map(|f| f.at).collect();
     let mut pts: Vec<[f64; 2]> = band.stations.iter().map(|x| [x.s, x.z]).collect();
@@ -392,13 +477,19 @@ pub fn profile_scene_filtered(
             LegKind::New => filter.shot_shown(doc, l.shot, "centerline"),
         })
         .collect();
-    Some(ProfileScene {
+    ProfileScene {
+        name: name.unwrap_or_default(),
+        auto,
+        stops: named(&stops),
+        next: [named(&b.next(&band, false)), named(&b.next(&band, true))],
+        outside,
         key: band.key,
         tie: band.tie.map(|t| s.labels[&t].clone()),
         stations: band
             .stations
             .iter()
             .map(|x| BandDot {
+                id: x.id.to_string(),
                 label: x.label.clone(),
                 s: x.s,
                 z: x.z,
@@ -433,7 +524,7 @@ pub fn profile_scene_filtered(
         omitted: band.omitted.len(),
         note,
         bounds,
-    })
+    }
 }
 
 /// A profile sketch placed in the cave itself, in the vertical plane of its run.
@@ -486,11 +577,8 @@ pub fn profile_sketches_3d_filtered(
     use_adjustment: bool,
     filter: &crate::ViewFilter,
 ) -> Vec<Sketch3d> {
-    let s = solve(doc, use_adjustment);
-    let g = graph(&s);
-    let z_of = |id: Id| s.positions.get(&id).map(|p| p.z);
-    let grouped = group_runs_linked(&s.labels, &s.order, &leg_infos(&s));
-    let ties = tie_stations(&s, &grouped);
+    let b = Bands::new(doc, use_adjustment);
+    let s = &b.s;
     let mut bands: HashMap<String, HashMap<Id, [f64; 2]>> = HashMap::new();
     let mut out = Vec::new();
     for id in doc.ids_of(Kind::Feature) {
@@ -503,38 +591,36 @@ pub fn profile_sketches_3d_filtered(
             continue;
         };
         let at = bands.entry(key.clone()).or_insert_with(|| {
-            grouped
-                .runs
-                .iter()
-                .find(|r| r.key == key)
-                .map(|run| {
-                    unroll_band(
-                        run,
-                        ties.get(&key).copied(),
-                        &g,
-                        &s.labels,
-                        &z_of,
-                        &s.ex.lruds,
-                    )
-                    .stations
-                    .iter()
-                    .map(|x| (x.id, [x.s, x.z]))
-                    .collect()
-                })
-                .unwrap_or_default()
+            b.natural(&key).map_or_else(HashMap::new, |n| {
+                n.stations.iter().map(|x| (x.id, [x.s, x.z])).collect()
+            })
         });
-        let Some(placed) = anchored.place_with_frames(&|st| at.get(&st).copied()) else {
-            continue;
-        };
-        let mut points = Vec::with_capacity(placed.len());
-        for (frame, p) in &placed {
-            let (a, b) = anchored.frames[*frame];
-            let (Some(a3), Some(b3), Some(pa)) =
-                (s.positions.get(&a), s.positions.get(&b), at.get(&a))
+        // each leg flat as the line was drawn on it; a leg no survey's own band passes is laid out by itself
+        let flat: Vec<Option<([f64; 2], [f64; 2])>> = anchored
+            .frames
+            .iter()
+            .map(|(p, q)| match (at.get(p), at.get(q)) {
+                (Some(p), Some(q)) => Some((*p, *q)),
+                _ => b.flat(*p, *q),
+            })
+            .collect();
+        let mut points = Vec::with_capacity(anchored.points.len());
+        for p in &anchored.points {
+            let Some((&(a, c), Some((pa, pb)))) = anchored
+                .frames
+                .get(p.frame as usize)
+                .zip(flat.get(p.frame as usize))
             else {
-                points.clear();
                 break;
             };
+            let (Some(a3), Some(b3)) = (s.positions.get(&a), s.positions.get(&c)) else {
+                break;
+            };
+            let d = [pb[0] - pa[0], pb[1] - pa[1]];
+            let len = d[0].hypot(d[1]);
+            if len <= 1e-9 || !len.is_finite() {
+                break;
+            }
             // The leg's direction on the ground; a leg straight up or down has none, so north.
             let (hx, hy) = (b3.x - a3.x, b3.y - a3.y);
             let hl = hx.hypot(hy);
@@ -543,10 +629,10 @@ pub fn profile_sketches_3d_filtered(
             } else {
                 (0.0, 1.0)
             };
-            let (ds, dz) = (p[0] - pa[0], p[1] - pa[1]);
+            let (ds, dz) = (p.u * d[0] - p.v * d[1] / len, p.u * d[1] + p.v * d[0] / len);
             points.push([a3.x + hx * ds, a3.y + hy * ds, a3.z + dz]);
         }
-        if points.len() == placed.len() {
+        if points.len() == anchored.points.len() {
             out.push(Sketch3d {
                 id: id.to_string(),
                 kind: e.text(Field::FeatureType),
@@ -588,13 +674,27 @@ pub struct BandAxis {
 /// Every station of a run's band with its band position and ground direction (see [`BandAxis`]),
 /// or `None` if the cave has no such run.
 pub fn profile_axes(doc: &Document, key: &str, use_adjustment: bool) -> Option<Vec<BandAxis>> {
-    let s = solve(doc, use_adjustment);
-    let g = graph(&s);
-    let z_of = |id: Id| s.positions.get(&id).map(|p| p.z);
-    let grouped = group_runs_linked(&s.labels, &s.order, &leg_infos(&s));
-    let run = grouped.runs.iter().find(|r| r.key == key)?;
-    let tie = tie_stations(&s, &grouped).get(key).copied();
-    let band = unroll_band(run, tie, &g, &s.labels, &z_of, &s.ex.lruds);
+    let b = Bands::new(doc, use_adjustment);
+    let band = b.shown(key)?.band;
+    Some(axes_on(&b.s, &band))
+}
+
+/// [`profile_axes`] of a survey's whole profile, whatever ends a person gave it (a named profile is as it shows): what
+/// stands its scans up in the cave.
+pub fn profile_axes_whole(
+    doc: &Document,
+    key: &str,
+    use_adjustment: bool,
+) -> Option<Vec<BandAxis>> {
+    let b = Bands::new(doc, use_adjustment);
+    let band = match b.automatic(key) {
+        Some(band) => band,
+        None => b.shown(key)?.band,
+    };
+    Some(axes_on(&b.s, &band))
+}
+
+fn axes_on(s: &Solved, band: &cave_profile::Band) -> Vec<BandAxis> {
     let st = &band.stations;
     // each band step's ground direction, turned to point the way s grows; None for a pitch
     let steps: Vec<Option<[f64; 2]>> = st
@@ -618,61 +718,45 @@ pub fn profile_axes(doc: &Document, key: &str, use_adjustment: bool) -> Option<V
             .min_by(|a, b| a.0.total_cmp(&b.0))
             .map_or([0.0, 1.0], |(_, d)| d)
     };
-    Some(
-        st.iter()
-            .enumerate()
-            .map(|(i, x)| {
-                let near: Vec<[f64; 2]> = [i.checked_sub(1), (i < steps.len()).then_some(i)]
-                    .into_iter()
-                    .flatten()
-                    .filter_map(|k| steps[k])
-                    .collect();
-                let sum = near
-                    .iter()
-                    .fold([0.0, 0.0], |a, d| [a[0] + d[0], a[1] + d[1]]);
-                let l = sum[0].hypot(sum[1]);
-                BandAxis {
-                    id: x.id.to_string(),
-                    label: x.label.clone(),
-                    s: x.s,
-                    z: x.z,
-                    at: s
-                        .positions
-                        .get(&x.id)
-                        .map_or([0.0, 0.0, x.z], |p| [p.x, p.y, p.z]),
-                    along: if l > 1e-6 {
-                        [sum[0] / l, sum[1] / l]
-                    } else {
-                        nearest(i)
-                    },
-                }
-            })
-            .collect(),
-    )
+    st.iter()
+        .enumerate()
+        .map(|(i, x)| {
+            let near: Vec<[f64; 2]> = [i.checked_sub(1), (i < steps.len()).then_some(i)]
+                .into_iter()
+                .flatten()
+                .filter_map(|k| steps[k])
+                .collect();
+            let sum = near
+                .iter()
+                .fold([0.0, 0.0], |a, d| [a[0] + d[0], a[1] + d[1]]);
+            let l = sum[0].hypot(sum[1]);
+            BandAxis {
+                id: x.id.to_string(),
+                label: x.label.clone(),
+                s: x.s,
+                z: x.z,
+                at: s
+                    .positions
+                    .get(&x.id)
+                    .map_or([0.0, 0.0, x.z], |p| [p.x, p.y, p.z]),
+                along: if l > 1e-6 {
+                    [sum[0] / l, sum[1] / l]
+                } else {
+                    nearest(i)
+                },
+            }
+        })
+        .collect()
 }
 
 /// The band's consecutive station pairs with their band positions: what a new stroke anchors to.
 pub fn profile_frames(doc: &Document, key: &str, use_adjustment: bool) -> Option<Vec<Frame>> {
-    let s = solve(doc, use_adjustment);
-    let g = graph(&s);
-    let z_of = |id: Id| s.positions.get(&id).map(|p| p.z);
-    let grouped = group_runs_linked(&s.labels, &s.order, &leg_infos(&s));
-    let run = grouped.runs.iter().find(|r| r.key == key)?;
-    let tie = tie_stations(&s, &grouped).get(key).copied();
-    let band = unroll_band(run, tie, &g, &s.labels, &z_of, &s.ex.lruds);
-    Some(
-        band.stations
-            .windows(2)
-            .map(|w| Frame {
-                a: w[0].id,
-                b: w[1].id,
-                pa: [w[0].s, w[0].z],
-                pb: [w[1].s, w[1].z],
-                za: 0.0,
-                zb: 0.0,
-            })
-            .collect(),
-    )
+    Some(frames_of(&Bands::new(doc, use_adjustment).shown(key)?.band))
+}
+
+/// [`profile_frames`] of a survey's own stations, whatever ends its profile was given (what an import draws on).
+pub fn survey_frames(doc: &Document, key: &str, use_adjustment: bool) -> Option<Vec<Frame>> {
+    Some(frames_of(&*Bands::new(doc, use_adjustment).natural(key)?))
 }
 
 #[cfg(test)]
@@ -741,23 +825,13 @@ mod tests {
             let doc =
                 cave_fixture::from_shot_list(&std::fs::read_to_string(path).unwrap(), ActorId(1))
                     .unwrap();
-            let s = solve(&doc, true);
-            let g = graph(&s);
-            let z_of = |id: Id| s.positions.get(&id).map(|p| p.z);
-            let grouped = group_runs_linked(&s.labels, &s.order, &leg_infos(&s));
-            let ties = tie_stations(&s, &grouped);
+            let b = Bands::new(&doc, true);
+            let s = &b.s;
             let mut walls = 0;
-            for run in &grouped.runs {
-                let band = unroll_band(
-                    run,
-                    ties.get(&run.key).copied(),
-                    &g,
-                    &s.labels,
-                    &z_of,
-                    &s.ex.lruds,
-                );
-                let now = band_walls(&s, &band, &|_| true, &|_| true);
-                assert_eq!(now, walls_as_before(&s, &band), "{name} run {}", run.key);
+            for run in &b.grouped.runs {
+                let band = b.natural(&run.key).unwrap();
+                let now = band_walls(s, &band, &|_| true, &|_| true);
+                assert_eq!(now, walls_as_before(s, &band), "{name} run {}", run.key);
                 walls += now.ceiling.len() + now.floor.len();
             }
             assert!(walls > 0, "{name} has profile walls to compare");
@@ -768,7 +842,7 @@ mod tests {
     fn profile_axes_follow_the_band() {
         let ax = profile_axes(&cave(), "A", false).unwrap();
         let labels: Vec<&str> = ax.iter().map(|a| a.label.as_str()).collect();
-        assert_eq!(labels, ["A1", "A2", "A3"]);
+        assert_eq!(labels, ["A1", "A2", "A3", "B1"], "on to the next survey");
         let near =
             |a: [f64; 2], b: [f64; 2]| (a[0] - b[0]).abs() < 1e-6 && (a[1] - b[1]).abs() < 1e-6;
         assert!(near(ax[0].along, [0.0, 1.0]), "{:?}", ax[0].along); // A1 to A2 runs north
@@ -943,7 +1017,7 @@ mod tests {
     #[test]
     fn the_band_unrolls_with_elevation_ceiling_and_floor() {
         let p = profile_scene(&cave(), "A", false).unwrap();
-        assert_eq!(p.stations.len(), 3);
+        assert_eq!(p.stations.len(), 4, "its own three, and on to B1");
         assert!(
             (p.stations[2].z - (-5.0)).abs() < 1e-9,
             "10 m at -30 degrees drops 5 m"
@@ -960,7 +1034,7 @@ mod tests {
         let mut doc = cave();
         assert!(profile_scene(&doc, "Z", false).is_none());
         let frames = profile_frames(&doc, "A", false).unwrap();
-        assert_eq!(frames.len(), 2, "three stations, two frames");
+        assert_eq!(frames.len(), 3, "four stations, three frames");
         let (_, actions) = cave_draw::profile_sketch(
             &doc,
             &mut SeqIds::new(7),

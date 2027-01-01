@@ -63,6 +63,9 @@ export interface EditableLine {
 /** True for a line on a locked layer or trip (the scene marks it `locked`): drawn, never picked, erased or carried on. */
 export const isLocked = (l: object): boolean => !!(l as { locked?: boolean }).locked;
 
+/** True for a line that goes on past the end of the profile on screen: only a piece of it is drawn here, so it can be picked but not reshaped, cut or carried on. */
+export const isPiece = (l: object): boolean => !!(l as { clipped?: boolean }).clipped;
+
 export interface Hooks<T extends EditableLine> {
   /** The lines drawn in this view, in drawing order. */
   lines: () => T[];
@@ -157,7 +160,7 @@ export class LineEditor<T extends EditableLine = EditableLine> {
 
   /** Screen positions of the selected line's fit points (empty when nothing is selected here). */
   handles(): Pt[] {
-    const l = this.display().find((k) => k.id === this.h.selected());
+    const l = this.selectedLine();
     return l ? l.points.map(this.h.toScreen) : [];
   }
 
@@ -209,7 +212,8 @@ export class LineEditor<T extends EditableLine = EditableLine> {
   }
 
   private selectedLine(): T | undefined {
-    return this.display().find((k) => k.id === this.h.selected());
+    const l = this.display().find((k) => k.id === this.h.selected());
+    return l && !isPiece(l) ? l : undefined;
   }
 
   /** The selection change a plain press is waiting to make until the finger lifts without having moved (a tap, not a pan). */
@@ -281,7 +285,7 @@ export class LineEditor<T extends EditableLine = EditableLine> {
     }
     // a symbol's label note is picked up where it sits, selected or not
     if (!additive) for (const k of [...this.shown()].reverse()) {
-      if (!k.text || k.points.length < 3 || !hitsLabelNote(k.kind, k.text, this.h.toScreen(k.points[0]) as [number, number], this.h.toScreen(k.points[1]) as [number, number], this.h.toScreen(k.points[2]) as [number, number], x, y, 5, leaderLook(k.style, this.h.paperPx?.()))) continue;
+      if (isPiece(k) || !k.text || k.points.length < 3 || !hitsLabelNote(k.kind, k.text, this.h.toScreen(k.points[0]) as [number, number], this.h.toScreen(k.points[1]) as [number, number], this.h.toScreen(k.points[2]) as [number, number], x, y, 5, leaderLook(k.style, this.h.paperPx?.()))) continue;
       this.h.select(k.id);
       this.drag = { id: k.id, index: 2, points: k.points.map((p) => [...p] as Pt), widths: k.widths ? [...k.widths] : null, stamp: true, leader: false };
       this.h.redraw();
@@ -289,7 +293,7 @@ export class LineEditor<T extends EditableLine = EditableLine> {
     }
     const lines = this.shown();
     const stack = linesAt(lines, this.h.toScreen, x, y, lineReach(), this.h.paperPx?.(), this.h.ornament);
-    this.pressed = additive || append ? [] : stack.map((i) => lines[i].id);
+    this.pressed = additive || append ? [] : [...new Set(stack.map((i) => lines[i].id))];
     if (append) {
       // a tap adds the line (or takes it out); a tap on nothing clears: decided when the finger lifts, so a pan changes nothing
       this.tapPending = { id: stack.length ? lines[stack[0]].id : '', x, y };
@@ -315,13 +319,13 @@ export class LineEditor<T extends EditableLine = EditableLine> {
   /** The lines the eraser and Trim see, in the view's own metres (lib/eraser-drag.ts): a locked layer's or trip's line
    *  keeps its `locked` mark, so it is never cut but still bounds a Trim (as AutoCAD lets a locked object be an edge). */
   erasable(): T[] {
-    return this.shown();
+    return this.shown().map((l) => (isPiece(l) ? { ...l, locked: true } : l));
   }
 
   /** Fits a drawn line again at another curve detail (1 to 10), as one edit. Returns true if it changed. */
   refitLine(id: string, detail: number): boolean {
     const line = this.shown().find((k) => k.id === id);
-    if (!line || isStampKind(line.kind) || line.points.length < 3) return false;
+    if (!line || isPiece(line) || isStampKind(line.kind) || line.points.length < 3) return false;
     const f = refit(line.points, line.widths, !!line.closed, detail);
     if (f.pts.length === line.points.length && f.pts.every((p, i) => p[0] === line.points[i][0] && p[1] === line.points[i][1])) return false;
     this.h.commit(id, f.pts, f.widths);
@@ -403,7 +407,7 @@ export class LineEditor<T extends EditableLine = EditableLine> {
     const now = this.h.ids ? this.h.ids() : [this.h.selected()];
     if (!now.includes(line.id)) this.h.select(line.id);
     this.h.redraw();
-    return () => lines.filter((k) => k.kind === line.kind && !isLocked(k)).map((k) => k.id); // a locked layer's lines are never picked
+    return () => [...new Set(lines.filter((k) => k.kind === line.kind && !isLocked(k)).map((k) => k.id))]; // a locked layer's lines are never picked
   }
 
   /** The words of the stamp (symbol, text or leader) at screen (`x`, `y`), with where they start on screen: what a double click edits. Null when none. */
@@ -418,9 +422,7 @@ export class LineEditor<T extends EditableLine = EditableLine> {
 
   /** The ids of every line drawn in this view that may be picked (what Select All picks): never a locked one. */
   allIds(): string[] {
-    return this.shown()
-      .filter((k) => !isLocked(k))
-      .map((k) => k.id);
+    return [...new Set(this.shown().filter((k) => !isLocked(k)).map((k) => k.id))];
   }
 
   /** Delete or Backspace removes the selected line; Escape lets go of it. Returns true if the key was used. */
@@ -466,7 +468,7 @@ export function endpointNear<T extends EditableLine>(lines: T[], kind: string, t
   let best: { line: T; atStart: boolean; at: Pt } | null = null;
   let bestD = reach;
   for (const line of lines) {
-    if (line.closed || line.kind !== kind || line.points.length < 2 || isLocked(line)) continue; // a locked layer's line is never carried on
+    if (line.closed || line.kind !== kind || line.points.length < 2 || isLocked(line) || isPiece(line)) continue; // a locked layer's line is never carried on
     for (const atStart of [false, true]) {
       const at = toScreen(atStart ? line.points[0] : line.points[line.points.length - 1]);
       const d = Math.hypot(at[0] - x, at[1] - y);

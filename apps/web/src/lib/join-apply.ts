@@ -13,7 +13,7 @@ const VIEWS: View[] = ['map', 'profile', 'section'];
 function shown(view: View): EraseLine[] {
   const flat = (l: { id: string; kind: string; points: number[][]; widths: number[] | null; closed: boolean }): EraseLine => ({ id: l.id, kind: l.kind, points: l.points.map((p) => [p[0], p[1]]), widths: l.widths, closed: l.closed });
   if (view === 'map') return engine.mapLines(cave.adjusted, wireFilter()).map(flat);
-  if (view === 'profile') return (engine.profileBand(cave.run, cave.adjusted, wireFilter())?.sketches ?? []).map(flat);
+  if (view === 'profile') return (engine.profileBand(cave.run, cave.adjusted, wireFilter())?.sketches ?? []).filter((l) => !l.clipped).map(flat);
   return (engine.sectionAt(cave.adjusted, cave.station, false)?.sketches ?? []).map(flat);
 }
 
