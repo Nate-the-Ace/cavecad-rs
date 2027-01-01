@@ -10,6 +10,8 @@
   import { available, peer, startPeer } from '../lib/peer-link.svelte';
   import * as live from '../lib/survey.svelte';
   import { survey } from '../lib/survey.svelte';
+  import { X1_WORDS, x1Tap, x1Word } from '../lib/phone-survey';
+  import SteadyWords from './SteadyWords.svelte';
   import { dangers } from '../lib/danger.svelte';
   import { caveMode, closeReady, crew, setKept, startCaveMode, wasReady } from '../lib/cave-mode.svelte';
   import { DRAW_NAME, DRAWS, joinDraws, nextName, prefixOf, startChoices, toggleDraw, type Draw } from '../lib/cave-mode';
@@ -40,7 +42,12 @@
   let me = $state(untrack(() => crew(caveMode.trip).find((m) => m.caver === caveMode.holder)?.name ?? whoIsHere() ?? ''));
   let draws = $state<Draw[]>(untrack(() => crew(caveMode.trip).find((m) => m.caver === caveMode.holder)?.draws ?? ['plan']));
   let problem = $state('');
-  const linked = $derived(survey.status === 'connected');
+  /** The X1 button: picks this device, then connects (one button, so the row stays still). */
+  function tapX1() {
+    const does = x1Tap(caveMode.primary, survey.status);
+    if (does === 'pick') setKept({ primary: true });
+    else if (does === 'connect') void live.connect('auto');
+  }
 
   /** The trip gone on with, or the new one with its start. */
   function theTrip(): string {
@@ -98,7 +105,7 @@
   <label class="ln"><span>I am</span><input bind:value={me} placeholder="Name" list="goin-cavers" autocapitalize="words" autocomplete="off" /><datalist id="goin-cavers">{#each cavers as c (c)}<option value={c}></option>{/each}</datalist></label>
   <div class="ln"><span>I draw</span><div class="seg">{#each DRAWS as d (d)}<button class:on={draws.includes(d)} aria-pressed={draws.includes(d)} onclick={() => (draws = toggleDraw(draws, d))}>{DRAW_NAME[d]}</button>{/each}</div></div>
   {#if !joining}
-    <div class="ln"><span>X1</span><div class="seg" role="radiogroup" aria-label="X1"><button role="radio" aria-checked={caveMode.primary} class:on={caveMode.primary} onclick={() => setKept({ primary: true })}>This phone</button><button role="radio" aria-checked={!caveMode.primary} class:on={!caveMode.primary} onclick={() => setKept({ primary: false })}>Another</button></div>{#if caveMode.primary}{#if linked}<b class="ok">Connected</b>{:else}<button class="con" onclick={() => void live.connect('auto')} disabled={survey.status === 'connecting'}>{survey.status === 'connecting' ? 'Connecting' : 'Connect'}</button>{/if}{/if}</div>
+    <div class="ln"><span>X1</span><div class="seg" role="radiogroup" aria-label="X1"><button role="radio" aria-checked={caveMode.primary} class:on={caveMode.primary} aria-label={caveMode.primary ? `This phone: ${x1Word(survey.status)}` : 'This phone'} onclick={tapX1}><SteadyWords words={['This phone', ...X1_WORDS]} show={caveMode.primary ? x1Word(survey.status) : 'This phone'} /></button><button role="radio" aria-checked={!caveMode.primary} class:on={!caveMode.primary} onclick={() => setKept({ primary: false })}><SteadyWords words={['Another']} /></button></div></div>
   {/if}
   {#if problem}<p role="alert">{problem}</p>{/if}
   <button class="go" onclick={goIn}>Start</button>
@@ -120,8 +127,6 @@
   .seg .on { background: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
   .ln .from { min-width: 0; }
   .ln .at { flex: 0.6; }
-  .ok { color: var(--ok, #3fce7f); }
-  .con { min-height: 46px; padding: 0 10px; border: 1px solid var(--accent); background: none; font-weight: 600; }
   .danger { color: var(--danger); }
   p { margin: 0; padding: 10px 16px; color: var(--warn); }
   .go { width: 100%; height: 54px; border: 0; background: var(--accent); color: var(--on-accent, #fff); font-size: 21px; font-weight: 700; }

@@ -26,6 +26,16 @@ export function linkLabel(status: LinkStatus, device: string): string {
   }
 }
 
+/** What the picked "this device has the X1" button says: it is the Connect button too, so nothing is added beside it. */
+export const X1_WORDS = ['Connect', 'Connecting', 'Reconnect', 'Connected'] as const;
+export function x1Word(status: LinkStatus): (typeof X1_WORDS)[number] {
+  return status === 'connected' ? 'Connected' : status === 'connecting' ? 'Connecting' : status === 'lost' ? 'Reconnect' : 'Connect';
+}
+
+/** What a tap on that button does: the first picks this device, the next connects; nothing while the link is up or being made. */
+export const x1Tap = (picked: boolean, status: LinkStatus): 'pick' | 'connect' | '' =>
+  !picked ? 'pick' : status === 'connected' || status === 'connecting' ? '' : 'connect';
+
 /** What a sweep of this kind is called under each standard. */
 export const sweepName = (kind: SweepKind, manual: boolean): string =>
   manual ? (kind === 'lrud' ? 'LRUD' : 'Room outline') : kind === 'lrud' ? 'LRUD ring' : 'Room sweep';

@@ -14,7 +14,8 @@
   import { peer, startPeer, stopPeer, syncPeers, available as peerAvailable } from '../lib/peer-link.svelte';
   import * as live from '../lib/survey.svelte';
   import { survey } from '../lib/survey.svelte';
-  import { linkLabel } from '../lib/phone-survey';
+  import { linkLabel, X1_WORDS, x1Tap, x1Word } from '../lib/phone-survey';
+  import SteadyWords from './SteadyWords.svelte';
   import { dangers } from '../lib/danger.svelte';
   import { phone } from '../lib/phone.svelte';
   import { padCave, switchCave } from '../lib/pad-cave.svelte';
@@ -66,6 +67,12 @@
     void cave.opened;
     untrack(() => (picking = false));
   });
+  /** The X1 button: picks this device, then connects (one button, so the row stays still). */
+  function tapX1() {
+    const does = x1Tap(caveMode.primary, survey.status);
+    if (does === 'pick') setKept({ primary: true });
+    else if (does === 'connect') void live.connect('auto');
+  }
 
   // ---- Trip ----
   /** A new trip not made yet (the iPad's Start Trip): made on going on from here, so closing leaves nothing behind. */
@@ -221,7 +228,7 @@
   <main>
     {#if step === 'cave'}
       <div class="seg" role="group" aria-label={here}>
-        <button class:on={caveMode.primary} onclick={() => setKept({ primary: true })}><Bluetooth size={18} /> Has the X1</button>
+        <button class:on={caveMode.primary} aria-label={caveMode.primary ? `Has the X1: ${x1Word(survey.status)}` : 'Has the X1'} onclick={tapX1}><Bluetooth size={18} /> <SteadyWords words={['Has the X1', ...X1_WORDS]} show={caveMode.primary ? x1Word(survey.status) : 'Has the X1'} /></button>
         <button class:on={!caveMode.primary} onclick={() => setKept({ primary: false })}><Smartphone size={18} /> Joins</button>
       </div>
       {#if cave.hasCave && !picking}
