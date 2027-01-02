@@ -577,6 +577,7 @@ dependencies = [
  "cave-draw",
  "cave-id",
  "cave-photo",
+ "cave-scans",
  "cave-survey",
  "cave-team",
  "cave-voice",
@@ -746,6 +747,7 @@ version = "0.2.0"
 dependencies = [
  "cave-doc",
  "cave-id",
+ "cave-survey",
  "serde",
 ]
 

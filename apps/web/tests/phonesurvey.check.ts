@@ -1,6 +1,6 @@
 // The phone Survey screen's words (lib/phone-survey.ts): the status pill, and the at-most-two problem lines.
 // Run: npm run test:phonesurvey
-import { atStationOnly, isLinked, linkLabel, parseShotType, parseSweepKind, problemLines, shotEnabled, shotLabel, shotPress, sweepName, type ProblemInput, type ShotPressInput } from '../src/lib/phone-survey.ts';
+import { atStationOnly, isLinked, linkLabel, parseShotType, parseSweepKind, problemLines, shotEnabled, shotLabel, shotPress, sweepName, type ProblemInput, type ShotPressInput, x1Tap, x1Word } from '../src/lib/phone-survey.ts';
 
 let failures = 0;
 function check(what: string, ok: boolean) {
@@ -15,6 +15,13 @@ check('lost is reconnecting', linkLabel('lost', 'X1') === 'Reconnecting…');
 check('error', linkLabel('error', '') === 'Could not connect');
 check('connecting, connected and lost are linked', isLinked('connecting') && isLinked('connected') && isLinked('lost'));
 check('idle, error and unsupported are not', !isLinked('idle') && !isLinked('error') && !isLinked('unsupported'));
+
+// trip setup's X1 button: picking this device turns it into Connect
+check('the X1 button says what a tap does', x1Word('idle') === 'Connect' && x1Word('error') === 'Connect' && x1Word('unsupported') === 'Connect' && x1Word('lost') === 'Reconnect');
+check('the X1 button says how the link is', x1Word('connecting') === 'Connecting' && x1Word('connected') === 'Connected');
+check('the first tap only picks this device', x1Tap(false, 'idle') === 'pick' && x1Tap(false, 'connected') === 'pick');
+check('the next tap connects, or tries again', x1Tap(true, 'idle') === 'connect' && x1Tap(true, 'error') === 'connect' && x1Tap(true, 'lost') === 'connect');
+check('a tap never drops a link that is up or being made', x1Tap(true, 'connected') === '' && x1Tap(true, 'connecting') === '');
 
 // the default shot type and sweep kind (Settings > Survey)
 check('shot type defaults to single', parseShotType(null) === 'single' && parseShotType('') === 'single' && parseShotType('junk') === 'single');

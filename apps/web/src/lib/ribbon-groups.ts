@@ -40,7 +40,7 @@ export interface PickFacts {
   members: number;
   pages: number;
   scans: number;
-  /** One scan page is picked and it is linked to a trip (Align under map and Trim to outline can open on it). */
+  /** One scan page is picked and it is linked to a trip (Open in Scans can turn to it). */
   pageLinked: boolean;
   others: number;
   /** Map viewframes and section cells (a cell is a frame that shows a cross section). */
@@ -55,7 +55,7 @@ export interface PickFacts {
 }
 
 /** An action the Actions group can show. */
-export type ActionId = 'section' | 'undo-stations' | 'refit' | 'station-swap' | 'other-level' | 'join' | 'edit-pattern' | 'reset-style' | 'add-arrow' | 'remove-arrow' | 'view' | 'transcribe' | 'open-page' | 'trip-scans' | 'delete-trip' | 'undo-notebook' | 'cavers' | 'take-off' | 'align' | 'trim' | 'undo-scans' | 'focus-inside' | 'delete-frames' | 'pick-stations' | 'regenerate' | 'delete-grid' | 'add-viewframe' | 'delete-sheet' | 'undo-sheets' | 'undo-settings' | 'undo-layers' | 'done';
+export type ActionId = 'section' | 'undo-stations' | 'refit' | 'station-swap' | 'other-level' | 'join' | 'edit-pattern' | 'reset-style' | 'add-arrow' | 'remove-arrow' | 'view' | 'transcribe' | 'open-page' | 'trip-scans' | 'delete-trip' | 'undo-notebook' | 'cavers' | 'take-off' | 'open-page' | 'undo-scans' | 'focus-inside' | 'delete-frames' | 'pick-stations' | 'regenerate' | 'delete-grid' | 'add-viewframe' | 'delete-sheet' | 'undo-sheets' | 'undo-settings' | 'undo-layers' | 'done';
 
 const total = (f: PickFacts): number => f.stations + f.legs + f.splays + f.drawn.length + f.photos + f.clips + f.voices + f.trips + f.members + f.pages + f.scans + f.others + f.frames + f.cells + f.grids + f.sheets + f.halo + (f.layers ?? 0);
 /** The kinds picked on their own, with what one and several are called in the title and the What group. */
@@ -126,7 +126,7 @@ export function actionsFor(f: PickFacts): ActionId[] {
   if (one && f.members === 1) out.push('cavers');
   if (f.members) out.push('take-off');
   if (f.trips || f.members) out.push('undo-notebook');
-  if (f.pages) out.push('align', 'trim');
+  if (f.pages) out.push('open-page');
   if (f.pages || f.scans) out.push('undo-scans');
   // spec 2026-12-14-sheets-frames-registry decisions 17 and 23
   const paper = f.frames + f.cells;

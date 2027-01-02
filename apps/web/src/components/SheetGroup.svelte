@@ -91,21 +91,15 @@
     </div>
   </div>
 {:else if part === 'sections'}
-  <div class="btns">
+  <div class="tools">
     <button class="tool" title="A sheet of cross sections in a grid, all at one scale: every station with a section sketch to start with" onclick={newGrid}><Grid3x3 size={22} strokeWidth={1.6} /><span>New section grid</span></button>
   </div>
 {/if}
 
 <style>
-  .col { display: flex; flex-direction: column; gap: 4px; justify-content: center; height: 100%; min-width: 230px; font-size: 12px; overflow: hidden; }
-  .col.wide { min-width: 300px; }
-  .row { display: flex; align-items: center; gap: 6px; height: 22px; color: var(--text); white-space: nowrap; }
-  .name { min-width: 44px; }
-  select, input[type='text'] { flex: 1; min-width: 0; height: 22px; box-sizing: border-box; padding: 0 6px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font: inherit; }
-  .btns { display: flex; gap: 4px; align-items: center; height: 100%; }
-  .tool { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 58px; box-sizing: border-box; height: calc(var(--ribbon-body) - 1px); justify-content: center; overflow: hidden; padding: 4px 8px; background: none; border: 0; border-radius: var(--radius); cursor: pointer; font-size: 12px; color: var(--text); }
-  .tool:hover { background: var(--panel-2); }
-  .inline { display: flex; gap: 4px; align-items: center; font-size: 12px; min-width: 0; }
+  .col .name { width: 52px; }
+  .col input[type='text'] { flex: 1 1 auto; width: 230px; }
+  .inline { display: flex; gap: 4px; align-items: center; font-size: var(--small, 12px); min-width: 0; }
   .inline select { flex: 0 1 auto; width: auto; min-width: 44px; max-width: 96px; }
   .icon { display: flex; align-items: center; justify-content: center; padding: 2px 5px; }
 </style>

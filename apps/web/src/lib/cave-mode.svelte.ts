@@ -46,10 +46,10 @@ function load(): Kept {
   }
 }
 
-export const caveMode = $state({ ...load(), ready: null as ReadyStep | null });
+export const caveMode = $state({ ...load(), ready: null as ReadyStep | null, fresh: false, from: '' });
 
 function keep(): void {
-  const { ready: _ready, ...kept } = caveMode;
+  const { ready: _ready, fresh: _fresh, from: _from, ...kept } = caveMode;
   try {
     localStorage.setItem(KEY, JSON.stringify(kept));
   } catch {
@@ -57,9 +57,14 @@ function keep(): void {
   }
 }
 
-/** Opens Get ready at its first step (or at Phones, when the trip is already set up on this phone). */
-export function openReady(step: ReadyStep = 'cave'): void {
-  caveMode.ready = step;
+/** `fresh`: a new trip is chosen to begin with (made when the person goes on); every earlier one can be picked instead.
+ *  `from`: the station a new trip starts at.
+ *  Opens Get ready at its first step (or at Phones, when the trip is already set up on this phone). */
+export function openReady(step: ReadyStep = 'cave', fresh = false, from = ''): void {
+  caveMode.from = from;
+  caveMode.fresh = fresh && caveMode.primary;
+  if (caveMode.fresh) setKept({ first: '' }); // the last trip's, maybe in another cave
+  caveMode.ready = step === 'trip' && !caveMode.primary ? 'cave' : step; // one who joins has no Trip step
 }
 
 export function closeReady(): void {
@@ -94,11 +99,23 @@ export function showView(d: Draw): void {
   keep();
 }
 
-/** Start survey: the trip becomes the survey's, and the phone goes into cave mode on the first of its views. */
-export function startCaveMode(room: string): void {
+/** The trip the X1's device is on: a device getting ready to join takes it once the sync has brought it. One already on a
+ *  trip is never moved. */
+export function joinTrip(trip: string): void {
+  if (caveMode.ready && !caveMode.primary && trip !== caveMode.trip && engine.notebookTrips().some((t) => t.id === trip)) setKept({ trip });
+}
+
+/** This device was set up for a trip of the open cave, so Get ready can open at its last step. */
+export function wasReady(): boolean {
+  return cave.hasCave && caveMode.room === engine.caveId() && engine.notebookTrips().some((t) => t.id === caveMode.trip);
+}
+
+/** Start survey: the trip becomes the survey's, and the phone goes into cave mode on the first of its views. An iPad has
+ *  its own in-cave screen (`pad`, lib/pad-cave.svelte.ts), so it is never in the phone's. */
+export function startCaveMode(room: string, pad = false): void {
   const views = viewsOf(myDraws());
   const view = views.includes(caveMode.view) ? caveMode.view : views[0];
-  Object.assign(caveMode, { on: true, room, ready: null, view });
+  Object.assign(caveMode, { on: !pad, room, ready: null, view });
   seeAll(); // the Dangers already in the cave were listed at Check; only new ones alert
   cave.trip = caveMode.trip;
   phone.sketch = DRAW_VIEW[view];

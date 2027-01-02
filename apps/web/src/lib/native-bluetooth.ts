@@ -237,7 +237,7 @@ function choose(req: Request): Promise<Found> {
     back.setAttribute('aria-label', 'Choose a Bluetooth instrument');
     back.style.cssText = 'position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.45);font:13px system-ui,sans-serif';
     const box = document.createElement('div');
-    box.style.cssText = 'width:min(380px,92vw);max-height:70vh;display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:10px;background:var(--panel,#1e2430);color:var(--text,#eee);border:1px solid var(--line,#444)';
+    box.style.cssText = 'width:min(380px,92vw);max-height:70vh;display:flex;flex-direction:column;gap:8px;padding:14px;border-radius:var(--radius,10px);background:var(--panel,#1e2430);color:var(--text,#eee);border:1px solid var(--line,#444)';
     const title = document.createElement('b');
     title.textContent = 'Choose your instrument';
     const status = document.createElement('div');
@@ -249,7 +249,7 @@ function choose(req: Request): Promise<Found> {
     const btn = (label: string) => {
       const b = document.createElement('button');
       b.textContent = label;
-      b.style.cssText = 'font:inherit;padding:4px 10px;border-radius:6px;border:1px solid var(--line,#555);background:var(--panel-2,#2a3140);color:inherit;cursor:pointer';
+      b.style.cssText = 'font:inherit;padding:4px 10px;border-radius:var(--radius,6px);border:1px solid var(--line,#555);background:var(--panel-2,#2a3140);color:inherit;cursor:pointer';
       return b;
     };
     const again = btn('Scan again');

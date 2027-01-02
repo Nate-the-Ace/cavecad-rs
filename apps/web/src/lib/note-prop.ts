@@ -67,7 +67,7 @@ export function noteProp<S extends Subject>(io: NoteIO, data: (s: S) => NoteData
       if (s.type === 'photo') return d.photo!.caption;
       if (s.type === 'voice') return d.voice!.title;
       if (s.type === 'caver') return d.caver!.note;
-      if (s.type === 'scan' || s.type === 'scanpage') return io.scanNote(scanPage(d.scan!.path));
+      if (s.type === 'scan' || s.type === 'scanpage' || s.type === 'sketch') return io.scanNote(scanPage(d.scan!.path));
       return isWords(d.drawn!.kind) ? d.drawn!.text : d.drawn!.note;
     },
     write: (s, v) => {
@@ -78,7 +78,7 @@ export function noteProp<S extends Subject>(io: NoteIO, data: (s: S) => NoteData
       if (s.type === 'photo') return io.setPhotoCaption(s.id, text(v));
       if (s.type === 'voice') return io.setNoteTitle(s.id, text(v));
       if (s.type === 'caver') return io.setCaverNote(s.id, text(v));
-      if (s.type === 'scan' || s.type === 'scanpage') return io.setScanNote(scanPage(d.scan!.path), text(v));
+      if (s.type === 'scan' || s.type === 'scanpage' || s.type === 'sketch') return io.setScanNote(scanPage(d.scan!.path), text(v));
       return isWords(d.drawn!.kind) ? io.setLineText(s.id, text(v)) : io.setLineNote(s.id, text(v));
     },
   };

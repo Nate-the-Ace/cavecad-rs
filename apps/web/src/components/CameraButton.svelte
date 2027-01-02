@@ -227,8 +227,8 @@
   .cam:not(.strip) > button { padding: 0; border: 0; border-radius: var(--p-radius, 6px); background: none; color: var(--text); }
   .cam.strip > button { flex: 1; }
   .cam button:disabled { opacity: 0.35; }
-  .choose { position: absolute; bottom: 100%; right: 0; z-index: 6; display: flex; gap: 6px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
+  .choose { position: absolute; bottom: 100%; right: 0; z-index: 6; display: flex; gap: 6px; padding: 6px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--sq, 10px); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18); }
   .choose button { min-height: 40px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; }
   .msg .retry { margin-left: 6px; min-height: 0; padding: 2px 8px; }
-  .msg { position: absolute; bottom: 100%; left: 0; z-index: 5; width: max-content; max-width: 260px; padding: 4px 8px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line); font-size: 12px; }
+  .msg { position: absolute; bottom: 100%; left: 0; z-index: 5; width: max-content; max-width: 260px; padding: 4px 8px; border-radius: var(--sq, 6px); background: var(--panel); border: 1px solid var(--line); font-size: var(--small, 12px); }
 </style>

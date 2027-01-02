@@ -6,6 +6,9 @@
   // registry edits (lib/property-defs.ts), so nothing here is a setting of its own. For a clip: Poster frame makes the
   // frame shown in the sheet's player the poster (the registry's Poster), and Trim (when the viewer offers `ontrim`)
   // closes the sheet and shows the trim handles under the viewer's picture.
+  import { shade, up } from '../lib/motion';
+  import { centered } from '../lib/centered';
+  import { phone } from '../lib/phone.svelte';
   import { Image as ImageIcon, Scissors } from '@lucide/svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
@@ -67,11 +70,14 @@
     saveCaption();
     onclose();
   }
+
+  const sheet = (n: Element) => (phone.on ? up(n) : shade(n)); // on the computer it stands in the middle
 </script>
 
 {#if p}
-  <div class="veil" role="presentation" onclick={done}></div>
-  <div class="sheet" role="dialog" aria-label="{clip ? 'Clip' : 'Photo'} at {p.station_label}">
+  <div class:mid={!phone.on} use:centered>
+  <div class="veil" transition:shade|global role="presentation" onclick={done}></div>
+  <div class="sheet" transition:sheet|global role="dialog" aria-label="{clip ? 'Clip' : 'Photo'} at {p.station_label}">
     <header>
       {#if onretake}<button class="ghost" onclick={onretake}>Retake</button>{:else}<span></span>{/if}
       <b>{clip ? 'Clip' : 'Photo'} at {p.station_label || 'no station'}</b>
@@ -94,9 +100,10 @@
     {:else}
       <div class="miss">{pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id])}</div>
     {/if}
+    <div class="two" class:one={phone.on}>
     <label class="f">
       <span>Caption</span>
-      <input bind:value={caption} placeholder="Optional" onblur={saveCaption} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
+      <input bind:value={caption} placeholder={phone.on ? 'Caption' : 'Optional'} onblur={saveCaption} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
       <!-- the clipTranscriptSlot hook: the voice notes plan (Part F) fills clipTranscriptSlot(); nothing shows until then -->
       {#if heard}<button class="offer" data-slot="clip-transcript" onclick={() => (caption = heard)}>Use the words heard: “{heard}”</button>{/if}
     </label>
@@ -108,6 +115,7 @@
       </select>
       {#if photos.place[p.id]?.by_cards}<span class="meta">{placeWords(photos.place[p.id]!, survey.standing || p.station_label).stationNote}</span>{/if}
     </label>
+    </div>
     {#if clip && !clipElsewhere(p.path) && !pictureNote(photos.status[p.id], p.path, !!photos.urls[p.id])}
       <div class="clipacts">
         {#if ontrim}<button onclick={() => (saveCaption(), ontrim())}><Scissors size={18} /> Trim</button>{/if}
@@ -120,24 +128,33 @@
     <PhotoByPicker {p} {scope} />
     {#if message}<p class="msg" role="status">{message}</p>{/if}
   </div>
+  </div>
 {/if}
 
 <style>
-  .badge { align-self: flex-start; font-size: 11px; padding: 1px 6px; border-radius: 8px; background: var(--panel-2); color: var(--muted); }
+  .badge { align-self: flex-start; font-size: 11px; padding: 1px 6px; border-radius: var(--sq, 8px); background: var(--panel-2); color: var(--muted); }
   .warn { color: var(--warn, #a15c00); }
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 40; }
-  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 88%; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); background: var(--panel); border-radius: 14px 14px 0 0; box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.2); max-width: 560px; margin: 0 auto; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 88%; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); background: var(--panel); border-radius: var(--sq, 14px 14px 0 0); box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.2); max-width: 560px; margin: 0 auto; }
+  .mid > .veil { z-index: 70; }
+  .mid > .sheet { z-index: 71; top: var(--mid); bottom: auto; transform: translateY(-50%); max-height: min(88%, var(--tall)); width: min(560px, calc(100% - 24px)); box-sizing: border-box; padding-bottom: 14px; border: 1px solid var(--line); border-radius: 0; }
+  .two { display: contents; }
+  .two.one { display: flex; align-items: flex-start; border: 1px solid var(--line); }
+  .one .f { flex: 1; min-width: 0; }
+  .one .f + .f { flex: none; max-width: 40%; border-left: 1px solid var(--line); }
+  .one .f > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .one :is(input, select) { width: 100%; height: 44px; padding: 0 12px; border: 0; border-radius: 0; background: var(--panel-2); font-size: 17px; }
   header { display: flex; justify-content: space-between; align-items: center; }
   header button { min-height: 40px; padding: 0 10px; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
   header .done { font-weight: 700; }
-  img, video { width: 100%; max-height: 40vh; object-fit: contain; border-radius: 8px; background: #111; }
-  .dur { align-self: flex-end; margin-top: -6px; font-size: 12px; color: var(--muted); }
-  .offer { align-self: flex-start; border: 0; background: none; color: var(--accent); font: inherit; font-size: 12px; padding: 2px 0; cursor: pointer; text-align: left; }
-  .miss { height: 140px; display: grid; place-items: center; border-radius: 8px; background: repeating-linear-gradient(135deg, var(--panel-2) 0 6px, var(--panel) 6px 12px); color: var(--muted); font-size: 12px; }
-  .f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  img, video { width: 100%; max-height: 40vh; object-fit: contain; border-radius: var(--sq, 8px); background: #111; }
+  .dur { align-self: flex-end; margin-top: -6px; font-size: var(--small, 12px); color: var(--muted); }
+  .offer { align-self: flex-start; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--small, 12px); padding: 2px 0; cursor: pointer; text-align: left; }
+  .miss { height: 140px; display: grid; place-items: center; border-radius: var(--sq, 8px); background: repeating-linear-gradient(135deg, var(--panel-2) 0 6px, var(--panel) 6px 12px); color: var(--muted); font-size: var(--small, 12px); }
+  .f { display: flex; flex-direction: column; gap: 4px; font-size: var(--small, 12px); color: var(--muted); }
   .f input, .f select { min-height: 40px; font: inherit; font-size: 15px; color: var(--text); }
-  .meta { margin: 0; font-size: 12px; color: var(--muted); }
-  .msg { margin: 0; font-size: 12px; }
+  .meta { margin: 0; font-size: var(--small, 12px); color: var(--muted); }
+  .msg { margin: 0; font-size: var(--small, 12px); }
   .clipacts { display: flex; gap: 8px; }
   .clipacts button { flex: 1; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font: inherit; cursor: pointer; }
 </style>

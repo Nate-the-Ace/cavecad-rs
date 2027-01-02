@@ -9,6 +9,7 @@ mod ble_android;
 mod bridge;
 mod cavefolder;
 mod clips;
+mod scanned;
 mod files;
 mod location;
 mod peer;
@@ -647,6 +648,10 @@ pub fn run() {
             clips::clip_recorder_available,
             clips::record_clip,
             clips::take_clip,
+            scanned::page_scanner_available,
+            scanned::scan_pages,
+            scanned::read_page,
+            scanned::drop_page,
             location::device_location,
             location::open_location_settings,
             speech::speech_available,

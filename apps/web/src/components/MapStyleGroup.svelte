@@ -179,13 +179,13 @@
         </select>
       </div>
     </div>
-    <button class="tg big" disabled={!sheetShown.id} title={sheetShown.id ? 'Add a profile frame' : noFrames} onclick={() => addFrame('profile')}><ChartSpline size={20} strokeWidth={1.6} /><span>Profile</span></button>
-    <button class="tg big" disabled={!sheetShown.id} title={sheetShown.id ? 'Add an inset map' : noFrames} onclick={() => addFrame('inset')}><PictureInPicture2 size={20} strokeWidth={1.6} /><span>Inset</span></button>
+    <button class="tool" disabled={!sheetShown.id} title={sheetShown.id ? 'Add a profile frame' : noFrames} onclick={() => addFrame('profile')}><ChartSpline size={20} strokeWidth={1.6} /><span>Profile</span></button>
+    <button class="tool" disabled={!sheetShown.id} title={sheetShown.id ? 'Add an inset map' : noFrames} onclick={() => addFrame('inset')}><PictureInPicture2 size={20} strokeWidth={1.6} /><span>Inset</span></button>
   </div>
 {:else if part === 'ink'}
   {@const on = !!sl?.ink.on}
   <div class="ovl">
-    <button class="tg big" class:on aria-pressed={on} disabled={!sl} title="Hand ink on sheets" onclick={() => setLook('ink.on', on ? '0' : '1')}><PenTool size={20} strokeWidth={1.6} /><span>Hand ink</span></button>
+    <button class="tool" class:on aria-pressed={on} disabled={!sl} title="Hand ink on sheets" onclick={() => setLook('ink.on', on ? '0' : '1')}><PenTool size={20} strokeWidth={1.6} /><span>Hand ink</span></button>
     <div class="col">
       {#each [INK_SLIDERS.slice(0, 1), INK_SLIDERS.slice(1)] as row}
         <div class="row">
@@ -204,7 +204,7 @@
     {#each SWITCHES as s (s.k)}
       {@const on = !!sl?.overlap[s.k]}
       {@const Icon = s.icon}
-      <button class="tg" class:on aria-pressed={on} disabled={!sl} title={s.tip} onclick={() => setLook(`overlap.${s.k}`, on ? '0' : '1')}><Icon size={20} strokeWidth={1.6} /><span>{s.label}</span></button>
+      <button class="tool" class:on aria-pressed={on} disabled={!sl} title={s.tip} onclick={() => setLook(`overlap.${s.k}`, on ? '0' : '1')}><Icon size={20} strokeWidth={1.6} /><span>{s.label}</span></button>
     {/each}
     <div class="col">
       <div class="row">
@@ -222,36 +222,13 @@
 {/if}
 
 <style>
-  .col { display: flex; flex-direction: column; justify-content: center; gap: 4px; height: var(--ribbon-body); padding: 0 4px; font-size: 12px; overflow: hidden; }
-  .row { display: flex; align-items: center; gap: 5px; height: 24px; color: var(--text); white-space: nowrap; }
-  .lbl { color: var(--muted); font-size: 11px; }
-  select, input[type='text'] { height: 24px; box-sizing: border-box; padding: 0 5px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font: inherit; }
   .preset, .nm { width: 170px; }
   .ink { width: 70px; }
   .fill { width: 120px; }
   .tex { width: 110px; }
   .light { width: 104px; }
-  .pl { width: 32px; }
+  .pl { width: 56px; }
   .ttl { width: 160px; }
   .nth { width: 78px; }
   .bar { width: 78px; }
-  .tg.big { width: 58px; }
-  select:disabled, input:disabled { opacity: 0.4; cursor: default; }
-  .ovl { display: flex; align-items: center; gap: 2px; height: var(--ribbon-body); padding: 0 4px; overflow: hidden; }
-  .ovl .col { padding-left: 6px; }
-  .tg { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 52px; height: calc(var(--ribbon-body) - 1px); box-sizing: border-box; padding: 0; border: 1px solid transparent; border-radius: var(--radius); background: none; color: var(--text); font: inherit; font-size: 11px; cursor: pointer; }
-  .tg:hover:not(:disabled) { background: var(--panel-2); }
-  .tg:disabled { opacity: 0.45; cursor: default; }
-  .tg.on { border-color: var(--accent); background: var(--accent-bg); }
-  input[type='range'] { width: 84px; accent-color: var(--accent); }
-  .sw { width: 24px; height: 24px; box-sizing: border-box; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: none; cursor: pointer; }
-  input[type='color'].sw { -webkit-appearance: none; appearance: none; }
-  input[type='color'].sw::-webkit-color-swatch-wrapper { padding: 0; }
-  input[type='color'].sw::-webkit-color-swatch { border: none; border-radius: 3px; }
-  .ib { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; box-sizing: border-box; padding: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); cursor: pointer; font: inherit; font-size: 11px; }
-  .ib:hover:not(:disabled) { background: var(--hover, var(--panel-2)); }
-  .ib:disabled { opacity: 0.4; cursor: default; }
-  .seg { display: inline-flex; height: 24px; box-sizing: border-box; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-  .seg button { padding: 0 8px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
-  .seg button.on { background: var(--accent-bg); color: var(--text); }
 </style>

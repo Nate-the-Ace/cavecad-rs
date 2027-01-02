@@ -220,7 +220,7 @@
 </script>
 
 <div class="veil" role="presentation" onclick={oncancel}>
-  <div class="box" role="dialog" aria-modal="true" aria-label="Where is the cave?" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={keys}>
+  <div class="box dwin" role="dialog" aria-modal="true" aria-label="Where is the cave?" tabindex="-1" onclick={(e) => e.stopPropagation()} onkeydown={keys}>
     <h2>Where is the cave?</h2>
     <div class="top">
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions: Enter, arrows and Escape for the box and what it found -->
@@ -261,31 +261,31 @@
 
 <style>
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.5); display: grid; place-items: center; z-index: 60; }
-  .box { width: min(720px, 94vw); max-height: 94vh; overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; outline: none; box-sizing: border-box; }
+  .box { width: min(720px, 94vw); max-height: 94vh; overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--sq, 10px); padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; outline: none; box-sizing: border-box; }
   h2 { margin: 0; font-size: 17px; }
   .top { display: flex; flex-wrap: wrap; gap: 8px; }
   .find { flex: 1; min-width: 220px; position: relative; }
   .find > :global(svg) { position: absolute; left: 9px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
   .find input { width: 100%; height: 100%; box-sizing: border-box; padding-left: 32px; }
-  .hits { position: absolute; z-index: 1; left: 0; right: 0; top: calc(100% + 4px); max-height: 300px; overflow: auto; background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
+  .hits { position: absolute; z-index: 1; left: 0; right: 0; top: calc(100% + 4px); max-height: 300px; overflow: auto; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--sq, 6px); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
   .hits button { width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; border: 0; border-radius: 0; background: none; text-align: left; padding: 8px 10px; }
   .hits button:hover, .hits button:focus-visible { background: var(--hover); }
   .hits b { font-weight: 500; }
   .hits span, .hits p { color: var(--muted); }
-  .hits p { margin: 0; padding: 8px 10px; font-size: 13px; }
+  .hits p { margin: 0; padding: 8px 10px; font-size: var(--fs, 13px); }
   .me { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; }
-  .muted { color: var(--muted); font-size: 13px; }
-  .map { isolation: isolate; height: min(420px, 50vh); border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); }
+  .muted { color: var(--muted); font-size: var(--fs, 13px); }
+  .map { isolation: isolate; height: min(420px, 50vh); border: 1px solid var(--line); border-radius: var(--sq, 8px); background: var(--panel-2); }
   .map :global(.leaflet-control-layers) { background: var(--panel); color: var(--text); border: 1px solid var(--line); }
-  .map :global(.leaflet-control-layers label) { font-size: 13px; color: var(--text); }
+  .map :global(.leaflet-control-layers label) { font-size: var(--fs, 13px); color: var(--text); }
   .fields { display: flex; gap: 12px; flex-wrap: wrap; }
   .fields label:first-child { flex: 1; min-width: 220px; }
-  label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
-  input, select { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: var(--small, 12px); color: var(--muted); }
+  input, select { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); color: var(--text); }
   input[aria-invalid='true'] { border-color: var(--danger); }
-  .err { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--danger); font-size: 12px; }
+  .err { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--danger); font-size: var(--small, 12px); }
   .row { display: flex; justify-content: flex-end; gap: 8px; }
-  button { font: inherit; font-size: 13px; padding: 6px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; }
+  button { font: inherit; font-size: var(--fs, 13px); padding: 6px 14px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); color: var(--text); cursor: pointer; }
   button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
   button:disabled { opacity: 0.5; cursor: default; }
 </style>

@@ -13,7 +13,7 @@ import { unpack, type Bundle } from './cavefile';
 import { isCaveFile } from './cavedb';
 import { unzip } from './unzip';
 import { zip } from './zip';
-import { deliverFile, downloadFile, isMobile } from './deliver-file';
+import { deliverFile, downloadFile, isMobile, openPicker } from './deliver-file';
 import { baseName, isDesktop, offerDeleteSyncFileNative, pickSyncFileNative, readAudioNative, readPhotoNative, readSyncFileNative, saveAsNative, typeOf, writePackageNative } from './desktop';
 import { currentHome, homeAudioPath, homeImagesPath } from './cavefolder.svelte';
 import { idbPages } from './local-pages-idb';
@@ -563,7 +563,7 @@ function pickInBrowser(): Promise<{ name: string; bytes: Uint8Array } | null> {
       resolve(f ? { name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) } : null);
     };
     input.oncancel = () => resolve(null);
-    input.click();
+    openPicker(input);
   });
 }
 

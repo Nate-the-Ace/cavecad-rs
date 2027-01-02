@@ -1,5 +1,4 @@
-// The station table's pure parts: which rows a filter keeps, the status a row shows, and the
-// checklist file. The rows themselves come from the engine (derived from the survey every time);
+// The stations as rows: the status each one shows, and the checklist file. The rows themselves come from the engine (derived from the survey every time);
 // only the team's mark on a row is stored.
 
 import { formatLength, type Units } from './units.ts';
@@ -42,49 +41,10 @@ export function effectiveStatus(row: Pick<StationRow, 'status' | 'kinds'>): stri
   return row.kinds.includes('lead') ? 'open' : '';
 }
 
-export interface Query {
-  /** Any of these kinds keeps a row; none means every kind. */
-  kinds: string[];
-  /** Case-insensitive, over the station name, its notes, the team's note and who has it. */
-  text: string;
-  /** The effective status; empty is any. */
-  status: string;
-}
-
-/** The rows a query keeps. */
-export function filterRows(rows: StationRow[], q: Query): StationRow[] {
-  const text = q.text.trim().toLowerCase();
-  return rows.filter((r) => {
-    if (q.kinds.length && !q.kinds.some((k) => r.kinds.includes(k))) return false;
-    if (text && !`${r.station} ${r.note_text} ${r.team} ${r.who}`.toLowerCase().includes(text)) return false;
-    if (q.status && effectiveStatus(r) !== q.status) return false;
-    return true;
-  });
-}
-
-/** How many rows have each kind (for the filter buttons). */
-export function kindCounts(rows: StationRow[]): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const r of rows) for (const k of r.kinds) out[k] = (out[k] ?? 0) + 1;
-  return out;
-}
-
 const cell = (v: unknown): string => {
   const s = v === undefined || v === null ? '' : String(v);
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
-
-/** The station labels two or more stations share exactly (what `cave_doc::validate` reports as `DuplicateLabel`): after a sync, two teams' `A8`. */
-export function sharedLabels(rows: Pick<StationRow, 'station'>[]): Set<string> {
-  const seen = new Set<string>();
-  const shared = new Set<string>();
-  for (const r of rows) {
-    if (!r.station) continue;
-    if (seen.has(r.station)) shared.add(r.station);
-    seen.add(r.station);
-  }
-  return shared;
-}
 
 /** The checklist's file name, from the cave's file name ("Pitfall Cave.cavecad" -> "Pitfall Cave-stations.csv"). */
 export const checklistName = (fileName: string): string => fileName.replace(/\.[^.]+$/, '') + '-stations.csv';

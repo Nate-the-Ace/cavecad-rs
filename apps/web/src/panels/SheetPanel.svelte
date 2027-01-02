@@ -16,7 +16,6 @@
   import { vf, pickFrame, addViewframe, addFrame } from '../lib/viewframe.svelte';
   import { currentSheet, sheetExtras, shownSheet, storedRender } from '../lib/sheet-export';
   import { grid, isSectionGroup, openGrid, doneGrid, gridParams, toggleStation } from '../lib/section-grid.svelte';
-  import { showPanel } from '../lib/workspace.svelte';
   import { RATIO_RANGE } from '../lib/sheet-scale';
   import { drawSheetPicks, quickWindows, sheetHits, storedWindows, type SheetWindow } from '../lib/sheet-hit';
   import { clearSheetPick, copyingLook, pasteLookOn, pickOnSheet, setCopyingLook, sheetPicked } from '../lib/sheet-pick.svelte';
@@ -470,7 +469,7 @@
       if (!keep && !(cave.pick.kind === 'sheetlines' && cave.pick.id === id)) pickShown();
     });
   });
-  // picking a grid's stations: a station picked on the Map goes in or out of the grid, and the grid's tab and this panel come back
+  // picking a grid's stations: a station picked on the Map goes in or out of the grid, and the grid's ribbon tab comes back (never this panel: no panel opens another)
   $effect(() => {
     const { kind, id } = cave.pick;
     if (!grid.picking || kind !== 'station' || !id) return;
@@ -478,7 +477,6 @@
       const g = grid.group;
       toggleStation(g, id);
       setPick('sectiongrid', g);
-      showPanel('sheet'); // bring the Sheet panel (and the grid's tab) back to the front
     });
   });
   // whatever is picked let go of: a cell of the grid's shown sheet let go of brings the grid's tab back; anything else ends work on the grid
@@ -676,8 +674,8 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-<div class="sheetpanel" bind:this={box} tabindex="0" role="application" aria-label="Sheet" onkeydown={onKey}>
-  <div class="bar">
+<div class="sheetpanel" data-canvas bind:this={box} tabindex="0" role="application" aria-label="Sheet" onkeydown={onKey}>
+  <div class="bar strip corner">
     <PanelUndo scope="sheets" label="sheets" />
     <div class="chooser">
       <button class="which" aria-haspopup="listbox" aria-expanded={listOpen} title="Which sheet: the quick sheet, your own sheets, and each section grid's. Click shows and picks; Shift-click adds to what is picked" onclick={() => (listOpen = !listOpen)}>{chosenName} <ChevronDown size={13} /></button>
@@ -717,19 +715,19 @@
   canvas { position: absolute; inset: 0; touch-action: none; }
   .bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: nowrap; align-items: center; gap: 6px; z-index: 2; pointer-events: none; }
   .bar > :global(*) { pointer-events: auto; }
-  .bar button { font-size: 12px; white-space: nowrap; }
+  .bar button { font-size: var(--small, 12px); white-space: nowrap; }
   .bar .icon { display: flex; align-items: center; justify-content: center; padding: 2px 5px; }
-  .picklist { position: absolute; top: 40px; left: 8px; bottom: 28px; width: 120px; overflow: auto; z-index: 2; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px; font-size: 12px; display: flex; flex-direction: column; gap: 2px; }
-  .picklist .muted { color: var(--muted); font-size: 11px; margin-bottom: 4px; }
+  .picklist { position: absolute; top: 40px; left: 8px; bottom: 28px; width: 120px; overflow: auto; z-index: 2; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px; font-size: var(--small, 12px); display: flex; flex-direction: column; gap: 2px; }
+  .picklist .muted { color: var(--muted); font-size: var(--small, 11px); margin-bottom: 4px; }
   .picklist label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
   .chooser { position: relative; }
-  .which { font-size: 12px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .which { font-size: var(--small, 12px); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .list { position: absolute; top: calc(100% + 4px); left: 0; z-index: 3; display: flex; flex-direction: column; min-width: 200px; max-height: 60vh; overflow: auto; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.35); }
-  .list button { text-align: left; font-size: 12px; padding: 4px 8px; border: 0; border-radius: 4px; background: none; color: var(--text); cursor: pointer; }
+  .list button { text-align: left; font-size: var(--small, 12px); padding: 4px 8px; border: 0; border-radius: var(--sq, 4px); background: none; color: var(--text); cursor: pointer; }
   .list button:hover { background: var(--panel-2); }
   .list button[aria-selected='true'] { font-weight: 600; }
   .list button.picked { background: var(--accent-bg); color: var(--accent); }
   .list .grid { margin-top: 4px; color: var(--muted); }
   .list .sub { padding-left: 20px; }
-  .note { position: absolute; left: 12px; bottom: 8px; font-size: 12px; color: var(--muted); pointer-events: none; }
+  .note { position: absolute; left: 12px; bottom: 8px; font-size: var(--small, 12px); color: var(--muted); pointer-events: none; }
 </style>

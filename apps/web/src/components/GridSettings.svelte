@@ -74,10 +74,10 @@
 <style>
   .grid-set { display: flex; flex-direction: column; gap: 6px; flex: none; color: var(--text); }
   .grow { display: flex; align-items: center; gap: 8px; min-height: 36px; }
-  .lab { flex: 0 0 82px; color: var(--muted); font-size: 13px; }
+  .lab { flex: 0 0 82px; color: var(--muted); font-size: var(--fs, 13px); }
   .grow select { flex: 1 1 auto; min-width: 0; }
   .grow input[type='range'] { flex: 1 1 auto; min-width: 0; accent-color: var(--accent); }
-  .val { flex: 0 0 44px; text-align: right; font-size: 13px; color: var(--muted); }
-  canvas { max-width: 100%; border: 1px solid var(--line); border-radius: 8px; align-self: center; touch-action: none; }
-  .cap { margin: 0; font-size: 12px; color: var(--muted); }
+  .val { flex: 0 0 44px; text-align: right; font-size: var(--fs, 13px); color: var(--muted); }
+  canvas { max-width: 100%; border: 1px solid var(--line); border-radius: var(--sq, 8px); align-self: center; touch-action: none; }
+  .cap { margin: 0; font-size: var(--small, 12px); color: var(--muted); }
 </style>

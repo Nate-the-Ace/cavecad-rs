@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desktop in the in-cave look: mockup</title>
+<style>
+.t-dark{--bg:#151f28;--panel:#1b2733;--panel-2:#213040;--line:#374d62;--text:#ecf5fe;--text-strong:#ffffff;--muted:#a9b8c6;--dim:#788ca1;--accent:#188cff;--accent-bg:#2e455c;--hover:#2e455c;--field:#121a21;--danger:#ff7b6b;--warn:#f0b24a}
+.t-light{--bg:#e6ebf0;--panel:#f3f6f9;--panel-2:#d3dbe3;--line:#c8d1da;--text:#172636;--text-strong:#0b1722;--muted:#495c6e;--dim:#95a3b1;--accent:#188cff;--accent-bg:#dde8f4;--hover:#dde8f4;--field:#ffffff;--danger:#c2331f;--warn:#a15c00}
+* { box-sizing: border-box; }
+html { color-scheme: dark; background: #151c23; }
+body { margin: 0; font: 14px/1.45 system-ui, -apple-system, sans-serif; color: #ecf5fe; background: #151c23; }
+svg { width: 20px; height: 20px; flex: none; }
+button { font: inherit; color: inherit; cursor: pointer; }
+/* the viewer: one strip of controls on top, the picture under it */
+.ctl { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; background: #1b2733; border-bottom: 1px solid #374d62; }
+.ctl > div { display: flex; border-right: 1px solid #374d62; }
+.ctl > div:last-child { border-right: 0; }
+.ctl button { height: 38px; padding: 0 13px; border: 0; border-right: 1px solid #374d62; background: none; font-weight: 600; white-space: nowrap; }
+.ctl button:last-child { border-right: 0; }
+.ctl button:hover { background: #213040; }
+.ctl button.on { background: #2e455c; box-shadow: inset 0 0 0 2px #188cff; }
+.view { background: #000; }
+.view.side { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: #374d62; }
+@media (max-width: 1100px) { .view.side { grid-template-columns: 1fr; } }
+.view img { display: block; width: 100%; }
+.pic { position: relative; }
+.pic b { position: absolute; left: 0; bottom: 0; padding: 3px 10px; background: #000c; font-size: 13px; }
+.pic b.r { left: auto; right: 0; }
+.wipe { position: relative; user-select: none; touch-action: none; cursor: ew-resize; }
+.wipe .top { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--x, 50%)) 0 0); }
+.wipe i { position: absolute; top: 0; bottom: 0; left: var(--x, 50%); width: 3px; margin-left: -1px; background: #188cff; }
+.page { max-width: 1000px; padding: 20px; margin: 0 auto; }
+h2 { margin: 26px 0 8px; font-size: 19px; }
+h3 { margin: 0 0 4px; font-size: 16px; }
+p { margin: 0 0 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+td, th { text-align: left; padding: 5px 10px; border: 1px solid #374d62; font-variant-numeric: tabular-nums; }
+th { color: #a9b8c6; font-size: 13px; }
+ol { margin: 0; padding-left: 20px; }
+ol li { margin: 4px 0; }
+.item { margin: 14px 0 22px; padding-top: 14px; border-top: 1px solid #374d62; }
+.picks { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; }
+.picks > div { padding: 0 0 6px; }
+.picks .nm { padding: 6px 2px 0; font-weight: 600; }
+/* live pieces, in the app's own colours; hover and click them */
+.live { display: inline-flex; background: var(--panel); color: var(--text); border: 1px solid var(--line); font-size: 13px; }
+.live .g { display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+.live .g:last-child { border-right: 0; }
+.live .cells { display: flex; }
+.live .gn { height: 19px; line-height: 19px; text-align: center; font-size: 13px; color: var(--muted); padding: 0 8px; }
+.live .t { height: 53px; min-width: 62px; padding: 0 10px; border: 0; background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.live .t + .t { border-left: 1px solid var(--line); }
+.live .c { height: 26px; padding: 0 10px; border: 0; background: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; }
+.live .c svg { width: 15px; height: 15px; }
+.live .two { display: grid; grid-auto-flow: column; grid-template-rows: 26px 26px; gap: 1px; background: var(--line); }
+.live .two > * { background: var(--panel); }
+.live label.c { justify-content: flex-start; }
+.live input { margin: 0; accent-color: var(--accent); }
+.live button:hover { background: var(--panel-2); }
+.live button:active { background: var(--accent-bg); }
+.live button:disabled { opacity: .4; background: none; }
+.live button.go { background: var(--accent); color: #fff; font-weight: 600; }
+.live button.dng { color: var(--danger); }
+.live button.wrn { color: var(--warn); }
+.live .on, .live .two > .on { background: var(--accent-bg); box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
+.strong .on, .strong .two > .on { color: var(--text-strong); font-weight: 600; }
+.strong .on svg { color: var(--accent); }
+.solid .on, .solid .two > .on { background: var(--accent); box-shadow: none; color: #fff; }
+.nowords .t span { display: none; }
+.nowords .t { min-width: 44px; padding: 0; }
+.nogn .gn { display: none; }
+</style>
+</head>
+<body>
+<div class="ctl" id="ctl">
+  <div><a href="cave-shelf-mockup.html" style="display:grid;place-items:center;padding:0 14px;color:inherit;text-decoration:none;font-weight:600">Cave Shelf</a></div>
+  <div data-k="screen"><button data-v="map">Map</button><button data-v="home">Home</button><button data-v="layers">Layers</button><button data-v="menu">Menu</button><button data-v="settings">Settings</button></div>
+  <div data-k="theme"><button data-v="dark">Dark</button><button data-v="light">Light</button></div>
+  <div data-k="size"><button data-v="compact">Compact</button><button data-v="roomy">Roomy</button><button data-v="icons">No words</button></div>
+  <div data-k="mode"><button data-v="wipe">Slide</button><button data-v="side">Side by side</button><button data-v="today">Today</button><button data-v="new">New</button></div>
+</div>
+<div class="view" id="view"></div>
+
+<div class="page">
+  <p>Pictures of the real app with Pitfall Cave open, 1440 by 900. "New" is the same app with one stylesheet laid over it. Drag across the picture to compare.</p>
+
+  <h2>What changes in size</h2>
+  <table>
+    <tr><th></th><th>Today</th><th>Compact</th><th>Roomy</th></tr>
+    <tr><td>Tabs and ribbon</td><td>140 px</td><td>110 px</td><td>127 px</td></tr>
+    <tr><td>Panel tab row</td><td>35 px</td><td>30 px</td><td>36 px</td></tr>
+    <tr><td>A row of a list or a control</td><td>22 to 24 px</td><td>26 px</td><td>32 px</td></tr>
+    <tr><td>Smallest word</td><td>10 px</td><td>13 px</td><td>13 px</td></tr>
+    <tr><td>Notebook numbers</td><td>12 px</td><td>14 px bold</td><td>16 px bold</td></tr>
+    <tr><td>In the cave, for reference</td><td colspan="3">header 44 px, tools 68 by 52 px, readings 24 px</td></tr>
+  </table>
+
+  <h2>The rules</h2>
+  <ol>
+    <li>Controls meet edge to edge with a one-pixel line between them. No gaps, no boxes inside boxes. A group's name has no line above it: it belongs to its buttons.</li>
+    <li>Room goes to the drawing: bars are as thin as their words allow.</li>
+    <li>No word under 13 px. Numbers are the largest and boldest thing in a panel, all digits the same width.</li>
+    <li>Everything that is on looks the same: solid blue. The Show switches are lit cells, without tick boxes.</li>
+    <li>The one main action of a window or bar (Open, Add shot) is solid blue too.</li>
+    <li>A picked row in a list has the blue tint and outline, so a long list never turns into a block of blue.</li>
+    <li>Amber needs attention or looks back. Red is for Danger, deleting and errors.</li>
+    <li>Every control and window has square corners. Only the avatar, the X1 button, colour swatches and status dots are round.</li>
+    <li>Tabs are not buttons: the open tab is the colour of what it opens, with no line between them and a blue edge on top.</li>
+    <li>Colours stay the ones people choose in Settings: no theme colour changes.</li>
+  </ol>
+
+  <h2>Try the pieces</h2>
+  <div class="live solid t-dark" data-theme-box>
+    <div class="g"><div class="cells"><button class="t" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5" />
+  <path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11" /></svg><span>Undo</span></button><button class="t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5" />
+  <path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13" /></svg><span>Redo</span></button></div><div class="gn">Edit</div></div>
+    <div class="g"><div class="two"><button class="c"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" />
+  <circle cx="12" cy="10" r="3" /></svg> Locate entrance</button><button class="c on" data-tog><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 15 4 4" />
+  <path d="M2.352 10.648a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.029-6.029a1 1 0 1 1 3 3l-6.029 6.029a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.365-6.367A1 1 0 0 0 8.716 4.282z" />
+  <path d="m5 8 4 4" /></svg> Snap on</button></div><div class="gn">Tools</div></div>
+    <div class="g"><div class="cells" data-one><button class="t on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
+  <path d="m3.3 7 8.7 5 8.7-5" />
+  <path d="M12 22V12" /></svg><span>Void</span></button><button class="t"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3" />
+  <path d="M3 5v14a9 3 0 0 0 18 0V5" /></svg><span>Survey tube</span></button></div><div class="gn">Passage</div></div>
+    <div class="g"><div class="two"><button class="c go">Add shot</button><button class="c">Add splay</button><button class="c wrn">2 to check</button><button class="c dng"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 11v6" />
+  <path d="M14 11v6" />
+  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+  <path d="M3 6h18" />
+  <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg> Delete</button></div><div class="gn">Colours</div></div>
+  </div>
+
+  <h2>Decided</h2>
+  <ol>
+    <li>Compact is the default. Roomy is a setting.</li>
+    <li>On is solid blue.</li>
+    <li>The Show switches are lit cells.</li>
+    <li>Group names stay, with no line above them.</li>
+    <li>A setting hides the button words. The buttons shrink to fit the icons and the icons keep their size.</li>
+    <li>The Cave Shelf has its own mockup, laid out as CaveStudio's shelf.</li>
+  </ol>
+
+  <div class="item" data-fb="go"><h3>Anything to change before it is built?</h3></div>
+</div>
+
+<script>
+const state = { screen: 'map', theme: 'dark', size: 'compact', mode: 'wipe' };
+const src = (screen, look) => `desktop-look/${screen}-${state.theme}-${look}.webp?v=4`;
+const view = document.getElementById('view');
+let x = 50;
+function draw() {
+  document.querySelectorAll('#ctl [data-k]').forEach((g) => g.querySelectorAll('button').forEach((b) => { const on = state[g.dataset.k] === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }));
+  const today = src(state.screen, 'today'), next = src(state.screen, state.size);
+  view.className = 'view ' + state.mode;
+  view.innerHTML = state.mode === 'wipe'
+    ? `<div class="pic wipe" style="--x:${x}%"><img src="${next}" alt="New" draggable="false"><img class="top" src="${today}" alt="Today" draggable="false"><i></i><b>Today</b><b class="r">New</b></div>`
+    : (state.mode !== 'new' ? `<div class="pic"><img src="${today}" alt="Today"><b>Today</b></div>` : '') + (state.mode !== 'today' ? `<div class="pic"><img src="${next}" alt="New"><b>New</b></div>` : '');
+  document.querySelectorAll('[data-shot]').forEach((i) => { i.src = src(i.dataset.shot, i.dataset.size); });
+  document.querySelectorAll('[data-theme-box]').forEach((e) => { e.classList.toggle('t-dark', state.theme === 'dark'); e.classList.toggle('t-light', state.theme === 'light'); e.style.colorScheme = state.theme; });
+}
+document.getElementById('ctl').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; state[b.parentElement.dataset.k] = b.dataset.v; draw(); });
+const drag = (e) => { const w = e.target.closest?.('.wipe'); if (!w || (e.type === 'pointermove' && !e.buttons)) return; const r = w.getBoundingClientRect(); x = Math.max(0, Math.min(100, ((e.clientX - r.left) / r.width) * 100)); w.style.setProperty('--x', x + '%'); };
+view.addEventListener('pointerdown', drag); view.addEventListener('pointermove', drag);
+document.addEventListener('click', (e) => {
+  const t = e.target.closest('[data-tog]'); if (t) t.classList.toggle('on');
+  const o = e.target.closest('[data-one] button'); if (o) { o.parentElement.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === o)); }
+});
+draw();
+</script>
+<script src="tools/feedback.js" defer></script>
+</body>
+</html>

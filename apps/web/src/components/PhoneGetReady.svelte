@@ -7,21 +7,32 @@
   import { untrack } from 'svelte';
   import { ArrowLeft, ArrowRight, Bluetooth, Check, Plus, Radio, RefreshCw, Search, Smartphone, TriangleAlert, X } from '@lucide/svelte';
   import CaveShelf from './CaveShelf.svelte';
+  import CaveFacts from './CaveFacts.svelte';
   import { engine } from '../lib/engine';
   import { cave, changed } from '../lib/cave.svelte';
   import { whoIsHere } from '../lib/identity';
   import { peer, startPeer, stopPeer, syncPeers, available as peerAvailable } from '../lib/peer-link.svelte';
   import * as live from '../lib/survey.svelte';
   import { survey } from '../lib/survey.svelte';
-  import { linkLabel } from '../lib/phone-survey';
+  import { linkLabel, X1_WORDS, x1Tap, x1Word } from '../lib/phone-survey';
+  import SteadyWords from './SteadyWords.svelte';
   import { dangers } from '../lib/danger.svelte';
+  import { phone } from '../lib/phone.svelte';
+  import { padCave, switchCave } from '../lib/pad-cave.svelte';
+  import { shelf } from '../lib/shelf.svelte';
   import { caveMode, closeReady, crew, READY_STEPS, setKept, startCaveMode, type ReadyStep } from '../lib/cave-mode.svelte';
-  import { prefixOf, checks, doubled, DRAW_NAME, DRAWS, firstNameProblem, guessHolder, joinDraws, nextName, startChoices, toggleDraw, type Draw } from '../lib/cave-mode';
+  import { prefixOf, checks, doubled, DRAW_NAME, DRAW_VIEW, DRAWS, firstNameProblem, guessHolder, joinDraws, nextName, startChoices, toggleDraw, type Draw } from '../lib/cave-mode';
 
+  // an iPad goes into its own in-cave screen (PadCave)
+  const pad = $derived(!phone.on);
+  const here = $derived(pad ? 'This iPad' : 'This phone');
   const step = $derived<ReadyStep>(caveMode.ready ?? 'cave');
   const steps = $derived(caveMode.primary ? READY_STEPS : READY_STEPS.filter((s) => s.id === 'cave' || s.id === 'phones' || s.id === 'check'));
   const at = $derived(steps.findIndex((s) => s.id === step));
-  const go = (s: ReadyStep) => (caveMode.ready = s);
+  const go = (s: ReadyStep) => {
+    if (s !== 'cave' && s !== 'trip' && !make()) return;
+    caveMode.ready = s;
+  };
 
   // ---- what the engine says, read again whenever the cave changes ----
   let trips = $state<{ id: string; name: string; date: string; shots: number }[]>([]);
@@ -56,9 +67,45 @@
     void cave.opened;
     untrack(() => (picking = false));
   });
+  /** The X1 button: picks this device, then connects (one button, so the row stays still). */
+  function tapX1() {
+    const does = x1Tap(caveMode.primary, survey.status);
+    if (does === 'pick') setKept({ primary: true });
+    else if (does === 'connect') void live.connect('auto');
+  }
 
   // ---- Trip ----
+  /** A new trip not made yet (the iPad's Start Trip): made on going on from here, so closing leaves nothing behind. */
+  let draft = $state(caveMode.fresh && cave.hasCave ? blank() : null);
+  function blank() {
+    const d = new Date();
+    return { name: `Trip ${engine.notebookTrips().length + 1}`, date: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`, start: caveMode.from ? (engine.stationRows(false).find((r) => r.station === caveMode.from)?.id ?? '') : '', prefix: '' };
+  }
+  const shown = $derived(draft ? { ...draft, start_label: rows.find((r) => r.id === draft!.start)?.station ?? '' } : page);
+  /** Makes the new trip as it was filled in. */
+  function make(): boolean {
+    if (!draft) return true;
+    const d = $state.snapshot(draft);
+    const made = engine.notebookNewTrip(d.name.trim() || 'Untitled trip');
+    if (made.startsWith('error')) return false;
+    engine.notebookSetTripField(made, 'date', d.date);
+    if (d.start) engine.tripSetStart(made, d.start);
+    if (d.prefix) engine.tripSetPrefix(made, d.prefix);
+    setKept({ trip: made });
+    caveMode.fresh = false;
+    draft = null;
+    changed();
+    return true;
+  }
+  function choose(id: string) {
+    draft = null;
+    setKept({ trip: id, first: '' });
+  }
   function newTrip() {
+    if (pad) {
+      draft ??= blank();
+      return setKept({ first: '' });
+    }
     const made = engine.notebookNewTrip(`Trip ${trips.length + 1}`);
     if (made.startsWith('error')) return;
     engine.notebookSetTripField(made, 'date', new Date().toISOString().slice(0, 10));
@@ -66,15 +113,21 @@
     changed();
   }
   const field = (f: 'name' | 'date', v: string) => {
+    if (draft) return void (draft[f] = v);
     if (!caveMode.trip || (page && page[f] === v)) return;
     engine.notebookSetTripField(caveMode.trip, f, v);
     changed();
   };
   function setStart(id: string) {
+    if (draft) return void (draft.start = id);
     engine.tripSetStart(caveMode.trip, id);
     changed();
   }
   function setPrefix(p: string) {
+    if (draft) {
+      draft.prefix = p.trim();
+      return setKept({ first: '' });
+    }
     engine.tripSetPrefix(caveMode.trip, p.trim());
     setKept({ first: '' });
     changed();
@@ -82,10 +135,11 @@
   // with no prefix, new names follow the start station's letters, or the trip's last station's (D10 gives D11)
   const lastOfTrip = $derived.by(() => {
     void cave.version;
+    if (draft) return '';
     const rows = caveMode.trip ? (engine.notebookPage(caveMode.trip)?.rows ?? []) : [];
     return rows.filter((r) => r.kind === 'station').at(-1)?.label ?? '';
   });
-  const suggested = $derived(nextName(page?.prefix || prefixOf(page?.start_label || lastOfTrip), labels));
+  const suggested = $derived(nextName(shown?.prefix || (prefixOf(shown?.start_label || lastOfTrip) || (shown?.start || lastOfTrip ? '' : 'A')), labels));
   const first = $derived(caveMode.first || suggested);
   const firstProblem = $derived(caveMode.first ? firstNameProblem(caveMode.first, labels) : '');
 
@@ -140,14 +194,17 @@
 
   function start() {
     setKept({ first: caveMode.primary && !firstProblem ? first : '' });
-    startCaveMode(engine.caveId());
+    startCaveMode(engine.caveId(), pad);
+    if (pad) shelf.open = false;
+    if (pad) void switchCave(true).then(() => (padCave.view = DRAW_VIEW[caveMode.view]));
     if (caveMode.primary) {
       live.syncToTrip();
-      // with a start station: start → first new; with none (a fresh trip): first new → the one after it
+      // the names Check showed: from the start station, or the trip's last, to the first new one; a trip with neither
+      // begins at the first new one
       const f = caveMode.first;
-      if (f && page?.start) {
+      if (f && (page?.start || lastOfTrip)) {
         if (survey.state.to !== f) live.setNames(survey.state.from, f);
-      } else if (f && (!survey.state.from || survey.state.from === f || survey.state.to === f)) {
+      } else if (f && survey.state.from !== f) {
         live.setNames(f, nextName(prefixOf(f), [...labels, f]));
       }
     }
@@ -160,7 +217,7 @@
   <header>
     <button class="icon" aria-label="Close" onclick={closeReady}><X size={20} /></button>
     <b>Get ready</b>
-    <span class="who">{caveMode.primary ? 'X1 phone' : 'Joining'}</span>
+    <span class="who">{caveMode.primary ? (pad ? 'Has the X1' : 'X1 phone') : 'Joining'}</span>
   </header>
   <nav class="steps" aria-label="Steps">
     {#each steps as s, i (s.id)}
@@ -170,40 +227,37 @@
 
   <main>
     {#if step === 'cave'}
-      <div class="seg" role="group" aria-label="This phone">
-        <button class:on={caveMode.primary} onclick={() => setKept({ primary: true })}><Bluetooth size={18} /> Has the X1</button>
+      <div class="seg" role="group" aria-label={here}>
+        <button class:on={caveMode.primary} aria-label={caveMode.primary ? `Has the X1: ${x1Word(survey.status)}` : 'Has the X1'} onclick={tapX1}><Bluetooth size={18} /> <SteadyWords words={['Has the X1', ...X1_WORDS]} show={caveMode.primary ? x1Word(survey.status) : 'Has the X1'} /></button>
         <button class:on={!caveMode.primary} onclick={() => setKept({ primary: false })}><Smartphone size={18} /> Joins</button>
       </div>
       {#if cave.hasCave && !picking}
-        <div class="card big">
-          <span class="lab">Cave</span>
-          <b>{cave.name || 'Untitled cave'}</b>
-          <span class="sub">{labels.length} stations · {trips.length} trips</span>
-          <button onclick={() => (picking = true)}>Another cave</button>
-        </div>
+        <CaveFacts />
+        <button class="other" onclick={() => (picking = true)}>Different Cave</button>
       {:else}
         <div class="shelf"><CaveShelf embedded /></div>
       {/if}
     {:else if step === 'trip'}
       <div class="list" role="radiogroup" aria-label="Trip">
+        {#if pad}<button class="opt add" class:on={!!draft} role="radio" aria-checked={!!draft} onclick={newTrip}><Plus size={18} /> New trip</button>{/if}
         {#each [...trips].reverse() as t (t.id)}
-          <button class="opt" role="radio" aria-checked={t.id === caveMode.trip} class:on={t.id === caveMode.trip} onclick={() => setKept({ trip: t.id, first: '' })}>
+          <button class="opt" role="radio" aria-checked={!draft && t.id === caveMode.trip} class:on={!draft && t.id === caveMode.trip} onclick={() => choose(t.id)}>
             <b>{t.name || 'Untitled trip'}</b><span>{t.date || 'no date'} · {t.shots} shots</span>
           </button>
         {/each}
-        <button class="opt add" onclick={newTrip}><Plus size={18} /> New trip</button>
+        {#if !pad}<button class="opt add" onclick={newTrip}><Plus size={18} /> New trip</button>{/if}
       </div>
-      {#if page}
-        <label class="row"><span class="lab">Name</span><input value={page.name} onchange={(e) => field('name', e.currentTarget.value)} /></label>
-        <label class="row"><span class="lab">Date</span><input type="date" value={page.date} onchange={(e) => field('date', e.currentTarget.value)} /></label>
+      {#if shown}
+        <label class="row"><span class="lab">Name</span><input value={shown.name} onchange={(e) => field('name', e.currentTarget.value)} /></label>
+        <label class="row"><span class="lab">Date</span><input type="date" value={shown.date} onchange={(e) => field('date', e.currentTarget.value)} /></label>
         <label class="row"><span class="lab">Start at</span>
-          <select value={page.start ?? ''} onchange={(e) => setStart(e.currentTarget.value)}>
+          <select value={shown.start ?? ''} onchange={(e) => setStart(e.currentTarget.value)}>
             <option value="">—</option>
             {#if leads.leads.length}<optgroup label="Leads">{#each leads.leads as r (r.id)}<option value={r.id}>{r.station}</option>{/each}</optgroup>{/if}
             <optgroup label="Stations">{#each leads.others as r (r.id)}<option value={r.id}>{r.station}</option>{/each}</optgroup>
           </select>
         </label>
-        <label class="row"><span class="lab">Prefix</span><input value={page.prefix} maxlength="8" autocapitalize="characters" onchange={(e) => setPrefix(e.currentTarget.value)} /></label>
+        <label class="row"><span class="lab">Prefix</span><input value={shown.prefix} maxlength="8" autocapitalize="characters" onchange={(e) => setPrefix(e.currentTarget.value)} /></label>
         <label class="row"><span class="lab">First new</span><input value={caveMode.first} placeholder={suggested} maxlength="40" oninput={(e) => setKept({ first: e.currentTarget.value.trim() })} /></label>
         {#if firstProblem}<p class="warn"><TriangleAlert size={16} /> {firstProblem}</p>{/if}
       {/if}
@@ -228,7 +282,7 @@
       </form>
     {:else if step === 'phones'}
       <div class="card">
-        <span class="lab">This phone</span>
+        <span class="lab">{here}</span>
         <label class="row"><span class="lab">Held by</span>
           <select value={caveMode.holder} onchange={(e) => setKept({ holder: e.currentTarget.value })}>
             <option value="">—</option>
@@ -282,7 +336,7 @@
         </ul>
       {/if}
       <div class="card">
-        <span class="lab">This phone</span>
+        <span class="lab">{here}</span>
         <b>{mine?.name ?? '—'}</b>
         <span class="sub">{draws(mine?.draws ?? [])}</span>
         {#if caveMode.primary && page}<span class="sub">{page.start_label || lastOfTrip || '—'} → {firstProblem ? '—' : first}</span>{/if}
@@ -295,7 +349,7 @@
     {#if step === 'check'}
       <button class="go" onclick={start} disabled={!cave.hasCave || !caveMode.trip}>Start survey</button>
     {:else}
-      <button class="go" onclick={() => go(steps[at + 1].id)} disabled={!cave.hasCave || (step === 'trip' && !caveMode.trip)}>Next <ArrowRight size={18} /></button>
+      <button class="go" onclick={() => go(steps[at + 1].id)} disabled={!cave.hasCave || (step === 'trip' && !caveMode.trip && !draft)}>Next <ArrowRight size={18} /></button>
     {/if}
   </footer>
 </div>
@@ -309,7 +363,7 @@
   header b { flex: 1; }
   .who { font-size: var(--p-font-small); color: var(--muted); padding-right: 6px; }
   .steps { display: flex; gap: 2px; padding: var(--p-gap); flex: none; overflow-x: auto; }
-  .steps button { flex: 1 0 auto; min-height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--muted); font: inherit; font-size: var(--p-font-small); display: inline-flex; align-items: center; justify-content: center; gap: 3px; cursor: pointer; touch-action: manipulation; }
+  .steps button { flex: 1 0 auto; min-height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--muted); font: inherit; font-size: var(--p-font-small); display: inline-flex; align-items: center; justify-content: center; gap: 3px; cursor: pointer; touch-action: manipulation; }
   .steps button.done { color: var(--text); }
   .steps button.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
   main { flex: 1; min-height: 0; overflow-y: auto; touch-action: pan-y; display: flex; flex-direction: column; gap: var(--p-gap); padding: var(--p-pad); }
@@ -324,7 +378,7 @@
   .seg { display: flex; gap: var(--p-gap); }
   .seg button { flex: 1; min-height: var(--p-hit); }
   .card { display: flex; flex-direction: column; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel); }
-  .card.big b { font-size: 20px; }
+  .other { flex: none; position: sticky; bottom: 0; margin-top: auto; min-height: var(--p-hit); background: #d92d20; border-color: #d92d20; color: #fff; font-weight: 600; } /* the theme's red is too pale under white words */
   .lab { font-size: var(--p-font-small); color: var(--muted); min-width: 72px; }
   .sub { font-size: var(--p-font-small); color: var(--muted); }
   .ok { color: var(--accent); }
@@ -339,7 +393,7 @@
   .member { display: flex; align-items: center; gap: var(--p-gap); padding: 4px 0 4px 6px; border-bottom: 1px solid var(--line); }
   .member b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .chips { display: flex; gap: 3px; flex: none; }
-  .chip { min-height: 34px; padding: 0 8px; font-size: var(--p-font-small); border-radius: 999px; }
+  .chip { min-height: 34px; padding: 0 8px; font-size: var(--p-font-small); border-radius: var(--p-radius); }
   .chip.on { background: var(--accent-bg, var(--panel-2)); }
   .chip.twice { border-color: var(--warn); color: var(--warn); }
   .entry { display: flex; justify-content: space-between; font-size: var(--p-font-small); padding: 4px 2px; border-bottom: 1px solid var(--line); }

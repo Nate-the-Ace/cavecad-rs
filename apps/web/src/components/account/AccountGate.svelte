@@ -124,19 +124,19 @@
 
 <style>
   .gate { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; background: var(--bg); }
-  .card { width: min(460px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 20px 22px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; color: var(--text); }
+  .card { width: min(460px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 20px 22px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--sq, 12px); color: var(--text); }
   h2 { margin: 0; font-size: 18px; color: var(--text-strong); }
   p { margin: 0; line-height: 1.5; }
-  .note { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--accent-bg); border-radius: var(--radius); font-size: 13px; }
-  .lab { color: var(--muted); font-size: 12px; }
+  .note { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; background: var(--accent-bg); border-radius: var(--radius); font-size: var(--fs, 13px); }
+  .lab { color: var(--muted); font-size: var(--small, 12px); }
   .field { font: inherit; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   .btn { padding: 6px 12px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; }
   .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
   .btn:disabled { opacity: 0.5; }
-  .hint { color: var(--muted); font-size: 12px; }
+  .hint { color: var(--muted); font-size: var(--small, 12px); }
   .bad { color: var(--danger); }
-  .strip { position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 70; padding: 4px 12px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  .strip { position: fixed; left: 50%; bottom: 8px; transform: translateX(-50%); z-index: 70; padding: 4px 12px; border-radius: var(--radius); background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: var(--small, 12px); }
   .strip.warn { color: var(--danger); border-color: var(--danger); }
   /* phone: the expiry notice sits just under the tab row, never over the bottom dock */
   .strip.phone { top: calc(env(safe-area-inset-top) + 48px); bottom: auto; }

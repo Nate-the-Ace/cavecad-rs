@@ -2,15 +2,15 @@
 //! how strongly), and how strongly the scan shows. Set per scan, per view (the same page can be clean under the
 //! Map and in full colour in a Cross Section), and kept in the cave so everyone sees the same.
 //!
-//! Stored in the trip's [`Field::TripScanAlign`] map under `look|<view>|<path>` keys, not in a field of its own:
-//! a build that does not know looks reads that key's view as `look`, which is never a view, and skips it, so a
-//! look never stops an older app from taking the edits it arrives with. Only what differs from the defaults is
-//! kept; a look back at the defaults is taken off.
+//! Each is a record of its own (`records`), read under a `look|<view>|<path>` key beside the matches; older caves
+//! hold them in the trip's `TripScanAlign` map under the same key. Only what differs from the defaults is kept; a
+//! look back at the defaults is taken off.
 
 use crate::{ScanError, key, key_checked, split_key, split_piece};
-use cave_doc::{Action, Document, Field, Kind, Value};
+use cave_doc::{Action, Document, Kind};
 use cave_id::Id;
 use serde::Serialize;
+use std::collections::BTreeMap;
 
 /// The key prefix looks are kept under in the trip's alignment map.
 pub const LOOK_MARK: &str = "look";
@@ -40,7 +40,12 @@ impl Default for Look {
 pub const MIN_OPACITY: f64 = 0.05;
 
 impl Look {
-    fn encode(&self) -> String {
+    /// Its numbers are in range.
+    pub(crate) fn sound(&self) -> bool {
+        (0.0..=1.0).contains(&self.strength) && (MIN_OPACITY..=1.0).contains(&self.opacity)
+    }
+
+    pub(crate) fn encode(&self) -> String {
         format!(
             "clean={};strength={:.2};opacity={:.2}",
             u8::from(self.clean),
@@ -50,7 +55,7 @@ impl Look {
     }
 
     /// Reads a kept look; anything it cannot read stays at the default (a newer build may add more).
-    fn decode(text: &str) -> Look {
+    pub(crate) fn decode(text: &str) -> Look {
         let mut l = Look::default();
         for part in text.split(';') {
             let Some((k, v)) = part.split_once('=') else {
@@ -89,13 +94,13 @@ pub(crate) fn is_look_of(k: &str, path: &str) -> bool {
 
 /// How a scan (a sketch on a page: `path` may carry its piece mark) is drawn on a trip in a view.
 pub fn look(doc: &Document, trip: Id, view: &str, path: &str) -> Look {
-    doc.entity(trip)
-        .filter(|e| e.kind() == Kind::Trip)
-        .and_then(|e| {
-            e.map(Field::TripScanAlign)
-                .get(&look_key(view, path)?)
-                .map(|t| Look::decode(t))
-        })
+    look_in(&crate::records::kept_page(doc, trip, path), view, path)
+}
+
+/// The look of a scan in a view among what a trip keeps.
+pub(crate) fn look_in(kept: &BTreeMap<String, String>, view: &str, path: &str) -> Look {
+    look_key(view, path)
+        .and_then(|k| Some(Look::decode(kept.get(&k)?)))
         .unwrap_or_default()
 }
 
@@ -109,19 +114,14 @@ pub fn set_look(
 ) -> Result<Vec<Action>, ScanError> {
     key_checked(view, path)?;
     let k = look_key(view, path).ok_or(ScanError::BadPath)?;
-    let ok = want.strength.is_finite()
-        && want.opacity.is_finite()
-        && (0.0..=1.0).contains(&want.strength)
-        && (MIN_OPACITY..=1.0).contains(&want.opacity);
-    if !ok {
+    if !want.sound() {
         return Err(ScanError::BadLook);
     }
-    let e = doc
-        .entity(trip)
+    doc.entity(trip)
         .filter(|e| e.kind() == Kind::Trip)
         .ok_or(ScanError::NoSuchTrip)?;
-    let before = e.map(Field::TripScanAlign);
-    let mut map = before.clone();
+    let have = crate::records::kept_page(doc, trip, path);
+    let mut map = have.clone();
     // kept as written (two decimals), so reading it back gives exactly what is stored
     let kept = Look::decode(&want.encode());
     if kept == Look::default() {
@@ -129,15 +129,8 @@ pub fn set_look(
     } else {
         map.insert(k, want.encode());
     }
-    if map == before {
-        return Ok(Vec::new());
-    }
     let adding = kept != Look::default();
-    let actions = vec![Action::Set {
-        id: trip,
-        field: Field::TripScanAlign,
-        value: Value::Map(map),
-    }];
+    let actions = crate::records::write(doc, trip, &have, &map);
     Ok(if adding {
         crate::with_link(doc, trip, path, actions)
     } else {
@@ -193,9 +186,8 @@ mod tests {
         // back to the defaults: the key is taken off
         d.edit(set_look(&d, trip, "map", "book/p1.jpg", Look::default()).unwrap())
             .unwrap();
-        let e = d.entity(trip).unwrap();
         assert!(
-            !e.map(Field::TripScanAlign)
+            !crate::records::kept(&d, trip)
                 .keys()
                 .any(|k| k.starts_with("look|"))
         );
@@ -256,9 +248,7 @@ mod tests {
         );
         d.edit(unlink(&d, trip, "book/p1.jpg").unwrap()).unwrap();
         assert!(
-            !d.entity(trip)
-                .unwrap()
-                .map(Field::TripScanAlign)
+            !crate::records::kept(&d, trip)
                 .keys()
                 .any(|k| k.starts_with("look|")),
             "unlink takes the look too"

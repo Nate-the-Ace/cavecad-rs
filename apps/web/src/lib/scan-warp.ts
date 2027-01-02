@@ -2,8 +2,8 @@
 // exactly through every match. Here it is evaluated at the corners of a grid laid over the scan, and
 // the picture is drawn grid cell by grid cell (two triangles each), so it bends with the spline.
 
-/** The engine's spline (see `Tps` in cave-scans). */
-export interface Warp {
+/** The engine's spline (see `Tps` in cave-scans): scans placed before sketches were looped. */
+export interface Spline {
   origin: [number, number];
   scale: number;
   centers: [number, number][];
@@ -13,8 +13,73 @@ export interface Warp {
   ay: [number, number, number];
 }
 
+/** The bend a sketch takes (see `Mls` in cave-scans): spots on the scan and where each is in the view. */
+export interface Mls {
+  src: [number, number][];
+  dst: [number, number][];
+}
+
+export type Warp = Spline | Mls;
+
+/** `Mls::at` in cave-scans, line for line: every place takes its own move, turn and size, near spots counting most. */
+function mlsAt(w: Mls, px: number, py: number): [number, number] {
+  // plain loops, nothing made on the way: a drag asks for a whole grid of these on every move
+  const { src, dst } = w;
+  const n = src.length;
+  let near = Infinity;
+  let at = 0;
+  for (let i = 0; i < n; i++) {
+    const d = (src[i][0] - px) ** 2 + (src[i][1] - py) ** 2;
+    if (d < near) {
+      near = d;
+      at = i;
+    }
+  }
+  if (near < 1e-12) return [dst[at][0], dst[at][1]];
+  const weight = (i: number) => {
+    const r = near / ((src[i][0] - px) ** 2 + (src[i][1] - py) ** 2);
+    return r * Math.sqrt(r);
+  };
+  let k = 0;
+  let sx = 0;
+  let sy = 0;
+  let dx = 0;
+  let dy = 0;
+  for (let i = 0; i < n; i++) {
+    const v = weight(i);
+    k += v;
+    sx += v * src[i][0];
+    sy += v * src[i][1];
+    dx += v * dst[i][0];
+    dy += v * dst[i][1];
+  }
+  sx /= k;
+  sy /= k;
+  dx /= k;
+  dy /= k;
+  let a = 0;
+  let b = 0;
+  let s2 = 0;
+  for (let i = 0; i < n; i++) {
+    const v = weight(i);
+    const x = src[i][0] - sx;
+    const y = sy - src[i][1];
+    const p = dst[i][0] - dx;
+    const q = dst[i][1] - dy;
+    a += v * (x * p + y * q);
+    b += v * (x * q - y * p);
+    s2 += v * (x * x + y * y);
+  }
+  const c = a / s2;
+  const s = b / s2;
+  const x = px - sx;
+  const y = sy - py;
+  return [dx + c * x - s * y, dy + s * x + c * y];
+}
+
 /** Where a scan pixel lands in the view (metres). */
 export function warpAt(w: Warp, px: number, py: number): [number, number] {
+  if ('src' in w) return mlsAt(w, px, py);
   const u = (px - w.origin[0]) / w.scale;
   const v = (py - w.origin[1]) / w.scale;
   let x = w.ax[0] + w.ax[1] * u + w.ax[2] * v;

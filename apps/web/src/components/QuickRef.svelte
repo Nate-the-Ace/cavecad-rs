@@ -87,7 +87,7 @@
 
 <style>
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; z-index: 70; }
-  .box { width: min(760px, 94vw); height: min(88vh, 900px); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; outline: none; overflow: hidden; }
+  .box { width: min(760px, 94vw); height: min(88vh, 900px); background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--sq, 10px); display: flex; flex-direction: column; outline: none; overflow: hidden; }
   header { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
   header button { display: inline-flex; align-items: center; gap: 4px; font: inherit; min-height: 40px; padding: 4px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); }
   header b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -96,7 +96,7 @@
   .list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
   .list input { font: inherit; font-size: 15px; min-height: 40px; padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field, var(--panel-2)); color: var(--text); }
   .items { flex: 1; min-height: 0; overflow: auto; }
-  .items h4 { margin: 10px 2px 4px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .items h4 { margin: 10px 2px 4px; font-size: var(--small, 11px); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
   .item { display: block; width: 100%; text-align: left; font: inherit; font-size: 15px; min-height: 44px; padding: 6px 10px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--text); }
   .item.here { background: var(--panel-2); }
   .none { color: var(--muted); }

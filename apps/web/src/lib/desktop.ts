@@ -141,6 +141,19 @@ export const recordClipNative = (labels: { current: string; forward: string; rea
 
 /** A recorded clip's bytes (the temporary file is removed after). */
 export const takeClipNative = (path: string): Promise<ArrayBuffer> => call('take_clip', { path });
+
+/** True where the device can scan paper pages with its camera (the iPhone and iPad apps). */
+export const pageScannerAvailable = async (): Promise<boolean> => isDesktop() && (await call<boolean>('page_scanner_available').catch(() => false));
+
+/** Opens the page scanner: the files it wrote, in order (none: cancelled), and how many pages could not be written. */
+export const scanPagesNative = (): Promise<{ pages: string[]; missed: number }> => call('scan_pages');
+
+/** A scanned page's bytes. Its file stays until `dropPageNative`. */
+export const readPageNative = (name: string): Promise<ArrayBuffer> => call('read_page', { name });
+
+/** Deletes a scanned page's file: the cave has the page now, or it was deleted. */
+export const dropPageNative = (name: string): Promise<void> => call('drop_page', { name });
+
 /** Writes a voice note's recording into a cave's `audio/` folder (never replacing a different file). Gives back its name there. */
 export const writeAudioNative = (root: string, rel: string, bytes: Uint8Array): Promise<string> => send('write_audio', bytes, { 'x-root': root, 'x-rel': rel });
 

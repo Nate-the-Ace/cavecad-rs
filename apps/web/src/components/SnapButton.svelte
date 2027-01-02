@@ -29,5 +29,5 @@
   .snap > button:not(.arrow) { border: 1px solid var(--line); background: var(--panel-2); color: var(--muted); }
   .snap > button.on:not(.arrow) { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
   .arrow { padding: 0 3px; }
-  .pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; width: 220px; max-height: 70vh; overflow: auto; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); font-size: 12px; color: var(--text); }
+  .pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; width: 220px; max-height: 70vh; overflow: auto; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); font-size: var(--small, 12px); color: var(--text); }
 </style>

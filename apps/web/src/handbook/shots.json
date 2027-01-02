@@ -15,17 +15,13 @@
     "source": "apps/web/src/panels/NotebookPanel.svelte",
     "hash": "51f34bbd8d8ec306469b9473318321ea7935ffd5a910d00616e8dd9ff4bc7dbf"
   },
-  "stations.png": {
-    "source": "apps/web/src/panels/StationsPanel.svelte",
-    "hash": "3b8ffc5c7e9a31a4595700067453b59376cf11f9eaef2a2648d2b08c1917028e"
-  },
   "symbols.png": {
     "source": "apps/web/src/panels/SymbolsPanel.svelte",
     "hash": "69b87e78732b5824828e9e75f7401f066dab65b2127199f760e176c0b1d88406"
   },
   "scans.png": {
     "source": "apps/web/src/panels/ScansPanel.svelte",
-    "hash": "79fe396a72f60635454b999d31d89d380b967ab820679ec3cdb68fc65d085887"
+    "hash": "a06cef9b0bba4d7da802f947fd4fdcbeee07a24a8f46841f61787da48aacb472"
   },
   "photos.png": {
     "source": "apps/web/src/panels/PhotosPanel.svelte",

@@ -32,7 +32,7 @@ A trip's settings: **Name**, **Date**, **Instruments**, **Decl.**, the **Team**,
 
 Click a name in the **Team** to pick that person: their **Role** on the trip (Instruments, Book, Sketch, Point, Photographer, or anything typed) shows in the ribbon. Photos taken on the trip are credited to its photographer. With several trips picked, someone on only some of them shows dashed with "2 of 3": **+** adds them to the rest, **×** takes them off all.
 
-**New trip** opens the trip sheet: name, date, team, start and prefix in one place. **Delete** in the same **Trip** group deletes the trip on screen with everything it owns, after asking (one step of Undo). **Scans** in the tab's **Go to** group opens the [Scans](scans) panel. On the phone, tap the trip's name on the Survey screen, or Survey > More > **Edit trip**, for the same settings.
+**New trip** opens the trip sheet: name, date, team, start and prefix in one place. **Delete** in the same **Trip** group deletes the trip on screen with everything it owns, after asking (one step of Undo). **Scans** in the tab's **Go to** group opens the [Scans](scans) panel.
 
 ### Backsights
 

@@ -39,7 +39,7 @@
 {#if message}<p class="msg" role="status">{message}</p>{/if}
 
 <style>
-  .f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
+  .f { display: flex; flex-direction: column; gap: 4px; font-size: var(--small, 12px); color: var(--muted); }
   .f select { min-height: 40px; font: inherit; font-size: 15px; color: var(--text); }
-  .msg { margin: 0; font-size: 12px; }
+  .msg { margin: 0; font-size: var(--small, 12px); }
 </style>

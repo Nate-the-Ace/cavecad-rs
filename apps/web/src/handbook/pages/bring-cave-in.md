@@ -29,7 +29,7 @@ A tie says two stations are the same place, like Survex's `*equate`. Both statio
 
 ### Clashes
 
-- **Station names both caves use** (and not tied) are renamed with a prefix you pick. It starts as the next free trip prefix in your cave. The leading letters are replaced, so A2 becomes N2 and 14 becomes N14, and their trips take that prefix. A name that is not letters then a number ("Entrance") is left as it is and stays a shared name, marked in the Stations table. **Keep both names** instead leaves every clash as a shared name, marked in the Stations table.
+- **Station names both caves use** (and not tied) are renamed with a prefix you pick. It starts as the next free trip prefix in your cave. The leading letters are replaced, so A2 becomes N2 and 14 becomes N14, and their trips take that prefix. A name that is not letters then a number ("Entrance") is left as it is and stays a shared name. **Keep both names** instead leaves every clash as a shared name.
 - **Drawing-wide settings** such as the drawing scale: yours is kept and theirs is listed. They only change how the map prints, never positions.
 - **A pattern** of theirs with the same name and a different look comes in as "<name> from <device>", and their lines and areas use that one.
 - **Photos, clips and voice notes tied only by a typed station name** are tied to the station that name means in theirs before anything is renamed, so they stay where the surveyor put them.
@@ -53,4 +53,4 @@ Bringing one cave into another is on the desktop app and the web app only. A pho
 
 - [Notebook](notebook): trips, teams and station prefixes
 - [Caves: opening, starting and surface data](caves)
-- [Stations](stations): shared names are marked there
+- [Stations](stations): rename a station

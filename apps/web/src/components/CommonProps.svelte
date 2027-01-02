@@ -3,14 +3,18 @@
   // properties every selected object has (lib/property-defs.ts), each showing the value they share, or VARIOUS where they
   // differ. A change is written to every object that does not already have it, as undoable steps in the Stations history
   // (and the drawing's own). Nothing here is specific to a kind of object: a new property in the registry shows up here.
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { FlipHorizontal2, Landmark, Lock, RotateCcw, TriangleAlert, VolumeX } from '@lucide/svelte';
   import type { Component } from 'svelte';
   import LengthField from './LengthField.svelte';
+  import NoteLine from './NoteLine.svelte';
+  import { phone } from '../lib/phone.svelte';
   import PanelUndo from './PanelUndo.svelte';
   import TeamField from './TeamField.svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
+  import { letGo } from '../lib/live-style';
+  import { clearLive, setLive } from '../lib/line-style.svelte';
   import { applyAll, applyTick, byGroup, disabledWhy, multiState, pressState, relative, sharedValue, shiftAll, type Prop, type Value } from '../lib/properties';
   import { deviceOffset, localInput, parseShift } from '../lib/media-time';
   import { clipTimeText, parseClipTime } from '../lib/media-span';
@@ -48,6 +52,26 @@
   let said = $state('');
   /** A slider being dragged: shown at once, written when it is let go. */
   let drag = $state<Record<string, number>>({});
+  /** While it is dragged each picked line is drawn with the new value at once (nothing is saved yet), as on the desktop ribbon. */
+  function slide(p: Prop, v: number) {
+    drag[p.id] = v;
+    for (const s of subjects) {
+      const style = p.preview?.(s, v) ?? null;
+      if (style !== null) setLive(s.id, style);
+    }
+  }
+  /** The slider is let go: its value is saved, once, and the preview ends. */
+  function letSlide(p: Prop) {
+    if (!(p.id in drag)) return;
+    const sv = sharedValue(subjects, p);
+    const r = letGo(drag, p.id, sv.various || typeof sv.value !== 'number' ? null : sv.value);
+    drag = r.drag;
+    clearLive(subjects.map((s) => s.id));
+    if (r.save !== null) write(p, r.save);
+  }
+  onDestroy(() => {
+    if (Object.keys(drag).length) clearLive(subjects.map((s) => s.id));
+  });
 
   // length fields hold what is typed; everything else writes on change
   // (filled before the first render: a length field handed `undefined` has nothing to show)
@@ -193,6 +217,8 @@
     <button type="button" class="press" aria-pressed={st === 'mixed' ? 'mixed' : st === 'on'} onclick={() => write(p, st !== 'on')}><Icon size={18} strokeWidth={1.6} />{p.label}</button>
   {:else if p.control === 'toggle'}
     <label class="chk"><input type="checkbox" checked={sv.value === true} indeterminate={sv.various} onchange={(e) => write(p, e.currentTarget.checked)} />{p.label}</label>
+  {:else if p.control === 'note' && phone.on}
+    <NoteLine label={p.label} value={sv.various ? '' : String(sv.value ?? '')} various={sv.various} onwrite={(t) => write(p, t)} />
   {:else if p.control === 'note'}
     <!-- a note can be long: a box that grows with its words, written when the caret leaves it (Done on the phone) -->
     <label class="note">{#if !only}<span>{p.label}</span>{/if}<textarea rows="2" value={sv.various ? '' : String(sv.value ?? '')} placeholder={sv.various ? 'VARIOUS' : p.label} aria-label={p.label}
@@ -224,8 +250,7 @@
     {@const shown = drag[p.id] ?? (sv.various || byk ? null : (sv.value as number))}
     <label class="rng"><span>{p.label} {#if byk}<b class="byk">By Kind</b>{:else}<b>{shown === null ? 'VARIOUS' : (p.format?.(shown) ?? String(shown))}</b>{/if}</span>
       <input type="range" min={p.min} max={p.max} step={p.step} value={shown ?? p.min} aria-label={p.label}
-        oninput={(e) => (drag[p.id] = Number(e.currentTarget.value))}
-        onchange={(e) => { const v = Number(e.currentTarget.value); delete drag[p.id]; write(p, v); }} />
+        oninput={(e) => slide(p, Number(e.currentTarget.value))} onchange={() => letSlide(p)} onpointerup={() => letSlide(p)} onkeyup={() => letSlide(p)} onblur={() => letSlide(p)} />
       {#if p.byKind}<button class="small ico" title="By Kind" aria-label={`${p.label}: By Kind`} disabled={byk} onclick={() => write(p, '')}><RotateCcw size={14} /></button>{/if}
     </label>
   {:else if p.control === 'color'}
@@ -297,7 +322,7 @@
 </div>
 
 <style>
-  .common { display: flex; flex-direction: column; gap: 4px; width: 100%; font-size: 12px; }
+  .common { display: flex; flex-direction: column; gap: 4px; width: 100%; font-size: var(--small, 12px); }
   .none { margin: 6px 0; color: var(--muted); }
   .edges { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px 10px; width: 100%; }
   .cell { display: flex; align-items: center; gap: 4px; white-space: nowrap; min-width: 0; }
@@ -305,12 +330,12 @@
   .cell :global(.field) { flex: 1 1 0; min-width: 0; }
   .cell :global(.field input) { flex: 1 1 0; width: auto; min-width: 2.6em; }
   .cell :global(.field label) { flex: none; }
-  .cell .chk { flex: none; font-size: 11px; gap: 3px; }
+  .cell .chk { flex: none; font-size: var(--small, 11px); gap: 3px; }
   .items { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
   .common :global(.field) { gap: 4px; }
   .common :global(.field label) { min-width: 30px; }
   .items :global(input[inputmode]) { width: 4.6em; }
-  .common :global(input::placeholder) { color: var(--muted); font-size: 10px; letter-spacing: -0.2px; }
+  .common :global(input::placeholder) { color: var(--muted); font-size: var(--small, 10px); letter-spacing: -0.2px; }
   .common :global(.msg) { display: none; }
   .press { display: inline-flex; align-items: center; gap: 6px; min-height: var(--p-hit, 30px); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); font: inherit; cursor: pointer; touch-action: manipulation; }
   .press[aria-pressed='true'] { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
@@ -321,15 +346,15 @@
   .note { display: flex; flex-direction: column; gap: 2px; width: 100%; color: var(--muted); }
   .note textarea { width: 100%; box-sizing: border-box; min-height: 52px; max-height: 40vh; resize: none; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); font: inherit; font-size: var(--p-font-input, 16px); line-height: 1.3; }
   .num { display: inline-flex; align-items: center; gap: 4px; }
-  .num input { width: 4.6em; height: 26px; padding: 0 6px; text-align: right; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); font: inherit; }
+  .num input { width: 4.6em; height: 26px; padding: 0 6px; text-align: right; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); color: var(--text); font: inherit; }
   .sel, .rng, .clr { display: flex; align-items: center; gap: 8px; color: var(--muted); }
   .sel { width: 100%; }
   .sel select { flex: 1 1 0; min-width: 0; height: 28px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); font: inherit; font-size: var(--p-font-input, 16px); }
   .rng { flex-direction: column; align-items: stretch; gap: 2px; flex: 1 1 140px; min-width: 120px; }
   .rng b { color: var(--text); font-weight: 600; }
   .rng input { margin: 0; accent-color: var(--accent); }
-  .clr input[type='color'] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
-  .small { font: inherit; font-size: 12px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); }
+  .clr input[type='color'] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); }
+  .small { font: inherit; font-size: var(--small, 12px); padding: 3px 9px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); color: var(--text); }
   .small:disabled { opacity: 0.5; }
   .small.ico { display: inline-grid; place-items: center; min-width: 32px; min-height: 32px; padding: 0; }
   .rng b.byk { color: var(--muted); font-weight: normal; font-style: italic; }
@@ -337,24 +362,24 @@
   .clr input.hex { width: 8ch; font: inherit; }
   .undos { display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .undo { display: inline-flex; gap: 2px; }
-  .msg { color: var(--danger); font-size: 11px; }
-  .err { color: var(--danger); font-size: 12px; }
+  .msg { color: var(--danger); font-size: var(--small, 11px); }
+  .err { color: var(--danger); font-size: var(--small, 12px); }
   .none { color: var(--muted); font-style: normal; }
   .num b { color: var(--text); font-weight: 600; }
   .ticks { display: flex; flex-direction: column; gap: 4px; width: 100%; }
-  .chk.part { outline: 1px dashed var(--accent); outline-offset: 2px; border-radius: 4px; }
-  .warnline { flex-basis: 100%; color: var(--warn); font-size: 12px; display: flex; align-items: center; gap: 4px; }
+  .chk.part { outline: 1px dashed var(--accent); outline-offset: 2px; border-radius: var(--sq, 4px); }
+  .warnline { flex-basis: 100%; color: var(--warn); font-size: var(--small, 12px); display: flex; align-items: center; gap: 4px; }
   .dis { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }
   fieldset.dis:disabled :is(input, select, button, label, textarea) { opacity: 0.5; }
-  .why { flex-basis: 100%; color: var(--muted); font-size: 11px; }
+  .why { flex-basis: 100%; color: var(--muted); font-size: var(--small, 11px); }
   input.linked::placeholder { color: var(--accent); }
   /* the essentials' numbers: one row, each box sharing the width */
   .irow { display: grid; gap: 6px; width: 100%; align-items: center; }
   .irow :global(.field) { min-width: 0; gap: 3px; }
   .irow :global(.field .box) { height: 30px; box-sizing: border-box; font-size: var(--p-font-input, 16px); }
   .irow .num.in { display: flex; min-width: 0; gap: 2px; color: var(--muted); }
-  .num.in .box { display: flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; height: 30px; box-sizing: border-box; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); font-size: var(--p-font-input, 16px); }
+  .num.in .box { display: flex; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; height: 30px; box-sizing: border-box; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); font-size: var(--p-font-input, 16px); }
   .num.in .box i { flex: none; font-style: normal; color: var(--muted); }
   .num.in .box input { flex: 1 1 0; width: auto; min-width: 0; height: auto; padding: 0; border: 0; background: none; font-size: inherit; }
-  .hint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+  .hint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: var(--small, 12px); }
 </style>

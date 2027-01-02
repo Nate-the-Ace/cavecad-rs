@@ -1,6 +1,7 @@
 // Run: npm run test:docktidy
 import assert from 'node:assert/strict';
 import { columnsFirst, snapEdge, transpose, type Grid } from '../src/lib/dock-tidy.ts';
+import { knownPanels } from '../src/lib/known-panels.ts';
 
 const leaf = (id: string, size: number) => ({ type: 'leaf' as const, data: { id }, size });
 
@@ -45,3 +46,22 @@ assert.equal(snapEdge(330, [300, 500]), 330);
 assert.equal(snapEdge(300, [300]), 300);
 assert.equal(snapEdge(495, [490, 498]), 498);
 console.log('docktidy: ok');
+
+// A layout saved when sketches had a panel of their own opens with everything else where it was.
+{
+  const cell = (id: string, views: string[], activeView = views[0], size = 300) => ({ type: 'leaf', size, data: { id, views, activeView } });
+  const saved = (root: object, more: object = {}) => ({ grid: { root, width: 1000, height: 600, orientation: 'HORIZONTAL' }, panels: Object.fromEntries(['map', 'place', 'notebook'].map((p) => [p, { id: p }])), ...more });
+  const known = (id: string) => id !== 'place';
+  const beside = knownPanels(saved({ type: 'branch', size: 600, data: [cell('1', ['map', 'place'], 'place'), cell('2', ['notebook'])] }, { activeGroup: '1' }), known)! as any;
+  assert.deepEqual(beside.grid.root.data.map((c: any) => [c.data.views, c.data.activeView, c.size]), [[['map'], 'map', 300], [['notebook'], 'notebook', 300]]);
+  assert.deepEqual(Object.keys(beside.panels), ['map', 'notebook']);
+  assert.equal(beside.activeGroup, '1');
+  const alone = knownPanels(saved({ type: 'branch', size: 600, data: [cell('1', ['map']), { type: 'branch', size: 300, data: [cell('2', ['place'])] }, cell('3', ['notebook'])] }, { activeGroup: '2' }), known)! as any;
+  assert.deepEqual(alone.grid.root.data.map((c: any) => c.data.id), ['1', '3'], 'a cell that held only it goes');
+  assert.equal(alone.activeGroup, undefined);
+  const floats = knownPanels(saved({ type: 'branch', size: 600, data: [cell('1', ['map']), cell('3', ['notebook'])] }, { floatingGroups: [{ data: { id: '4', views: ['place'] }, position: {} }] }), known)! as any;
+  assert.deepEqual(floats.floatingGroups, []);
+  const same = saved({ type: 'branch', size: 600, data: [cell('1', ['map'])] });
+  assert.equal(knownPanels(same, () => true), same, 'nothing missing: untouched');
+  assert.equal(knownPanels(saved({ type: 'branch', size: 600, data: [cell('1', ['place'])] }), known), null);
+}

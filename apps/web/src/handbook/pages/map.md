@@ -17,7 +17,7 @@ The Map shows the whole cave from above or any other side, with its passage wall
 2. Open the menu under the cube and click **Home view** to go back to the starting angle, or **Fit to cave** to frame everything.
 3. Click into the Map panel: its **Map** tab comes to the front of the ribbon. Tick **Walls**, **Passage** and the rest in its **Show** group, and **Plan sketches**, **Profile sketches**, **Sections** and **Scans** in its **Sketches** group, as you like.
 4. Tick **Adjusted** in the Map tab's **Show** group to see the survey with loop errors spread out, instead of as measured.
-5. Click a station to pick it. The [Cross Section](section) panel opens at that station (if it was closed, as a tab beside the Profile, so the Map keeps its size).
+5. Click a station to pick it. An open [Cross Section](section) panel turns to that station; to open it, right-click the station and choose **Cross section here**.
 6. Click a leg or a splay to pick it and see its details.
 7. To draw, choose a drawing tool first. Then click the TOP face of the cube and draw on the map.
 
@@ -31,11 +31,9 @@ The Map tab also holds **Passage** (**Void**, or the plain **Survey tube**) and 
 2. Click **Show** on a layer, a group or a trip to hide it. It is hidden in every view and on sheets, for everyone who opens the cave.
 3. Click **Thaw all** in the Map tab's **Look** group when you want it all back.
 
-On the phone, open the Map menu (the button with the cave's name), untick a name under **Survey**, **Types**, **Symbols** or **Trips**, and click **Show everything** to bring it all back.
-
 ### Keep the view from turning
 
-1. Click into the Map panel. The **View** group of its Map tab has three: **Free**, **Pinned** and **Locked** (on a phone, at the top of the cube's menu).
+1. Click into the Map panel. The **View** group of its Map tab has three: **Free**, **Pinned** and **Locked**.
 2. **Pinned** keeps the Map a flat plan seen from above: pan, zoom and turn it with two fingers, but it never tips into 3D. A pin shows on the cube's menu button.
 3. **Locked** only pans and zooms: nothing turns. A padlock shows on the cube's menu button.
 4. **Free** turns every way again. **Projection** and **Cube size** are in the same group.
@@ -74,7 +72,7 @@ A line you finish back where you started closes into a loop by itself, with or w
 | A line jumps from one passage to another on a different level | It hangs on stations of both levels | Select it and press **Station swap** in the line tab: it goes back to the level it starts on |
 | "Other level" button | A line starts where two passages overlap | Click it to move the line to the other level |
 | "Drag a bigger circle: at least …" | The circle round the entrance was too small | Drag a larger circle round the entrance |
-| Nothing shows, or something is missing | Layers or trips are hidden | Click **Thaw all** in the Map tab's Look group, or open the [Layers](layers) panel (on the phone, open the Map menu, then click **Show everything**) |
+| Nothing shows, or something is missing | Layers or trips are hidden | Click **Thaw all** in the Map tab's Look group, or open the [Layers](layers) panel |
 
 ## Related
 

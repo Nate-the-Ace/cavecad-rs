@@ -65,8 +65,8 @@ fn norm_prefix(p: &str) -> String {
     p.trim().to_uppercase()
 }
 
-/// Steps 3 and 4: renames of theirs' clashing names (and the prefix on their trips), and theirs' label-only items tied
-/// by id. `merged` is the cave with their ops in and the ties made; `current` decides what still waits by name.
+/// Steps 3 and 4: renames of theirs' clashing names (and the prefix on their trips), and theirs' label-only items (and names
+/// waiting on their sketches) tied by id. `merged` is the cave with their ops in and the ties made; `current` decides what still waits by name.
 fn renames_and_label_ties(
     merged: &Document,
     theirs: &Document,
@@ -94,6 +94,7 @@ fn renames_and_label_ties(
         out.push(set(w.entity, station_field, Value::Ref(Some(station))));
         out.push(set(w.entity, label_field, text("")));
     }
+    out.extend(cave_scans::tie_names(theirs, merged));
 }
 
 /// The actions of the bring-in transaction of `theirs` into `yours`, applied after their ops came in. `yours` is this

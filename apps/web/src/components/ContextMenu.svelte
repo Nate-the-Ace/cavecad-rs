@@ -107,7 +107,7 @@
 {#if contextMenu.open}
   <div class="veil" role="presentation" onpointerdown={closeContextMenu} oncontextmenu={(e) => { e.preventDefault(); closeContextMenu(); }}></div>
   <div
-    class="menu"
+    class="menu menu-rows"
     role="menu"
     tabindex="-1"
     bind:this={box}
@@ -142,7 +142,7 @@
   </div>
   {#if sub}
     <div
-      class="menu sub"
+      class="menu sub menu-rows"
       role="menu"
       tabindex="-1"
       bind:this={subBox}
@@ -166,14 +166,14 @@
 
 <style>
   .veil { position: fixed; inset: 0; z-index: 90; }
-  .menu { position: fixed; z-index: 91; min-width: 190px; max-height: calc(100vh - 8px); overflow-y: auto; padding: 4px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
+  .menu { -webkit-user-select: none; user-select: none; position: fixed; z-index: 91; min-width: 190px; max-height: calc(100vh - 8px); overflow-y: auto; padding: 4px; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); }
   .menu.sub { z-index: 92; min-width: 160px; }
   .row { display: flex; flex-direction: column; }
-  .menu button { display: flex; justify-content: space-between; align-items: center; gap: 18px; font: inherit; font-size: 13px; text-align: left; padding: 6px 10px; border: 0; border-radius: 4px; background: none; color: var(--text); cursor: pointer; flex-shrink: 0; }
+  .menu button { display: flex; justify-content: space-between; align-items: center; gap: 18px; font: inherit; font-size: var(--fs, 13px); text-align: left; padding: 6px 10px; border: 0; border-radius: var(--sq, 4px); background: none; color: var(--text); cursor: pointer; flex-shrink: 0; }
   .menu button:hover, .menu button:focus-visible, .menu button.open { background: var(--panel-2); outline: none; }
   .menu button:disabled { opacity: 0.45; cursor: default; }
   .menu button.danger { color: var(--danger); }
-  .heading { padding: 4px 10px 2px; font-size: 11px; font-weight: 600; color: var(--muted); flex-shrink: 0; }
-  kbd { font: inherit; font-size: 11px; color: var(--muted); }
+  .heading { padding: 4px 10px 2px; font-size: var(--small, 11px); font-weight: 600; color: var(--muted); flex-shrink: 0; }
+  kbd { font: inherit; font-size: var(--small, 11px); color: var(--muted); }
   hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; flex-shrink: 0; }
 </style>

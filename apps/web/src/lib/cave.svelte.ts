@@ -1,6 +1,8 @@
 // State every panel shares about the open cave. The cave itself lives in the Rust engine; this
 // only says "it changed, look again" so panels refresh together.
 
+import { onPad } from './on-pad';
+import { pencilInUse } from './pencil';
 import { untrack } from 'svelte';
 import { installHandInk } from './hand-ink-option';
 import { installLayerLooksSwitch } from './ink';
@@ -168,7 +170,7 @@ export const cave = $state({
   tripFrom: '',
   /** The trip (id) the Notebook and the Scans panel are both on, so a page and its scans stay together. */
   trip: '',
-  /** A request to bring the Map to a station (from the Stations panel). */
+  /** A request to bring the Map to a station. */
   focus: { id: '', seq: 0 },
   /** A request to fit the selected line again at another curve detail; the panel that holds the line does it. */
   refit: { id: '', detail: 5, seq: 0 },
@@ -249,6 +251,7 @@ export function setOption(id: string, value: number | boolean | string) {
 
 /** The current value of an option (its default until changed). */
 export function option<T extends number | boolean | string>(id: string, fallback: T): T {
+  if (id === 'finger' && onPad() && pencilInUse()) return false as T; // the Pencil draws, a finger moves the page
   const v = cave.options[id];
   return (typeof v === typeof fallback ? v : fallback) as T;
 }

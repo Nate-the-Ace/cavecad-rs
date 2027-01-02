@@ -28,6 +28,7 @@ pub mod native;
 mod photos;
 mod sheet_passage;
 mod sheets;
+mod sketches;
 mod snap;
 mod style;
 mod survey;
@@ -532,7 +533,7 @@ pub fn set_line_straight(id: &str, flags: &str) -> String {
 }
 
 /// The ornament of a shaped line: `curve` is `[[x, y], ...]` (the smooth curve, in metres), `flip`
-/// puts it on the other side, `id` seeds anything random (wall glyphs) and `survey` is the survey's
+/// puts it on the other side, `scale` is the line's own (1 is usual), `id` seeds anything random (wall glyphs) and `survey` is the survey's
 /// stations in the curve's own coordinates (wall glyphs go on the side away from them). Returns
 /// `{spine, lines}` as JSON: whether the curve itself is drawn, and the ornament polylines (none for
 /// a type with no shape).
@@ -542,6 +543,7 @@ pub fn ornament(
     curve: &str,
     closed: bool,
     flip: bool,
+    scale: f64,
     id: &str,
     survey: &str,
 ) -> String {
@@ -550,6 +552,7 @@ pub fn ornament(
     let spine = cave_shape::shape(kind).is_none_or(|s| !s.hide_spine);
     let dress = cave_shape::Dress {
         flip,
+        scale,
         seed: cave_fill::seed_of(id),
         survey: &survey,
     };
@@ -1113,7 +1116,7 @@ pub fn station_rows(adjusted: bool, keyword: &str) -> String {
 }
 
 /// Puts the team's mark on a station: its status, the team's note and who has it (one undoable edit
-/// in the Stations panel's own history). Returns `ok` or `error: ...`.
+/// in the `stations` history). Returns `ok` or `error: ...`.
 #[wasm_bindgen]
 pub fn set_station_mark(id: &str, status: &str, team: &str, who: &str) -> String {
     let Ok(station) = id.parse::<cave_id::Id>() else {
@@ -3912,7 +3915,7 @@ pub fn trip_detail(trip: &str) -> String {
 
 // ---- Scans -----------------------------------------------------------------------------------
 
-/// Every page with matches and the trips it goes with, as JSON `[{path, trips}]` (pages in path order,
+/// Every page with matches and the trips it goes with, as JSON `[{path, trips, home}]` (`home` the one trip it is listed under; pages in path order,
 /// trips in trip order): the trips of the stations its spots are matched to, worked out, never stored.
 #[wasm_bindgen]
 pub fn scan_page_trips() -> String {
@@ -4010,8 +4013,17 @@ pub fn scan_placements(view: &str, adjusted: bool) -> String {
             .into_iter()
             .map(|(id, _, at)| (id, at))
             .collect();
-        serde_json::to_string(&cave_scans::placements(doc, view, &positions))
-            .unwrap_or_else(|_| "[]".into())
+        let mut out: Vec<serde_json::Value> = cave_scans::placements(doc, view, &positions)
+            .iter()
+            .filter_map(|p| serde_json::to_value(p).ok())
+            .collect();
+        for s in sketches::drawn(doc, adjusted, |v| v == view)
+            .into_values()
+            .flatten()
+        {
+            out.extend(serde_json::to_value(s));
+        }
+        serde_json::to_string(&out).unwrap_or_else(|_| "[]".into())
     })
 }
 
@@ -4023,14 +4035,18 @@ pub fn scan_profile_placements(adjusted: bool) -> String {
     struct Out {
         run: String,
         axes: Vec<cave_scene::BandAxis>,
-        scans: Vec<cave_scans::Placed>,
+        scans: Vec<serde_json::Value>,
     }
     DOC.with(|d| {
         let slot = d.borrow();
         let Some(doc) = slot.as_ref() else {
             return "[]".into();
         };
-        let v: Vec<Out> = cave_scans::profile_runs(doc)
+        let mut drawn = sketches::drawn(doc, adjusted, |v| v.starts_with("profile:"));
+        let mut runs: std::collections::BTreeSet<String> =
+            cave_scans::profile_runs(doc).into_iter().collect();
+        runs.extend(drawn.keys().filter_map(|v| Some(v.strip_prefix("profile:")?.to_string())));
+        let v: Vec<Out> = runs
             .into_iter()
             .filter_map(|run| {
                 let axes = cave_scene::profile_axes(doc, &run, adjusted)?;
@@ -4038,7 +4054,15 @@ pub fn scan_profile_placements(adjusted: bool) -> String {
                     .iter()
                     .filter_map(|a| Some((a.id.parse().ok()?, (a.s, a.z))))
                     .collect();
-                let scans = cave_scans::placements(doc, &format!("profile:{run}"), &positions);
+                let view = format!("profile:{run}");
+                let mut scans: Vec<serde_json::Value> =
+                    cave_scans::placements(doc, &view, &positions)
+                        .iter()
+                        .filter_map(|p| serde_json::to_value(p).ok())
+                        .collect();
+                for s in drawn.remove(&view).unwrap_or_default() {
+                    scans.extend(serde_json::to_value(s));
+                }
                 (!scans.is_empty()).then_some(Out { run, axes, scans })
             })
             .collect();

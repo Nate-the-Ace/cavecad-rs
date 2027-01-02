@@ -224,44 +224,44 @@
 </div>
 
 <style>
-  .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--panel); }
-  .card.untriggered { border-style: dashed; }
+  .card { border-bottom: 1px solid var(--line); padding: 10px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--panel); }
+  .card.untriggered { background: var(--bg); }
   .triggers { display: flex; align-items: flex-end; gap: 10px; }
-  .field { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--muted); }
-  .or { font-size: 12px; color: var(--dim); padding-bottom: 7px; }
+  .field { display: flex; flex-direction: column; gap: 3px; font-size: var(--small, 11px); color: var(--muted); }
+  .or { font-size: var(--small, 12px); color: var(--dim); padding-bottom: 7px; }
   .grow { flex: 1; }
-  .alias { width: 9.5em; font-family: var(--mono); font-size: 15px; font-weight: 600; letter-spacing: 0.04em; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); color: var(--text-strong); text-transform: uppercase; }
+  .alias { width: 9.5em; font-family: var(--mono); font-size: 15px; font-weight: 600; letter-spacing: 0.04em; padding: 5px 8px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--field); color: var(--text-strong); text-transform: uppercase; }
   .alias::placeholder { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--dim); }
   .alias.bad { border-color: var(--danger); outline-color: var(--danger); }
   .keys { display: flex; align-items: center; gap: 2px; }
-  .recorder { display: inline-flex; align-items: center; gap: 6px; min-width: 9.5em; height: 31px; padding: 0 10px; font-size: 13px; border: 1px solid var(--line); border-radius: 6px; background: var(--field); color: var(--text); cursor: pointer; }
+  .recorder { display: inline-flex; align-items: center; gap: 6px; min-width: 9.5em; height: 31px; padding: 0 10px; font-size: var(--fs, 13px); border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--field); color: var(--text); cursor: pointer; }
   .recorder.empty { color: var(--dim); border-style: dashed; }
   .recorder.recording { border-color: var(--accent); background: var(--accent-bg); color: var(--text-strong); }
-  .recorder small { color: var(--muted); font-size: 11px; }
+  .recorder small { color: var(--muted); font-size: var(--small, 11px); }
   kbd { font-family: var(--mono); font-size: 14px; font-weight: 600; color: var(--text-strong); }
-  .origin { font-size: 11px; color: var(--dim); padding-bottom: 8px; white-space: nowrap; }
+  .origin { font-size: var(--small, 11px); color: var(--dim); padding-bottom: 8px; white-space: nowrap; }
   .origin.mine { color: var(--accent); }
-  .icon { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer; }
+  .icon { display: inline-grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--sq, 6px); background: none; color: var(--muted); cursor: pointer; }
   .icon:hover { background: var(--panel-2); color: var(--text); }
   .icon.danger:hover { color: var(--danger); }
-  .err { margin: 0; font-size: 12px; color: var(--danger); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .take { font-size: 12px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); cursor: pointer; }
-  .note { margin: 0; font-size: 12px; color: var(--warn); }
-  .options { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; }
-  .with { font-size: 11px; color: var(--muted); margin-right: 2px; }
-  .opt { display: inline-flex; align-items: center; gap: 6px; padding: 2px 2px 2px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); min-height: 30px; }
+  .err { margin: 0; font-size: var(--small, 12px); color: var(--danger); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .take { font-size: var(--small, 12px); padding: 2px 8px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); color: var(--text); cursor: pointer; }
+  .note { margin: 0; font-size: var(--small, 12px); color: var(--warn); }
+  .options { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-size: var(--fs, 13px); }
+  .with { font-size: var(--small, 11px); color: var(--muted); margin-right: 2px; }
+  .opt { display: inline-flex; align-items: center; gap: 6px; padding: 2px 2px 2px 8px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); min-height: 30px; }
   .opt.unknown { border-style: dashed; color: var(--muted); }
-  .opt .name { font-size: 12px; color: var(--muted); }
-  .opt select, .opt .words { font: inherit; font-size: 13px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--field); color: var(--text); max-width: 15em; }
+  .opt .name { font-size: var(--small, 12px); color: var(--muted); }
+  .opt select, .opt .words { font: inherit; font-size: var(--fs, 13px); padding: 2px 4px; border: 1px solid var(--line); border-radius: var(--sq, 5px); background: var(--field); color: var(--text); max-width: 15em; }
   .opt input[type='range'] { width: 90px; }
-  .val { font-size: 12px; min-width: 4.5em; }
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 5px; overflow: hidden; }
-  .seg button { font-size: 12px; padding: 2px 8px; border: 0; background: var(--field); color: var(--text); cursor: pointer; }
+  .val { font-size: var(--small, 12px); min-width: 4.5em; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--sq, 5px); overflow: hidden; }
+  .seg button { font-size: var(--small, 12px); padding: 2px 8px; border: 0; background: var(--field); color: var(--text); cursor: pointer; }
   .seg button + button { border-left: 1px solid var(--line); }
-  .seg button.pressed { background: var(--accent); color: #fff; }
-  .add { display: inline-flex; align-items: center; gap: 2px; color: var(--accent); border: 1px dashed var(--line); border-radius: 6px; padding: 0 6px; min-height: 30px; }
-  .add select { font: inherit; font-size: 13px; border: 0; background: none; color: var(--accent); cursor: pointer; padding: 2px 0; }
-  .none { font-size: 12px; color: var(--dim); }
-  .says { margin: 0; font-size: 12px; color: var(--muted); }
+  .seg button.pressed { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .add { display: inline-flex; align-items: center; gap: 2px; color: var(--accent); border: 1px dashed var(--line); border-radius: var(--sq, 6px); padding: 0 6px; min-height: 30px; }
+  .add select { font: inherit; font-size: var(--fs, 13px); border: 0; background: none; color: var(--accent); cursor: pointer; padding: 2px 0; }
+  .none { font-size: var(--small, 12px); color: var(--dim); }
+  .says { margin: 0; font-size: var(--small, 12px); color: var(--muted); }
   .says b { color: var(--text); font-weight: 600; }
 </style>

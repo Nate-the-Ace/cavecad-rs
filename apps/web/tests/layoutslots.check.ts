@@ -1,4 +1,4 @@
-import { LAYOUT_SLOTS, cleanName, emptySlots, fitsPanels, panelIds, parseSlots, slotName, withSlot, withoutSlot, type SavedLayout } from '../src/lib/layout-slots.ts';
+import { LAYOUT_SLOTS, cleanName, emptySlots, panelIds, parseSlots, slotName, withSlot, withoutSlot, type SavedLayout } from '../src/lib/layout-slots.ts';
 
 let bad = 0;
 const ok = (c: boolean, m: string) => { if (!c) { bad++; console.log('FAIL', m); } };
@@ -33,10 +33,6 @@ ok(broken[0] === null && broken[1] === null && broken[2] === null && broken[3]?.
 // Panels.
 ok(panelIds(dock('map', 'survey')).join() === 'map,survey', 'the panels of a layout are listed');
 ok(panelIds(null).length === 0 && panelIds({}).length === 0 && panelIds({ panels: [] }).length === 0, 'a layout with none, or not a layout, lists none');
-const has = (id: string) => ['map', 'profile', 'survey'].includes(id);
-ok(fitsPanels(dock('map', 'survey'), has), 'a layout of panels this workspace has fits');
-ok(!fitsPanels(dock('map', 'tools'), has), 'one naming a panel it no longer has does not (a layout from an older version)');
-ok(!fitsPanels(dock(), has) && !fitsPanels(null, has), 'an empty layout does not fit');
 
 if (bad) process.exit(1);
 console.log('layoutslots ok');

@@ -27,7 +27,7 @@ export interface MenuInput {
   /** The label of the station the Section view is drawn at ('' when none). */
   sectionStation: string;
   /** Counts beside the Notebook views; a missing one is left blank. */
-  counts: Partial<Record<'shots' | 'stations' | 'photos' | 'videos' | 'notes' | 'cavers', number>>;
+  counts: Partial<Record<'shots' | 'photos' | 'videos' | 'notes' | 'cavers', number>>;
 }
 
 /** One row of the menu. */
@@ -52,7 +52,6 @@ const SKETCH: { id: SketchView; label: string; icon: MenuIcon }[] = [
 ];
 const NOTEBOOK: { id: NotebookView; label: string; icon: MenuIcon; count: keyof MenuInput['counts'] }[] = [
   { id: 'notebook', label: 'Shots', icon: 'list', count: 'shots' },
-  { id: 'stations', label: 'Stations', icon: 'table', count: 'stations' },
   { id: 'photos', label: 'Photos', icon: 'images', count: 'photos' },
   { id: 'videos', label: 'Videos', icon: 'film', count: 'videos' },
   { id: 'notes', label: 'Notes', icon: 'mic', count: 'notes' },

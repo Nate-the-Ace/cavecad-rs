@@ -226,6 +226,79 @@ ok(la.opsSent > 0 && la.bytesSent > 0, 'stats count sent ops and bytes');
   ok(!ih.p.eng.ops.has('{"id":"z","set":"y"}'), "app: the hub takes nothing from another cave");
 }
 
+// the hub's pings say which trip it is on; a client hears it, a hub never takes a client's
+{
+  queue.length = 0;
+  const heard: string[] = [];
+  const on = (name: string, trip: string) => {
+    const p = phone(name, 'TRIPS', base);
+    p.ex = new PeerExchange({ engine: p.eng, cave: 'TRIPS', tag: name, adopt: false, trip: () => trip, onTrip: (t) => heard.push(`${name} ${t}`), send: (to, text) => queue.push({ from: name, to, text }) });
+    return p;
+  };
+  const th = on('th', 'trip-9');
+  const tc = on('tc', 'trip-2');
+  connect(th, tc);
+  run();
+  th.ex.ping(1);
+  tc.ex.ping(1);
+  run();
+  ok(heard.join() === 'tc trip-9', `the joining phone hears the hub's trip, not the other way (${heard.join()})`);
+}
+
+// a phone with no cave open looks: it hears the trip, asks for the cave, and syncs once it has it; no Sync waits for it
+for (const yes of [true, false]) {
+  queue.length = 0;
+  const heard: string[] = [];
+  const files: (string | null)[] = [];
+  const h = phone('lh', 'FILE-A', base);
+  h.ex = new PeerExchange({ engine: h.eng, cave: 'FILE-A', tag: 'lh', adopt: false, room: () => 'ROOM', about: () => ({ name: 'Baus Haus', trip: 't1', tripName: 'First trip' }), giveFile: async () => (yes ? 'QUJD' : null), onOtherCave: () => heard.push('refused'), send: (to, text) => queue.push({ from: 'lh', to, text }) });
+  const c = phone('lc', '', []);
+  let here = '';
+  c.ex = new PeerExchange({ engine: c.eng, cave: '', tag: 'lc', adopt: false, looking: true, room: () => here, onInvite: (i) => heard.push(`${i.tag} ${i.about?.name} ${i.about?.tripName} ${i.room}`), onFile: (_l, b) => files.push(b), send: (to, text) => queue.push({ from: 'lc', to, text }) });
+  connect(h, c);
+  run();
+  c.ex.ping(1);
+  h.ex.ping(1);
+  run();
+  ok(heard.join('|') === 'lh Baus Haus First trip ROOM', `a looking phone hears the trip once and is not refused (${heard.join('|')})`);
+  ok(h.ex.joined().length === 0 && h.ex.syncNow() === 0 && c.eng.ops.size === 0, 'a looking phone holds up no Sync and is sent nothing');
+  const link = [...c.ex.links.keys()][0];
+  c.ex.askFile(link);
+  run();
+  await new Promise((r) => setTimeout(r, 0));
+  run();
+  ok(files.length === 1 && files[0] === (yes ? 'QUJD' : null), `the person at the hub says ${yes ? 'yes: the file comes' : 'no: nothing comes'}`);
+  if (yes) {
+    here = 'ROOM'; // the same account cave, whose file has another id on this phone
+    c.ex.enter(link, 'FILE-B');
+    run();
+    ok(c.eng.ops.size === h.eng.ops.size && h.ex.joined().length === 1 && !heard.includes('refused'), 'it syncs by the account id though the file ids differ');
+  }
+}
+
+// the hub gives a phone to someone; the phone's pings say who holds it; a client cannot give the hub away
+{
+  queue.length = 0;
+  const got: string[] = [];
+  let mine = 'nathan';
+  const h = phone('rh', 'ROLES', base);
+  h.ex = new PeerExchange({ engine: h.eng, cave: 'ROLES', tag: 'rh', adopt: false, onHold: (t, w) => got.push(`hub ${t} ${w}`), send: (to, text) => queue.push({ from: 'rh', to, text }) });
+  const c = phone('rc', 'ROLES', base);
+  c.ex = new PeerExchange({ engine: c.eng, cave: 'ROLES', tag: 'rc', adopt: false, holder: () => mine, onHold: (t, w) => (got.push(`${t} ${w}`), (mine = w)), send: (to, text) => queue.push({ from: 'rc', to, text }) });
+  connect(h, c);
+  run();
+  c.ex.ping(1);
+  run();
+  const l = [...h.ex.links.values()][0];
+  ok(l.holder === 'nathan', 'the hub hears who holds the phone');
+  h.ex.hold(l.id, 't1', 'ari');
+  c.ex.hold([...c.ex.links.keys()][0], 't1', 'nobody');
+  run();
+  c.ex.ping(2);
+  run();
+  ok(got.join() === 't1 ari' && l.holder === 'ari', `the phone is given to ari, once, and says so (${got.join()})`);
+}
+
 if (bad) {
   console.log(`${bad} failed`);
   process.exit(1);

@@ -111,7 +111,10 @@ function caveLabel(): string | null {
   const summary = engine.shelfSummary();
   if (!summary) return null;
   const full = JSON.stringify({ name: summary.name, summary });
-  return full.length <= 150_000 ? full : JSON.stringify({ name: summary.name }); // a huge trip list stays off the list
+  if (full.length <= 150_000) return full;
+  // a big cave's pictures stay off the list first, then a huge trip list
+  const plain = JSON.stringify({ name: summary.name, summary: { ...summary, trips: summary.trips.map((t) => ({ ...t, lines: undefined })) } });
+  return plain.length <= 150_000 ? plain : JSON.stringify({ name: summary.name });
 }
 
 /** True when someone is signed in on this device (a stored pass is enough). */

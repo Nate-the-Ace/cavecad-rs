@@ -146,11 +146,11 @@ browser keeps only the Bluetooth transport (`lib/instrument/webble.ts`) and the 
   simulator and tests (the 33-byte short form, a 70 m shot, flags and marks, framing bytes).
 - `link.rs` `X1Link`: decode, acknowledge every packet (a repeat too), drop a byte-for-byte repeat of one of the last
   eight packets, leave calibration shots out.
-- `legs.rs` `LegAssembler`: the X1 sends single shots, so close shots are grouped (tape 5 cm or 0.5 %, compass and clino
-  2 degrees: a guess, one function, `is_close`). Three close shots, or one the device flags as a leg, are ONE leg (the
-  average, circular for the compass); a fourth close shot refines it; any other shot is a splay, settled when the next
-  far shot arrives or after an 8 second pause (the browser keeps that timer: the engine has no clock) or the "Splays
-  now" button. It does not depend on whether all three shots carry the flag or only one: all three behaviours are tested.
+- `legs.rs` `LegAssembler`: every shot is reported at once, as a splay (Nathan, 2026-12-31). When the X1 flags one as a
+  leg, that shot and the two before it (if they match it: tape 5 cm or 0.5 %, compass and clino 2 degrees) become ONE
+  leg, the average, circular for the compass, and their splays leave the page in the same edit. A further close shot
+  refines it. Close shots the X1 does not flag stay splays. An instrument with no leg flag (BRIC) makes a leg of three
+  close shots. With LRUD on (splays are walls) shots wait, up to 8 seconds, so a leg never overwrites a wall.
 - `cave-session` `rules.rs`: an `auto` mode where the instrument says what each thing is: a splay is at the station
   stood at, a leg marked Backsight goes to the leg awaiting one (or the last leg, if backsights are not switched on),
   anything else is the next leg. Moving on without a backsight is understood from the next splay or leg.
@@ -167,10 +167,11 @@ browser keeps only the Bluetooth transport (`lib/instrument/webble.ts`) and the 
 1. **Packet size over BLE: 33 or 64 bytes?** (the decoder takes both) The PDF says 64. TopoDroid's X1 driver only accepts a packet of exactly
    33 bytes (offsets 0 to 32: through sensor 1's raw M), and asks for no larger MTU (the X1 negotiates it). The
    decoder should take any length of 33 or more, and the log will say which.
-2. **Where the leg flag is.** The PDF's figure puts "LF" at bit 1 and "CF" at bit 0; the Windows app reads leg
-   from bit 7 and the mark from bits 1 to 3. The Windows app is the code in use; check with a three-shot leg.
-3. **Which packets carry the leg flag:** only the third of three, or all of them? And what a fourth close shot
-   does. (Nathan's checklist asks the same.)
+2. **Where the leg flag is:** settled, bit 7 of the flag byte, 0 for a leg (captures of 2026-11-13; `ff ff 7f` for a
+   three-shot leg on 2026-12-31).
+3. **Which packets carry the leg flag:** settled, only the shot that completes the leg, and each further one that agrees.
+   Its test is stricter than ours: three shots spread over 1.7 degrees of compass
+   and 2.2 of clino were not flagged, three spread over 1.4 and 1.0 were.
 4. **Backsight:** a shot marked "Backsight" on the X1 is the reversed leg. Check its azimuth is about 180 degrees
    off the foresight and its clino sign flipped, as the notebook expects.
 5. **The ack:** `flag | 0x55` as written in both sources (an odd choice; check the X1 stops re-sending).

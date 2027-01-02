@@ -4,8 +4,9 @@
 // put one back by registering a host, so the app's workspace and any other dock (the survey harness) share this.
 // The slot rules are in layout-slots.ts, which is tested.
 
+import { knownPanels } from './known-panels';
 import { option, setOption } from './cave.svelte';
-import { cleanName, emptySlots, fitsPanels, parseSlots, slotName, withSlot, withoutSlot, type Slots } from './layout-slots';
+import { cleanName, emptySlots, parseSlots, slotName, withSlot, withoutSlot, type Slots } from './layout-slots';
 
 const KEY = 'cavecad.layouts.v1';
 /** When the slots on this device were last changed (or taken from the account). */
@@ -124,8 +125,10 @@ export function saveSlot(i: number, name: string): string {
 export function recallSlot(i: number): string {
   const s = layouts.slots[i];
   if (!s) return `${slotName(layouts.slots, i)} is empty.`;
-  if (!host || !fitsPanels(s.layout, host.has)) return `${s.name} uses panels this version does not have.`;
-  if (!host.apply(s.layout)) return `${s.name} could not be restored.`;
+  // a panel this version (or this person) does not have is left out; the rest opens where it was
+  const layout = host && knownPanels(s.layout, host.has);
+  if (!host || !layout) return `${s.name} uses panels this version does not have.`;
+  if (!host.apply(layout)) return `${s.name} could not be restored.`;
   setOption('mapLock', s.mapLock);
   layouts.selected = i;
   return '';

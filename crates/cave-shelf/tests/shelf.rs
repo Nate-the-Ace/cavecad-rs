@@ -86,3 +86,21 @@ fn plumbline_pit_summarises_without_inventing_anything() {
     );
     assert_eq!(s.trips.len(), 4);
 }
+
+#[test]
+fn every_trip_can_be_drawn_small_and_nothing_says_where_the_cave_is() {
+    for name in ["PitfallCave", "PlumblinePit"] {
+        let s = summarize(&load(name));
+        let drawn: usize = s.trips.iter().map(|t| t.lines.len()).sum();
+        assert_eq!(drawn, s.shots, "{name}: one line a shot");
+        assert!(s.trips.iter().all(|t| t.lines.len() == t.shots));
+        let all = || s.trips.iter().flat_map(|t| &t.lines);
+        for i in 0..3 {
+            let low = all().map(|l| l[i].min(l[i + 3])).min();
+            assert_eq!(low, Some(0), "{name}: measured from its own corner");
+        }
+        let top = all().map(|l| l[2].max(l[5])).max().unwrap();
+        assert!(top > 0 && f64::from(top) / 10.0 <= s.depth_m.unwrap() + 0.1);
+        assert!(s.ends.iter().all(|e| e.at.is_some()));
+    }
+}

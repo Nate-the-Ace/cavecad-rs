@@ -6,13 +6,16 @@
 // written into its `scans/`. Pages read from a folder on this machine some other way (a cave's own `scans/` folder,
 // the copy kept from before pages were kept per cave) show too, with a way to keep them with the cave. A trip links
 // a page by its path. Opening, starting or closing a cave lets go of every page of the last one (`clearScans`).
+import { keeper } from './where';
+import { readWaiting, scannedNames, waitingFor, writeWaiting } from './scanned-pages';
 import { untrack } from 'svelte';
-import { baseName, isDesktop, listScansNative, pickFolderNative, readScanNative, revealNative, trashScanNative, typeOf, writeScanNative } from './desktop';
-import { folderOff, isDerived, isHiddenPage, pageKey, type HeldPage, scanKind, shownPages, type ScanKind } from './scan-tree';
+import { baseName, dropPageNative, isDesktop, listScansNative, pageScannerAvailable, pickFolderNative, readPageNative, readScanNative, revealNative, scanPagesNative, trashScanNative, typeOf, writeScanNative } from './desktop';
+import { folderOff, isDerived, isHiddenPage, pageKey, type HeldPage, photoNames, scanKind, shownPages, type ScanKind } from './scan-tree';
+import { isMobile, openPicker } from './deliver-file';
 import { cleanPixels, inkOf } from './scan-clean';
 import { CleanCache } from './clean-cache';
 import { insidePolygon, scanOutline } from './scan-draw';
-import { parseScanRef, piecePath, scanRefId } from './scan-ref';
+import { parseScanRef, placedRef } from './scan-ref';
 import { engine, type ScanPlacement } from './engine';
 import { MAX_PAGE_BYTES, cannotAdd, onServer, waitUntilAddable, deleteServerPages, fetchPage, pages, refreshPages, uploadPages } from './cave-pages.svelte';
 import { cave, changed, clearPick, setPicks } from './cave.svelte';
@@ -526,7 +529,7 @@ async function offerCopy(opened: number, key: string): Promise<void> {
     for (const p of copy.found.keys()) fromLocal.add(p);
     const m = await storeLocal(key, copy.found);
     if (!m) await forgetCopy();
-    scans.message = m || `The scans this browser kept from ${copy.name} are now kept with this cave.`;
+    scans.message = m || `The scans ${keeper()} kept from ${copy.name} are now kept with this cave.`;
   } else {
     scans.restored = true;
     scans.keptBytes = copy.bytes;
@@ -610,6 +613,7 @@ async function addToCave(folder: string, found: Map<string, File>, source = '') 
 
 /** Lets go of a page taken off the cave (this computer's copy too). */
 export function forgetPage(path: string) {
+  if (scanner.here) void letGoScanned(path);
   files.delete(path);
   fromServer.delete(path);
   fromLocal.delete(path);
@@ -993,8 +997,86 @@ export async function addScans(): Promise<boolean> {
   }
 }
 
+/** Whether this device has a page scanner (the iPhone and iPad apps). */
+export const scanner = $state({ here: false });
+void pageScannerAvailable().then((v) => (scanner.here = v));
+
+/** Scans paper pages with the device's camera into the open cave, and shows the first. False when nothing was scanned. */
+export async function scanPaper(): Promise<boolean> {
+  const no = cannotAdd();
+  if (no && !no.startsWith('This cave is still being put')) {
+    scans.message = no;
+    return false;
+  }
+  const opened = cave.opened;
+  let got: Awaited<ReturnType<typeof scanPagesNative>>;
+  try {
+    got = await scanPagesNative();
+  } catch (e) {
+    scans.message = `The page scanner stopped: ${e instanceof Error ? e.message : String(e)}`;
+    return false;
+  }
+  if (!got.pages.length) return false;
+  // a cave just started gets its shelf id a moment after it opens: without one its pages could not be found again
+  for (let i = 0; i < 50 && !shelf.currentId && !engine.roomId() && cave.opened === opened; i++) await new Promise((r) => setTimeout(r, 200));
+  const names = scannedNames(new Date(), got.pages.length);
+  const ids = { room: engine.roomId() ?? '', shelf: shelf.currentId ?? '' };
+  writeWaiting(ls(), [...readWaiting(ls()), ...got.pages.map((file, i) => ({ file, path: names[i], ...ids }))]);
+  await keepScanned();
+  if (files.has(names[0])) select(names[0]);
+  if (got.missed) scans.message = `${got.missed} page${got.missed === 1 ? '' : 's'} could not be saved on this device. Scan ${got.missed === 1 ? 'it' : 'them'} again.`;
+  return true;
+}
+
+let keepingScanned = false;
+/**
+ * Shows the open cave's scanned pages that it does not have yet, and keeps them with it. A page's file on this device is
+ * deleted only once the cave has the page, so what cannot go up now (no signal) is tried again the next time.
+ */
+export async function keepScanned(): Promise<void> {
+  if (keepingScanned || !scanner.here || !cave.hasCave) return;
+  const opened = cave.opened;
+  const mine = waitingFor(readWaiting(ls()), engine.roomId() ?? '', shelf.currentId ?? '');
+  if (!mine.length) return;
+  keepingScanned = true;
+  try {
+    const found = new Map<string, File>();
+    for (const w of mine) {
+      const f = files.get(w.path) ?? (await readPageNative(w.file).then((b) => new File([b], w.path, { type: 'image/jpeg' })).catch(() => null));
+      if (cave.opened !== opened) return;
+      if (!f) continue;
+      files.set(w.path, f);
+      found.set(w.path, f);
+    }
+    syncPaths();
+    if (!found.size || (onServer() && (room.status === 'offline' || !navigator.onLine))) return;
+    await addToCave('', found);
+    if (cave.opened !== opened) return;
+    const key = shelf.currentId;
+    const has = onServer() ? new Set(pages.list.map((p) => p.path)) : new Set(key ? (await idbPages.list(key)).map((p) => scanPathOfKey(p.path) ?? p.path) : []);
+    for (const w of mine) if (has.has(w.path)) await letGoScanned(w.path);
+    // the ones that did not go up are still here and go by themselves later: nothing to add again
+    if (mine.some((w) => !has.has(w.path))) pages.problem = '';
+  } catch {
+    // tried again the next time
+  } finally {
+    keepingScanned = false;
+  }
+}
+
+/** Forgets a scanned page of the open cave that waited, and deletes its file: the cave has it, or it was deleted. */
+async function letGoScanned(path: string): Promise<void> {
+  const all = readWaiting(ls());
+  const w = waitingFor(all, engine.roomId() ?? '', shelf.currentId ?? '').find((x) => x.path === path);
+  if (!w) return;
+  writeWaiting(ls(), all.filter((x) => x.file !== w.file));
+  await dropPageNative(w.file).catch(() => undefined);
+}
+
 /** Picks a scans folder and reads its picture and PDF files. Returns false if the person cancelled. */
 export async function pickFolder(): Promise<boolean> {
+  // a tablet has no folder dialog, not in the app either: its own sheet offers photos, the camera and Files
+  if (isMobile()) return pickPages();
   if (isDesktop()) {
     const root = await pickFolderNative();
     return root ? openNative(root, false, undefined, adding) : false;
@@ -1017,6 +1099,24 @@ export async function pickFolder(): Promise<boolean> {
     }
   }
   return pickFolderWithInput();
+}
+
+/** Pictures and PDFs picked one by one, on a tablet. Naming the kinds makes an iPad hand over a photo as a JPEG. */
+function pickPages(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.accept = 'image/jpeg,image/png,application/pdf';
+    input.onchange = () => {
+      const list = [...(input.files ?? [])];
+      const names = photoNames(list.map((f) => f.name), scans.paths);
+      if (list.length) void addToCave('', new Map(list.map((f, i) => [names[i], f])));
+      resolve(list.length > 0);
+    };
+    input.oncancel = () => resolve(false);
+    openPicker(input);
+  });
 }
 
 /**
@@ -1047,7 +1147,7 @@ function pickFolderWithInput(): Promise<boolean> {
       resolve(true);
     };
     input.oncancel = () => resolve(false);
-    input.click();
+    openPicker(input);
   });
 }
 
@@ -1178,30 +1278,6 @@ export function mapUrl(path: string): string | null {
   return u;
 }
 
-/**
- * Aligning: a spot on the scan waiting for what it is. `view` says which drawing the scan is being
- * placed in (`map`, `profile:<run>` or `section:<station>`); `point` is a place clicked in that
- * drawing, which the Scans panel picks up as the spot's match.
- */
-export const align = $state({
-  on: false,
-  pending: null as { px: number; py: number } | null,
-  /** Which drawing the scan is being placed in: the Map, the Profile's run on show, or the Cross Section's station on show. */
-  kind: 'map' as 'map' | 'profile' | 'section',
-  view: 'map',
-  /** Cross Section: the second pick is a wall straight out from the station, which sets the scale. */
-  wall: true,
-  point: { x: 0, y: 0, seq: 0 },
-});
-
-/** Whether a drawing is the one a scan is being aligned in and is waiting for a clicked place. */
-export const waitingForPoint = (view: string): boolean => align.on && align.pending !== null && align.view === view;
-
-/** Hands a place clicked in a drawing to the Scans panel. */
-export function givePoint(x: number, y: number) {
-  align.point = { x, y, seq: align.point.seq + 1 };
-}
-
 const images = new Map<string, HTMLImageElement>();
 
 /**
@@ -1293,7 +1369,7 @@ export function scansUnder(placed: ScanPlacement[], view: string, at: [number, n
     const img = images.get(p.path);
     const size = img && img.naturalWidth > 0 ? { w: img.naturalWidth, h: img.naturalHeight } : null;
     const outline = scanOutline(p, size);
-    if (outline && insidePolygon(outline, at[0], at[1])) out.push(scanRefId({ trip: p.trip, view, path: piecePath(p.path, p.piece) }));
+    if (outline && insidePolygon(outline, at[0], at[1])) out.push(placedRef(p, view));
   }
   return out;
 }
@@ -1304,8 +1380,6 @@ export function placedOutline(p: ScanPlacement): [number, number][] | null {
   return scanOutline(p, img && img.naturalWidth > 0 ? { w: img.naturalWidth, h: img.naturalHeight } : null);
 }
 
-/** Trimming: the outline being traced, point by point. */
-export const trimming = $state({ on: false, draft: [] as [number, number][] });
 
 /** True when the page is here to draw; a page of the cave not fetched yet starts coming (and `scans.fetched` says when). */
 export const have = (path: string) => {
@@ -1331,7 +1405,7 @@ export function toggleFolder(path: string) {
 }
 
 // Dev-only handle for tests and debugging in the browser console.
-if (import.meta.env.DEV) (window as unknown as { __scans: unknown }).__scans = { addFiles, select, scans, align };
+if (import.meta.env.DEV) (window as unknown as { __scans: unknown }).__scans = { addFiles, select, scans };
 
 const ROOTS_KEY = 'cavecad.scans.roots';
 

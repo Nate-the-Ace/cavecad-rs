@@ -367,7 +367,7 @@ addToAll([T('t1'), T('t2')], teamP, { name: 'ana  RUIZ' });
 ok(tcalls.length === 0, 'a typed name matches with case and spaces ignored');
 removeFromAll(three, teamP, 'ben');
 ok(tcalls.join() === '-t1:ben', 'remove from all takes them off only where they are');
-ok(['Trip', 'Team', 'Start', 'Page', 'Fit', 'Scan'].map(at).every((x, i, a) => x >= 0 && (i === 0 || x === a[i - 1] + 1)), 'Team, Start, Page and Fit come between Trip and Scan');
+ok(['Trip', 'Team', 'Start', 'Page', 'Sketch', 'Fit', 'Scan'].map(at).every((x, i, a) => x >= 0 && (i === 0 || x === a[i - 1] + 1)), 'Team, Start, Page, Sketch and Fit come between Trip and Scan');
 
 // A scan page keeps its page's Note; a trip and a member have none (spec 2026-12-14-trips-scans-registry decisions 7, 27)
 const pageN = (path: string): N => ({ type: 'scanpage', id: path, data: { scan: { path } } });

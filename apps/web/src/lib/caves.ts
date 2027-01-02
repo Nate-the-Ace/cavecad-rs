@@ -1,5 +1,6 @@
 // What the Cave Shelf does: open a kept cave, open a sample, start a new trip on a cave. Each ends
 // with the cave on screen and the shelf closed.
+import { inHere, keeper, Keeper } from './where';
 import { engine, type DamagePlanData } from './engine';
 export type { DamagePlanData };
 import { cave, changed, filter, markSaved } from './cave.svelte';
@@ -15,7 +16,6 @@ import { damageLikeARealFailure, randomFrom, garbleText } from './practice-damag
 import { CAPTURE } from './capture-build';
 import { adoptBundled, clearScans } from './scans.svelte';
 import { typeOf } from './desktop';
-import { workLayout } from './workspace.svelte';
 import { openTripSheet } from './trip-sheet.svelte';
 import { noRoomForThisCave, serverAccess } from './room.svelte';
 import { downloadCave } from './room-client';
@@ -110,12 +110,12 @@ export async function openKept(id: string): Promise<string | null> {
       return null;
     }
     fileProblem = got;
-    engine.log('warn', 'file', `${got} Opened the copy this browser keeps instead.`);
+    engine.log('warn', 'file', `${got} Opened the copy ${keeper()} keeps instead.`);
   } else if (rec?.home) {
-    engine.log('warn', 'file', `This cave's folder was not found (${rec.home.label}). Opened the copy this browser keeps; nothing is written to the folder until it is found again.`);
+    engine.log('warn', 'file', `This cave's folder was not found (${rec.home.label}). Opened the copy ${keeper()} keeps; nothing is written to the folder until it is found again.`);
   }
   const kept = await imageOf(id);
-  if (!kept) return fileProblem ?? 'The copy of that cave this browser keeps could not be read.';
+  if (!kept) return fileProblem ?? `The copy of that cave ${keeper()} keeps could not be read.`;
   if ('error' in kept) {
     // none of the kept copies opens: the shelf marks the cave and offers to recover what can still be read
     await checkKept(id);
@@ -135,7 +135,7 @@ export async function openKept(id: string): Promise<string | null> {
   landed(rec?.name ?? engine.shelfSummary()?.name ?? 'Cave');
   if (shelf.notice) void checkKept(id); // opened with damage: its card on the shelf says so, and recovers it
   countPending(); // a recovered cave may still have damaged changes set aside: the Repair window works on them
-  if (rec?.home) folder.problem = `This cave's folder was not found (${rec.home.label}), so changes are kept in this browser only. Find it from the Cave Shelf.`;
+  if (rec?.home) folder.problem = `This cave's folder was not found (${home?.label ?? rec.home.label}), so changes are kept ${inHere()} only. Find it from the Cave Shelf.`;
   markSaved();
   void learnFoldedOf(id); // the caves this one holds (brought in, here or on another device) are indexed on this device
   return null;
@@ -182,7 +182,7 @@ async function landRecovered(damagedImage: string, keep: KeepWhat, name: string,
   changed();
   // where it came from: the damaged cave's other copies, and its room's history, may hold what this one lacks
   recoveredFrom({ id: fromRecord, room: fromRoom, was: { pieced: short.length > 0, kept: r.kept, damaged: r.damaged, missing: r.missing, ...(keep === 'last-good' ? { wentBack: r.after } : {}), ...(fromEarlier ? { fromEarlier: true } : {}) } });
-  if (!(await storeOpenCave())) return shelf.problem || 'The repaired cave opened but this browser would not keep it. Save a copy now.';
+  if (!(await storeOpenCave())) return shelf.problem || `The repaired cave opened but ${keeper()} would not keep it. Save a copy now.`;
   // What can be found exactly for the damaged and missing changes is found and put back now, without asking.
   shelf.notice = ''; // the Repair window says it, with what happens next
   if (keep === 'readable') {
@@ -247,7 +247,7 @@ export async function recoverKept(id: string, keep: KeepWhat, replaces = ''): Pr
   if (!rec) return 'That cave is not on this shelf any more.';
   await flush(); // what is open is kept before it is replaced
   if (!await confirmDiscard()) return null;
-  let why = 'This browser keeps no copy of it.';
+  let why = `${Keeper()} keeps no copy of it.`;
   for (const earlier of ['newest', ...COPIES] as const) {
     const bytes = await keptBytes(id, earlier);
     if (!bytes) continue;
@@ -319,7 +319,25 @@ export async function openFromServer(roomId: string): Promise<'waiting' | string
   await syncedHash.save(roomId, await sha256(engine.syncSnapshot()));
   shelf.currentId = '';
   landed(engine.shelfSummary()?.name ?? 'Cave');
-  if (!(await storeOpenCave())) return shelf.problem || 'The cave opened but this browser would not keep it.';
+  if (!(await storeOpenCave())) return shelf.problem || `The cave opened but ${keeper()} would not keep it.`;
+  return null;
+}
+
+/**
+ * Opens a cave another phone just sent over Bluetooth (its file, one this shelf does not keep) and keeps it on this shelf.
+ * A sentence when it could not, or null.
+ */
+export async function openFromPeer(bytes: Uint8Array): Promise<string | null> {
+  await flush();
+  if (!await confirmDiscard()) return null;
+  const bundle = await unpack(bytes).catch(() => null);
+  if (!bundle) return 'The cave did not arrive whole. Try again.';
+  if ('error' in bundle) return bundle.error;
+  const opened = openImage(bundle);
+  if (typeof opened === 'string') return opened;
+  shelf.currentId = '';
+  landed(engine.shelfSummary()?.name ?? 'Cave');
+  if (!(await storeOpenCave())) return shelf.problem || `The cave opened but ${keeper()} would not keep it.`;
   return null;
 }
 
@@ -421,7 +439,7 @@ export async function openEarlierCopy(roomId: string, keep: number): Promise<str
   shelf.currentId = '';
   const name = engine.shelfSummary()?.name ?? 'Cave';
   landed(`${name} (earlier version)`);
-  if (!(await storeOpenCave())) return shelf.problem || 'The copy opened but this browser would not keep it.';
+  if (!(await storeOpenCave())) return shelf.problem || `The copy opened but ${keeper()} would not keep it.`;
   return null;
 }
 
@@ -533,7 +551,7 @@ export async function newTripOnSample(id: string, station: string): Promise<stri
   return startTrip(station);
 }
 
-/** Starts a trip on the cave now open (tied in at `station`), with the scans and notebook laid out. */
+/** Starts a trip on the cave now open (tied in at `station`). */
 /** Starts a new trip on the open cave picking up at `station` (the right-click menu on a station). A sentence when it could not. */
 export function startTripAt(station: string): string | null {
   return startTrip(station);
@@ -549,7 +567,6 @@ function startTrip(station: string): string | null {
   cave.tripFrom = station; // before the trip is shown, so the Notebook finds it
   cave.trip = made;
   changed();
-  workLayout(); // the scans and the notebook side by side, ready to type
   openTripSheet(made); // its name, date, team and station prefix, before the first shot
   void storeOpenCave();
   return null;
@@ -565,12 +582,11 @@ export async function newTripOn(id: string, station: string): Promise<string | n
   return startTrip(station);
 }
 
-/** Opens a cave and goes straight to one trip's page. */
+/** Opens a cave turned to one trip: an open Notebook shows its page. */
 export async function openAtTrip(id: string, tripIndex: number): Promise<string | null> {
   const problem = await openKept(id);
   if (problem) return problem;
   const t = engine.notebookTrips()[tripIndex];
   if (t) cave.trip = t.id;
-  workLayout();
   return null;
 }

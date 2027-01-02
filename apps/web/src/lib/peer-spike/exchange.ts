@@ -28,13 +28,25 @@
 export type SpikeEngine = { outbox(): string; apply(ops: string): number; snapshot(): string; load(ops: string): string };
 
 export type Msg =
-  | { t: 'have'; cave: string; tag: string; hashes: string[] }
+  | { t: 'have'; cave: string; tag: string; hashes: string[]; room?: string; about?: About }
+  | { t: 'look'; tag: string }
+  | { t: 'want-file' }
+  | { t: 'file'; cave: string; b64: string }
+  | { t: 'no-file' }
   | { t: 'synced'; sent: number }
   | { t: 'ops'; ops: unknown[] }
   | { t: 'want-cave' }
   | { t: 'sync' }
   | { t: 'cave'; cave: string; ops: unknown[] }
-  | { t: 'ping'; rssi: number | null; n: number; count: number; digest: string };
+  | { t: 'ping'; rssi: number | null; n: number; count: number; digest: string; trip?: string; holder?: string }
+  /** The hub says who holds that phone now, on which trip. */
+  | { t: 'hold'; trip: string; holder: string };
+
+/** What a hub says of its trip, for a phone with no cave open to choose by. */
+export type About = { name: string; trip: string; tripName: string };
+
+/** A trip a looking phone has heard: the hub's cave (its file id, and its account id where it has one). */
+export type Invite = { link: string; tag: string; cave: string; room: string; about: About | null };
 
 export type LinkStats = {
   id: string;
@@ -59,6 +71,8 @@ export type LinkStats = {
   syncedAt: number | null;
   /** The other side's last ping said it holds exactly this phone's set of ops (count and digest agree). */
   same: boolean;
+  /** Who holds the other phone (a caver's id, from its pings), '' until known. */
+  holder: string;
   /** Since when `same` has held (null while it does not). */
   sameSince: number | null;
   /** When this round began (link up, or the last Sync), and the counters then: a meeting reports only this round. */
@@ -101,6 +115,18 @@ export type ExchangeOptions = {
   send: (link: string, text: string) => void;
   /** This phone's test cave id (kept by the caller). */
   cave: string;
+  /** The cave's account (room) id, '' without one. A cave each device fetched from the account has a file id of its own
+   *  on every one of them, so either id being the same makes it the same cave. */
+  room?: () => string;
+  /** What this hub says of its trip. */
+  about?: () => About;
+  /** A client with no cave open: it only listens for hubs (`onInvite`) until `enter`. */
+  looking?: boolean;
+  onInvite?: (i: Invite) => void;
+  /** A looking phone without the cave asks for it: the cave file as base64, or null when the person here said no. */
+  giveFile?: (link: string, tag: string) => Promise<string | null>;
+  /** The hub's answer to `askFile`: the file, or null for a no. */
+  onFile?: (link: string, b64: string | null) => void;
   /** This phone's short tag (names its dummy stations and the phone in the other's summary). */
   tag?: string;
   /** A meeting's catch-up is done (the other side's `synced` arrived). */
@@ -120,6 +146,14 @@ export type ExchangeOptions = {
    *  link is refused and `onOtherCave` says so; nobody's cave is replaced. */
   adopt?: boolean;
   onOtherCave?: (link: string, theirs: string) => void;
+  /** The trip this phone is on (a hub tells it with each ping, so the others join that trip). */
+  trip?: () => string;
+  /** Who holds this phone (told with each ping). */
+  holder?: () => string;
+  /** The hub gave this phone to someone. */
+  onHold?: (trip: string, holder: string) => void;
+  /** The hub's trip, with each of its pings (a client only). */
+  onTrip?: (trip: string) => void;
   /** The engine's edit count: with `fromSnapshot`, the cave is read again only when it moved. */
   revision?: () => number;
 };
@@ -135,11 +169,18 @@ export class PeerExchange {
   private now: () => number;
   private digestCache: { size: number; digest: string } | null = null;
   private seenRevision: number | undefined = undefined;
+  /** No cave open here: hubs are only listened to. */
+  private looking: boolean;
+  /** Links whose other phone is only looking: it holds no cave yet, so no Sync waits for it. */
+  readonly lookers = new Map<string, string>();
+  /** Lookers whose request is before the person now. */
+  private asked = new Set<string>();
 
   constructor(o: ExchangeOptions) {
     this.o = o;
     this.cave = o.cave;
     this.live = o.live ?? false;
+    this.looking = o.looking ?? false;
     this.now = o.now ?? Date.now;
     this.reseed();
   }
@@ -169,7 +210,32 @@ export class PeerExchange {
 
   /** Every linked phone holds exactly what this one holds (false with no links). */
   allSame(): boolean {
-    return this.links.size > 0 && [...this.links.values()].every((l) => l.same);
+    const on = this.joined();
+    return on.length > 0 && on.every((l) => l.same);
+  }
+
+  /** The links that hold a cave (not the phones still looking). */
+  joined(): LinkStats[] {
+    return [...this.links.values()].filter((l) => !this.lookers.has(l.id));
+  }
+
+  private sameCave(m: { cave: string; room?: string }): boolean {
+    const room = this.o.room?.() ?? '';
+    return m.cave === this.cave || (!!room && m.room === room);
+  }
+
+  /** The phone that was looking now has the hub's cave open: it holds `cave` and syncs from here on. */
+  enter(link: string, cave: string): void {
+    this.looking = false;
+    this.cave = cave;
+    this.seenRevision = undefined;
+    this.reseed();
+    if (this.links.has(link)) this.sendMsg(link, this.have());
+  }
+
+  /** Asks the hub for its cave (this phone does not have it); the person there answers. */
+  askFile(link: string): void {
+    this.sendMsg(link, { t: 'want-file' });
   }
 
   private log(s: string) {
@@ -188,20 +254,24 @@ export class PeerExchange {
 
   private have(): Msg {
     if (this.o.fromSnapshot) this.flush();
-    return { t: 'have', cave: this.cave, tag: this.o.tag ?? '', hashes: [...this.store.keys()] };
+    const room = this.o.room?.() ?? '';
+    const about = this.o.about?.();
+    return { t: 'have', cave: this.cave, tag: this.o.tag ?? '', hashes: [...this.store.keys()], ...(room ? { room } : {}), ...(about ? { about } : {}) };
   }
 
   linkUp(id: string, role: 'hub' | 'client', foundAt: number | null = null): void {
     const t = this.now();
-    this.links.set(id, { id, role, upAt: t, lastHeard: t, opsSent: 0, opsReceived: 0, bytesSent: 0, bytesReceived: 0, rssi: null, peerRssi: null, caughtUp: false, peerTag: '', foundAt, syncedAt: null, same: false, sameSince: null, roundAt: t, roundBase: { opsIn: 0, opsOut: 0, bytesIn: 0, bytesOut: 0 } });
+    this.links.set(id, { id, role, upAt: t, lastHeard: t, opsSent: 0, opsReceived: 0, bytesSent: 0, bytesReceived: 0, rssi: null, peerRssi: null, caughtUp: false, peerTag: '', holder: '', foundAt, syncedAt: null, same: false, sameSince: null, roundAt: t, roundBase: { opsIn: 0, opsOut: 0, bytesIn: 0, bytesOut: 0 } });
     this.log(`link up ${id} as ${role}`);
-    this.sendMsg(id, this.have());
+    this.sendMsg(id, this.looking ? { t: 'look', tag: this.o.tag ?? '' } : this.have());
   }
 
   linkDown(id: string, reason: string): void {
     const l = this.links.get(id);
     if (!l) return;
     this.links.delete(id);
+    this.lookers.delete(id);
+    this.asked.delete(id);
     this.log(`link down ${id} (${reason}) after ${((this.now() - l.upAt) / 1000).toFixed(1)} s, silent ${((this.now() - l.lastHeard) / 1000).toFixed(1)} s, sent ${l.opsSent} ops, got ${l.opsReceived}`);
   }
 
@@ -232,25 +302,44 @@ export class PeerExchange {
   /** The instruments phone's Sync: every linked phone and this one swap what the other lacks. The links asked. */
   syncNow(): number {
     this.flush();
-    for (const l of this.links.values()) {
+    for (const l of this.joined()) {
       this.startRound(l);
       this.sendMsg(l.id, { t: 'sync' }); // first, so the other phone starts its round before answering our `have`
       this.sendMsg(l.id, this.have());
     }
     this.log(`sync: asked ${this.links.size} phone(s), holding ${this.store.size} ops`);
-    return this.links.size;
+    return this.joined().length;
   }
 
   ping(n: number): void {
+    if (this.looking) {
+      for (const l of this.links.values()) this.sendMsg(l.id, { t: 'look', tag: this.o.tag ?? '' }); // still here, still looking
+      return;
+    }
     if (this.o.fromSnapshot) this.flush();
     const count = this.store.size;
     const digest = this.digest();
-    for (const l of this.links.values()) this.sendMsg(l.id, { t: 'ping', rssi: l.rssi, n, count, digest });
+    const trip = this.o.trip?.() || undefined;
+    const holder = this.o.holder?.() || undefined;
+    for (const l of this.links.values()) this.sendMsg(l.id, { t: 'ping', rssi: l.rssi, n, count, digest, ...(l.role === 'hub' && trip ? { trip } : {}), ...(holder ? { holder } : {}) });
+  }
+
+  /** Says who holds the phone on `link` (the hub's to say). */
+  hold(link: string, trip: string, holder: string): void {
+    const l = this.links.get(link);
+    if (l?.role !== 'hub' || !l.caughtUp) return;
+    l.holder = holder;
+    this.sendMsg(link, { t: 'hold', trip, holder });
   }
 
   setRssi(id: string, rssi: number): void {
     const l = this.links.get(id);
     if (l) l.rssi = rssi;
+  }
+
+  private answer(id: string, b64: string | null): void {
+    this.asked.delete(id);
+    if (this.links.has(id)) this.sendMsg(id, b64 === null ? { t: 'no-file' } : { t: 'file', cave: this.cave, b64 });
   }
 
   receive(id: string, text: string): void {
@@ -265,10 +354,37 @@ export class PeerExchange {
       this.log(`bad message on ${id} (${text.length} bytes)`);
       return;
     }
+    if (this.looking) {
+      // no cave here: only what a hub says of itself, and its answer to a request for the cave
+      if (m.t === 'have' && l.role === 'client') {
+        l.peerTag = m.tag ?? '';
+        this.o.onInvite?.({ link: id, tag: l.peerTag, cave: m.cave, room: m.room ?? '', about: m.about ?? null });
+      } else if (m.t === 'file') this.o.onFile?.(id, m.b64);
+      else if (m.t === 'no-file') this.o.onFile?.(id, null);
+      return;
+    }
     switch (m.t) {
+      case 'look':
+        l.peerTag = m.tag ?? '';
+        if (!this.lookers.has(id)) this.log(`${m.tag || id} is looking for a trip`);
+        this.lookers.set(id, l.peerTag);
+        return;
+      case 'want-file': {
+        if (l.role !== 'hub' || !this.o.giveFile || this.asked.has(id)) return;
+        this.asked.add(id);
+        void this.o.giveFile(id, l.peerTag).then(
+          (b64) => this.answer(id, b64),
+          () => this.answer(id, null),
+        );
+        return;
+      }
+      case 'file':
+      case 'no-file':
+        return;
       case 'have': {
         l.peerTag = m.tag ?? '';
-        if (m.cave !== this.cave) {
+        const wasLooking = this.lookers.delete(id);
+        if (!this.sameCave(m)) {
           if (this.o.adopt === false) {
             this.log(`${m.tag || id} holds another cave (${m.cave}); this phone holds ${this.cave}: not syncing`);
             this.o.onOtherCave?.(id, m.cave);
@@ -282,6 +398,7 @@ export class PeerExchange {
           return;
         }
         if (this.o.fromSnapshot) this.flush(); // edits made since the last look
+        if (wasLooking) this.sendMsg(id, this.have()); // it had no cave when this one last said what it holds
         const theirs = new Set(m.hashes);
         const missing: unknown[] = [];
         for (const [h, op] of this.store) if (!theirs.has(h)) missing.push(JSON.parse(op));
@@ -348,8 +465,12 @@ export class PeerExchange {
         this.o.changed?.();
         return;
       }
+      case 'hold':
+        if (l.role === 'client' && l.caughtUp) this.o.onHold?.(m.trip, m.holder);
+        return;
       case 'ping': {
         l.peerRssi = m.rssi;
+        l.holder = m.holder ?? '';
         const same = m.count === this.store.size && m.digest === this.digest();
         if (same && !l.same) {
           l.sameSince = this.now();
@@ -357,6 +478,7 @@ export class PeerExchange {
         }
         if (!same) l.sameSince = null;
         l.same = same;
+        if (l.role === 'client' && l.caughtUp && m.trip) this.o.onTrip?.(m.trip);
         return;
       }
     }

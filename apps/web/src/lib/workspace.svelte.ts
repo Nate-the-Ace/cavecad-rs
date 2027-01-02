@@ -16,7 +16,6 @@ import ConsolePanel from '../components/Console.svelte';
 import ProfilePanel from '../panels/ProfilePanel.svelte';
 import SectionPanel from '../panels/SectionPanel.svelte';
 import SymbolsPanel from '../panels/SymbolsPanel.svelte';
-import StationsPanel from '../panels/StationsPanel.svelte';
 import SheetPanel from '../panels/SheetPanel.svelte';
 import { sheetTab } from '../components/tabs/sheet-tab';
 import { notebookTab } from '../components/tabs/notebook-tab';
@@ -29,6 +28,7 @@ import ScansPanel from '../panels/ScansPanel.svelte';
 import PhotosPanel from '../panels/PhotosPanel.svelte';
 import VideosPanel from '../panels/VideosPanel.svelte';
 import NotesPanel from '../panels/NotesPanel.svelte';
+import { showInCave } from './pad-cave.svelte';
 import CaversPanel from '../panels/CaversPanel.svelte';
 import SurveyPanel from '../panels/SurveyPanel.svelte';
 import PatternsPanel from '../panels/PatternsPanel.svelte';
@@ -42,7 +42,9 @@ import { account, whenPhaseKnown } from './account.svelte';
 import { CAPTURE } from './capture-build';
 import { layoutKeeps, nonMemberPhase, requestFate } from './account-api';
 import { phone, showPhoneTab } from './phone.svelte';
+import { onPad } from './on-pad';
 import type { Group } from '../components/Ribbon.svelte';
+import { knownPanels } from './known-panels';
 
 const LAYOUT_KEY = 'cavecad.layout.v1';
 
@@ -63,19 +65,18 @@ interface PanelDef {
 export const PANELS: Record<string, PanelDef> = {
   map: { title: 'Map', component: MapPanel, tab: mapTab },
   profile: { title: 'Profile', component: ProfilePanel, width: 460, tab: profileTab },
-  // a station picked on the Map opens its Cross Section: it joins the Profile's cell as a tab, so the Map is never split
+  // opened by a person, it joins the Profile's cell as a tab, so the Map is never split
   // in two (the tutorial's grid leaves the Cross Section out, and its select step must keep the Map whole and zoomed)
   section: { title: 'Cross Section', component: SectionPanel, width: 460, tab: sectionTab, openWithin: 'profile' },
   symbols: { title: 'Symbols', component: SymbolsPanel, width: 300 },
-  stations: { title: 'Stations', component: StationsPanel, height: 260 },
   notebook: { title: 'Notebook', component: NotebookPanel, height: 320, tab: notebookTab },
   // instrument work is not ready yet: a saved layout that holds the Survey panel is dropped for the default
   ...(showInstruments ? { survey: { title: 'Device Capture', component: SurveyPanel, width: 380 } } : {}),
-  scans: { title: 'Scans', component: ScansPanel, width: 520, tab: scansTab },
+  scans: { title: 'Scans', component: ScansPanel, width: 720, tab: scansTab, openWithin: 'notebook' }, // never over the Map: it shows the sketch being dragged
   photos: { title: 'Photos', component: PhotosPanel, width: 420, openWithin: 'scans' },
   videos: { title: 'Videos', component: VideosPanel, width: 420, openWithin: 'photos' },
   notes: { title: 'Notes', component: NotesPanel, width: 380, openWithin: 'scans' },
-  cavers: { title: 'Cavers', component: CaversPanel, width: 380, openWithin: 'stations' },
+  cavers: { title: 'Cavers', component: CaversPanel, width: 380, openWithin: 'notebook' },
   sheet: { title: 'Sheet', component: SheetPanel, width: 520, tab: sheetTab },
   patterns: { title: 'Patterns', component: PatternsPanel, width: 560 },
   console: { title: 'Console', component: ConsolePanel, height: 260 },
@@ -114,8 +115,8 @@ function refreshOpen() {
 /**
  * The grid every new person starts with, and the one the tutorial lays out (Nathan, 2026-12-23): the Map on the left at
  * full height and 60% of the width; on the right, the Profile above (Cross Section and Symbols as tabs behind it) and
- * the Notebook below (Scans and Stations behind it). Three panes only; a panel opened later joins a cell as a tab.
- * `extras` adds the tabs behind the Profile and the Notebook that the tutorial leaves out (Cross Section, Stations).
+ * the Notebook below (Scans behind it). Three panes only; a panel opened later joins a cell as a tab.
+ * `extras` adds the tab behind the Profile that the tutorial leaves out (Cross Section).
  */
 function gridLayout(a: DockviewApi, extras: boolean) {
   a.clear();
@@ -128,7 +129,6 @@ function gridLayout(a: DockviewApi, extras: boolean) {
   add('symbols', { referencePanel: 'profile', direction: 'within' });
   add('notebook', { referencePanel: 'profile', direction: 'below' });
   add('scans', { referencePanel: 'notebook', direction: 'within' });
-  if (extras) add('stations', { referencePanel: 'notebook', direction: 'within' });
   a.getPanel('profile')?.api.setActive();
   a.getPanel('notebook')?.api.setActive();
   a.getPanel('map')?.api.setActive();
@@ -161,12 +161,17 @@ function prune(a: DockviewApi): boolean {
   return removed;
 }
 
+/** A saved arrangement without the panels this version does not have (null when none are left). */
+const known = <T,>(layout: T): T | null => knownPanels(layout, (id) => id in PANELS);
+
 function restore(a: DockviewApi): boolean {
   try {
     const saved = localStorage.getItem(LAYOUT_KEY);
     if (!saved) return false;
-    a.fromJSON(JSON.parse(saved));
-    // A layout naming a panel this version does not have is stale. One holding a member panel is kept whole: a free
+    const layout = known(JSON.parse(saved));
+    if (!layout) return false;
+    a.fromJSON(layout);
+    // A panel this version does not have is left out, the rest stays where it was. A layout holding a member panel is kept whole: a free
     // user just does not get that panel (the copy remembered here keeps it, for when a member signs in again).
     if (!a.panels.length || !a.panels.every((p) => p.id in PANELS)) return false;
     prune(a);
@@ -292,7 +297,10 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
   });
   const a = api;
   if (CAPTURE) (window as unknown as { __dock: DockviewApi }).__dock = a; // for tests, debugging and the Handbook's captures
-  if (!restore(a)) defaultLayout(a);
+  // the iPad's jobs show their own panels (PadJob); only the Map lives here, lifted out while it is drawn on
+  const lone = onPad();
+  if (lone) a.addPanel({ id: 'map', component: 'map', title: PANELS.map.title });
+  else if (!restore(a)) defaultLayout(a);
   refreshOpen();
   const offSnap = snapEdges(el, a);
   // a press on a tab's close button or the group's own buttons (close, maximize) is not a switch: dockview makes the
@@ -319,7 +327,7 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
     apply: (layout) => {
       const before = a.toJSON();
       try {
-        a.fromJSON(layout as Parameters<DockviewApi['fromJSON']>[0]);
+        a.fromJSON(known(layout as Parameters<DockviewApi['fromJSON']>[0]) ?? before);
       } catch {
         try {
           a.fromJSON(before);
@@ -337,7 +345,7 @@ export function initWorkspace(el: HTMLElement, help?: ConstructorParameters<type
   let quiet = false; // a member panel just taken out for a free user: not remembered as their own change
   const layoutSub = a.onDidLayoutChange(() => {
     refreshOpen();
-    if (quiet || beforeTutorial) return; // the tutorial's grid is not the person's layout: never remembered
+    if (quiet || beforeTutorial || lone) return; // the tutorial's grid is not the person's layout: never remembered
     clearTimeout(timer);
     timer = setTimeout(() => {
       try {
@@ -388,7 +396,9 @@ export function applyDock(layout: unknown): boolean {
   if (!api || !layout) return false;
   const before = api.toJSON();
   try {
-    api.fromJSON(layout as Parameters<DockviewApi['fromJSON']>[0]);
+    const mine = known(layout as Parameters<DockviewApi['fromJSON']>[0]);
+    if (!mine) return false;
+    api.fromJSON(mine);
     if (!api.panels.length || !api.panels.every((p) => p.id in PANELS)) throw new Error('unknown panels');
     refreshOpen();
     return true;
@@ -435,6 +445,8 @@ export function showPanel(id: string) {
   if (fate === 'later') return whenPhaseKnown(() => showPanel(id)); // asked before the account answered: waits for it
   if (fate === 'never') return; // member-only panels never open for a free user
   if (phone.on && showPhoneTab(id)) return; // the phone shows one panel at a time
+  if (showInCave(id)) return; // the iPad in the cave: the Map stays
+  if (onPad()) return; // and out of it a job is chosen on the shelf
   if (!api) return;
   const existing = api.getPanel(id);
   if (existing) existing.api.setActive();
@@ -541,7 +553,7 @@ export function endTutorialLayout() {
  * The In-Cave Survey arrangement, made for an iPad (mini, Air or the plain iPad) held landscape. Front and centre,
  * side by side: the live Map on the left and the Device Capture panel (the instrument, its controls and sweeps) on
  * the right, full height so its buttons never scroll away. Under the map, smaller: the Cross Section (where a
- * sweep's ring shows), with the Profile, Notebook and Stations behind it as tabs. The map is locked so it cannot
+ * sweep's ring shows), with the Profile and Notebook behind it as tabs. The map is locked so it cannot
  * turn under a gloved finger.
  */
 export function surveyLayout() {
@@ -553,7 +565,7 @@ export function surveyLayout() {
   a.addPanel({ id: 'map', component: 'map', title: PANELS.map.title });
   a.addPanel({ id: 'survey', component: 'survey', title: PANELS.survey.title, position: { referencePanel: 'map', direction: 'right' } });
   a.addPanel({ id: 'section', component: 'section', title: PANELS.section.title, position: { referencePanel: 'map', direction: 'below' } });
-  for (const id of ['profile', 'notebook', 'stations']) a.addPanel({ id, component: id, title: PANELS[id].title, position: { referencePanel: 'section', direction: 'within' } });
+  for (const id of ['profile', 'notebook']) a.addPanel({ id, component: id, title: PANELS[id].title, position: { referencePanel: 'section', direction: 'within' } });
   a.getPanel('section')?.api.setActive();
   a.getPanel('map')?.api.setActive();
   a.getPanel('survey')?.api.setActive();

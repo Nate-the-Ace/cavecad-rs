@@ -20,7 +20,13 @@ struct RecordArgs: Decodable {
   let rear: String
 }
 
+/// The folder scanned pages are written in.
+struct ScanArgs: Decodable {
+  let dir: String
+}
+
 class ClipCameraPlugin: Plugin {
+  private var scanner: PageScanner?
   private var pending: Invoke?
   private let motion = CMMotionManager()
   private var samples: [[Any]] = []
@@ -63,6 +69,32 @@ class ClipCameraPlugin: Plugin {
       self.startMotion()
       let rec = ClipRecorderController { r in self.recorded(r) }
       vc.present(rec, animated: true)
+    }
+  }
+
+  @objc public func canScan(_ invoke: Invoke) {
+    DispatchQueue.main.async { invoke.resolve(["value": PageScanner.available]) }
+  }
+
+  @objc public func scan(_ invoke: Invoke) {
+    DispatchQueue.main.async {
+      guard PageScanner.available, let vc = self.manager.viewController, let args = try? invoke.parseArgs(ScanArgs.self) else {
+        invoke.reject("no page scanner here")
+        return
+      }
+      guard self.scanner == nil else {
+        invoke.reject("the page scanner is already open")
+        return
+      }
+      let s = PageScanner(dir: URL(fileURLWithPath: args.dir, isDirectory: true)) { result in
+        self.scanner = nil
+        switch result {
+        case .success(let r): invoke.resolve(r)
+        case .failure(let e): invoke.reject(e.localizedDescription)
+        }
+      }
+      self.scanner = s
+      s.open(over: vc)
     }
   }
 

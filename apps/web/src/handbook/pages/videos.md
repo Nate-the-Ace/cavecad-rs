@@ -12,8 +12,8 @@ The Videos panel shows the clips filmed at stations: a walk through a squeeze, a
 
 ## How to use it
 
-1. On the phone, open the menu and choose **Notebook › Videos**. Every clip is a row, grouped by station: its poster frame and length, its caption (or **Not placed yet**), its date and facing, and tags for **LiDAR**, **Estimated depth** and **Trimmed**. The header gives how many clips there are and their total length. Tap a row for the full view.
-2. On the desktop, open **Videos** from the View tab. With nothing picked it shows the same rows. Pick a station on the [Map](map) or in [Stations](stations) to see its clips large, with the player, the direction overlay, depth and saved measurements.
+1. On the phone, tap a station to see its clips. In this panel, every clip is a row, grouped by station: its poster frame and length, its caption (or **Not placed yet**), its date and facing, and tags for **LiDAR**, **Estimated depth** and **Trimmed**. The header gives how many clips there are and their total length. Click a row for the full view.
+2. On the desktop, open **Videos** from the View tab. With nothing picked it shows the same rows. Pick a station on the [Map](map) to see its clips large, with the player, the direction overlay, depth and saved measurements.
 3. To add clips on the desktop, pick a station and drop clips on the panel.
 4. A picked clip has its settings on the ribbon, as in [Photos](photos): Station, Note, Trip, Time, Heading and Tilt, and the **Clip** group with Play, trim (**In** and **Out**), **Poster** and **Mute**. **Play** shows the clip here and opens this panel.
 

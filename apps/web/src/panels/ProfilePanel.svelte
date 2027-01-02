@@ -1,8 +1,11 @@
 <script lang="ts">
+  import { liveScans } from '../lib/live-scan';
+  import { liveSketch, place, take } from '../lib/place.svelte';
   import { caveMode } from '../lib/cave-mode.svelte';
   import { drawGrips } from '../lib/grips';
   import { paneGripHover } from '../lib/grip-menu.svelte';
   import { phone } from '../lib/phone.svelte';
+  import { padCave } from '../lib/pad-cave.svelte';
   import { drawHalo, type HaloLine } from '../lib/halo';
   import { onMount, untrack } from 'svelte';
   import { onTheme } from '../lib/theme';
@@ -48,8 +51,8 @@ import { planFrame } from '../lib/snap-types';
   import { formatLength, inUnits, metresPer, niceNumber, unitName } from '../lib/units';
   import { engine, loadEngine, SCAN_LOOK_DEFAULT, type BandAxis, type ProfileScene, type RunInfo, type ScanPlacement } from '../lib/engine';
   import { drawScan } from '../lib/scan-draw';
-  import { cleanScan, cleaned, givePoint, have, placedOutline, scanImage, scans, scansUnder, waitingForPoint } from '../lib/scans.svelte';
-  import { piecePath, scanRefId } from '../lib/scan-ref';
+  import { cleanScan, cleaned, have, placedOutline, scanImage, scans, scansUnder } from '../lib/scans.svelte';
+  import { placedRef } from '../lib/scan-ref';
   import { drawScanOutline } from '../lib/scan-draw';
   import { CAPTURE } from '../lib/capture-build';
 
@@ -107,7 +110,7 @@ import { planFrame } from '../lib/snap-types';
     redraw: () => schedule(),
     snap: (x, y, id) => psnap.pick(x, y, id)?.p ?? null,
     paperPx: () => (scale * drawing.scale) / 1000,
-    ornament: (l) => ornamentFor(l.kind ?? '', l.id ?? '', smooth(l.points, null, 10, !!l.closed, (l as { straight?: string }).straight).pts, !!l.closed, (band?.stations ?? []).map((s) => [s.s, s.z] as [number, number])).lines,
+    ornament: (l) => ornamentFor(l.kind ?? '', l.id ?? '', smooth(l.points, null, 10, !!l.closed, (l as { straight?: string }).straight).pts, !!l.closed, (band?.stations ?? []).map((s) => [s.s, s.z] as [number, number]), l.style).lines,
   });
   // the Handbook's clip recorder (lib/handbook-clip.ts) finds the selected line's fit points on the page with this
   if (CAPTURE)
@@ -137,6 +140,14 @@ import { planFrame } from '../lib/snap-types';
         schedule();
       }
     });
+  });
+  // a sketch being dragged on its scan page moves here too
+  let followed = false; // it was drawn here on the last move: drawn once more when it leaves or is let go
+  $effect(() => {
+    const l = liveSketch();
+    const here = l?.spot?.view === `profile:${cave.run}` || !!placed.some((q) => q.sketch && q.sketch === l?.sketch.id);
+    if (here || followed) schedule();
+    followed = here;
   });
   $effect(() => {
     void cave.selected;
@@ -366,12 +377,12 @@ import { planFrame } from '../lib/snap-types';
 
     // scans placed on this band lie under everything the survey draws
     if (option('showScansProfile', true)) {
-      for (const sp of placed) {
+      for (const sp of liveScans(placed, `profile:${cave.run}`, liveSketch())) {
         // each scan's own look in this view (kept in the cave); a picked one is outlined
         const look = sp.look ?? SCAN_LOOK_DEFAULT;
         const img = look.clean ? cleanScan(sp.path, look.strength, c.text, schedule) : scanImage(sp.path, schedule);
         if (img) drawScan(g, img, sp, { ox, oy, scale }, look.opacity);
-        if (cave.picks.some((pk) => pk.kind === 'scan' && pk.id === scanRefId({ trip: sp.trip, view: `profile:${cave.run}`, path: piecePath(sp.path, sp.piece) }))) {
+        if (cave.picks.some((pk) => pk.kind === 'scan' && pk.id === placedRef(sp, `profile:${cave.run}`))) {
           const outline = placedOutline(sp);
           if (outline) drawScanOutline(g, outline, { ox, oy, scale }, c.accent);
         }
@@ -551,14 +562,15 @@ import { planFrame } from '../lib/snap-types';
       engine.log('info', 'draw', 'The brushes work on the Map (Top view). Drag through a passage there.');
       return;
     }
-    canvas.focus();
-    if (e.button === 0 && cave.run && waitingForPoint(`profile:${cave.run}`)) {
-      // Aligning a scan: this place is what the spot picked on the scan is.
+    if (e.button === 0 && place.ask && band) {
+      // a spot on a scan page is waiting for its station's name: the station pressed is it, and nothing else happens
       const r = canvas.getBoundingClientRect();
-      const w = toWorld(e.clientX - r.left, e.clientY - r.top);
-      givePoint(w[0], w[1]);
+      const [x, y] = [e.clientX - r.left, e.clientY - r.top];
+      const near = band.stations.map((st) => ({ label: st.label, at: toScreen(st.s, st.z) })).map((q) => ({ ...q, d: Math.hypot(q.at[0] - x, q.at[1] - y) })).sort((a, b) => a.d - b.d)[0];
+      if (near && near.d < 14) take(near.label);
       return;
     }
+    canvas.focus();
     if (e.pointerType === 'pen') {
       guard.pen(e);
       // A pen landing means anything a resting hand started was never a gesture.
@@ -772,7 +784,7 @@ import { planFrame } from '../lib/snap-types';
   function pickStation(e: MouseEvent) {
     const lines = editor.takeStack();
     // a click during Copy or Paste is a point for that command: it picks nothing under it (picking would end the Copy)
-    if (cave.tool || copyOp.on || pasteOp.on || !band || Math.hypot(e.clientX - pressedAt[0], e.clientY - pressedAt[1]) > 4) return;
+    if (cave.tool || copyOp.on || pasteOp.on || !band || Math.hypot(e.clientX - pressedAt[0], e.clientY - pressedAt[1]) > ((e as unknown as PointerEvent).pointerType === 'touch' ? 10 : 4)) return;
     const r = canvas.getBoundingClientRect();
     let best: { label: string } | null = null;
     let bestD = 11;
@@ -1000,7 +1012,7 @@ import { planFrame } from '../lib/snap-types';
   });
 </script>
 
-<div class="profile" bind:this={wrap}>
+<div class="profile" data-canvas bind:this={wrap}>
   <canvas
     bind:this={canvas}
     tabindex="0"
@@ -1051,9 +1063,10 @@ import { planFrame } from '../lib/snap-types';
       openContextMenu(e.clientX, e.clientY, lineItems('profile', similar, editWords));
     }}
   ></canvas>
-  <div class="bar" bind:clientHeight={barH}>
+  <!-- in the cave the iPad has the run, undo and fit in its own bars (PadCave) -->
+  <div class="bar strip corner" class:gone={padCave.on} class:pocket={phone.on} bind:clientHeight={barH}>
     <select bind:value={cave.run} aria-label="Run">
-      {#each runs as r}<option value={r.key}>{r.key} · {r.stations} stations · {formatLength(r.length, cave.units)}{r.tie ? ` · from ${r.tie}` : ''}</option>{/each}
+      {#each runs as r}<option value={r.key}>{phone.on ? `Run ${r.key}` : `${r.key} · ${r.stations} stations · ${formatLength(r.length, cave.units)}${r.tie ? ` · from ${r.tie}` : ''}`}</option>{/each}
     </select>
     {#if phone.on && !caveMode.on}
       <!-- the phone has no ribbon: the Profile tab's Show switches stay here (not in cave mode: only what drawing needs) -->
@@ -1074,10 +1087,15 @@ import { planFrame } from '../lib/snap-types';
 <style>
   .profile { position: relative; height: 100%; overflow: hidden; background: var(--panel-2); }
   canvas { position: absolute; inset: 0; display: block; touch-action: none; outline: none; }
-  .bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: 12px; width: fit-content; max-width: calc(100% - 16px); }
-  select, button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
+  .bar { position: absolute; top: 8px; left: 8px; right: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); font-size: var(--small, 12px); width: fit-content; max-width: calc(100% - 16px); }
+  select, button { font: inherit; padding: 3px 8px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel); color: var(--text); cursor: pointer; display: inline-grid; place-items: center; }
   select { max-width: 260px; }
   .show { display: flex; gap: 4px; align-items: center; color: var(--muted); }
   button:disabled { opacity: 0.4; cursor: default; }
-  .note { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; font-size: 12px; color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+  .bar.gone { display: none; }
+  /* the phone in the cave: the run alone, in the corner */
+  .bar.pocket { top: 0; left: 0; right: auto; padding: 0; border-width: 0 1px 1px 0; }
+  .bar.pocket > :global(:not(select)) { display: none; }
+  .bar.pocket select { min-height: 48px; padding: 0 12px; border: 0; font-size: 18px; }
+  .note { position: absolute; left: 8px; bottom: 8px; padding: 4px 8px; font-size: var(--small, 12px); color: var(--muted); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
 </style>

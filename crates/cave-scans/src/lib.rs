@@ -10,6 +10,10 @@ mod align;
 mod hidden;
 mod look;
 mod marks;
+mod mls;
+mod place;
+mod records;
+mod sketch;
 mod trim;
 mod trips;
 
@@ -23,6 +27,13 @@ pub use hidden::{
 };
 pub use look::{LOOK_MARK, Look, MIN_OPACITY, look, set_look};
 pub use marks::{MAX_MARKS, MAX_NOTE, completed, note, scan_id, set_complete, set_note};
+pub use mls::{Mls, folded, mls};
+pub use place::{Bend, Frames, Need, Spot, Standing, State, predicted, same_drawing, stand};
+pub use sketch::{
+    MAX_NAME, Names, Older, Pin, PinAt, Side, Sketch, SketchKind, Wall, add_sketch, moved,
+    remove_pin, remove_sketch, set_done, set_fit, set_kind, set_outline, set_pin, set_sketch_look,
+    set_turn, set_wall, sketch, sketches, sketches_on, tie_names,
+};
 pub use trim::{Outline, set_trim, simplify, trim, trim_id};
 pub use trips::{
     PageTrips, all_page_trips, hand_on, holder, holder_for, kept_pages, page_trips, pages_of_trip,
@@ -102,6 +113,8 @@ pub enum ScanError {
     BadView,
     /// A match names a station that is not in the cave.
     NoSuchStation,
+    /// There is no such sketch.
+    NoSuchSketch,
     /// The outline is not a closed shape with some area (three or more points, finite, on the scan).
     BadOutline,
     /// The path is empty, absolute, climbs out of the folder, or is otherwise not a plain relative path.
@@ -216,21 +229,12 @@ pub fn unlink(doc: &Document, trip: Id, path: &str) -> Result<Vec<Action>, ScanE
     let kept: Vec<String> = now.into_iter().filter(|p| *p != path).collect();
     let mut actions = write(trip, &kept);
     // A scan taken off the trip takes its placements (here) and trims (objects of their own, below), in every view, with it.
-    if let Some(e) = doc.entity(trip) {
-        let mut map = e.map(Field::TripScanAlign);
-        let before = map.len();
-        map.retain(|k, _| {
-            split_key(k).is_none_or(|(_, p)| split_piece(p).0 != path)
-                && !look::is_look_of(k, &path)
-        });
-        if map.len() != before {
-            actions.push(Action::Set {
-                id: trip,
-                field: Field::TripScanAlign,
-                value: Value::Map(map),
-            });
-        }
-    }
+    let have = records::kept_page(doc, trip, &path);
+    let mut map = have.clone();
+    map.retain(|k, _| {
+        split_key(k).is_none_or(|(_, p)| split_piece(p).0 != path) && !look::is_look_of(k, &path)
+    });
+    actions.extend(records::write(doc, trip, &have, &map));
     for id in trim::trims_of(doc, trip, &path) {
         actions.push(Action::Remove {
             id,

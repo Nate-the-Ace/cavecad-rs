@@ -50,13 +50,13 @@
 <style>
   .set summary { justify-content: space-between; min-height: var(--p-hit); }
   details[open] > summary :global(.chev) { transform: rotate(90deg); }
-  .status { min-height: var(--p-row); display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
+  .status { min-height: var(--p-row); display: flex; align-items: center; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--sq, 999px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-sizing: border-box; }
   .status.on { border-color: var(--accent); color: var(--text); }
   .status.warn { border-color: var(--warn); color: var(--warn); }
   .set .ref { flex: none; min-height: var(--p-hit); }
   .diag summary { min-height: var(--p-hit); }
   .fold { display: flex; flex-direction: column; gap: var(--p-gap); padding: 0 8px 8px; }
-  .log { height: 30vh; min-height: 48px; overflow: auto; margin: 0; font-size: 11px; background: var(--panel-2); padding: var(--p-pad); border-radius: var(--p-radius); white-space: pre-wrap; word-break: break-all; -webkit-user-select: text; user-select: text; touch-action: pan-y; }
+  .log { height: 30vh; min-height: 48px; overflow: auto; margin: 0; font-size: var(--small, 11px); background: var(--panel-2); padding: var(--p-pad); border-radius: var(--p-radius); white-space: pre-wrap; word-break: break-all; -webkit-user-select: text; user-select: text; touch-action: pan-y; }
   /* the calibration guide over the whole phone screen, until its Close guide */
   .calib { position: fixed; inset: 0; z-index: 60; background: var(--panel); padding: calc(env(safe-area-inset-top) + var(--p-pad)) var(--p-pad) calc(env(safe-area-inset-bottom) + var(--p-pad)); box-sizing: border-box; overflow: auto; }
   .calib :global(.guide) { border: 0; padding: 0; gap: var(--p-gap); }

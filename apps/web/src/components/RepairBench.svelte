@@ -8,6 +8,7 @@
   // sound steps between them. For the step in view: a plan of the cave as it was at that step (with what is staged
   // counted in) and each of its changes, with what is left of a damaged one, what is ready to go back in its place, and
   // the ways still open for it. Nothing here changes the cave until "Put back into the cave".
+  import { keeper } from '../lib/where';
   import { ChevronDown, ChevronLeft, ChevronRight } from '@lucide/svelte';
   import PlanPicture from './PlanPicture.svelte';
   import { cave } from '../lib/cave.svelte';
@@ -265,7 +266,7 @@
     {#if work}
     <div class="ways" aria-label="Ways to get changes back, surest first">
       <span class="way"><b>1</b> Another copy
-        <button onclick={() => void lookInKeptCopies()} disabled={!!repair.busy} title="The copies this browser keeps of the damaged cave: a change damaged in one may be whole in another">Look in kept copies</button>
+        <button onclick={() => void lookInKeptCopies()} disabled={!!repair.busy} title="The copies {keeper()} keeps of the damaged cave: a change damaged in one may be whole in another">Look in kept copies</button>
         <button onclick={() => picker?.click()} disabled={!!repair.busy} title="A backup, a file you sent someone, the copy on another computer: any CaveCAD file of this cave">Add a copy from a file…</button>
         {#if hasServerHistory()}<button onclick={() => void lookOnServer()} disabled={!!repair.busy} title="The server keeps every edit made to a cave it holds">Ask the server</button>{/if}
       </span>
@@ -378,35 +379,35 @@
 
 <style>
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); z-index: 60; }
-  .bench { position: fixed; z-index: 61; inset: 5vh 16px; max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; }
+  .bench { position: fixed; z-index: 61; inset: 5vh 16px; max-width: 980px; margin: 0 auto; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--sq, 10px); }
   /* nothing left to work on: only as tall as what it says */
   .bench.done { bottom: auto; }
   header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   h3 { margin: 0; font-size: 16px; }
-  .note { margin: 0; color: var(--muted); font-size: 12px; }
+  .note { margin: 0; color: var(--muted); font-size: var(--small, 12px); }
   .bench.plain { max-width: 640px; }
-  .sum { padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: 8px; }
+  .sum { padding: 10px 12px; border: 1px solid var(--line); border-left: 4px solid var(--warn); border-radius: var(--sq, 8px); }
   .sum.good { border-left-color: var(--accent); }
   .sum .head { margin: 0; font-size: 15px; font-weight: 700; }
-  .sum ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 2px; }
+  .sum ul { margin: 6px 0 0; padding-left: 18px; font-size: var(--fs, 13px); display: flex; flex-direction: column; gap: 2px; }
   .sum li.bad { color: var(--danger); }
   .lost { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
-  .lost h4 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--danger); }
+  .lost h4 { margin: 0; font-size: var(--small, 12px); text-transform: uppercase; letter-spacing: 0.05em; color: var(--danger); }
   .lost ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; max-height: 30vh; overflow: auto; }
-  .lost li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 13px; }
+  .lost li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 6px 10px; border: 1px solid var(--line); border-radius: var(--sq, 8px); font-size: var(--fs, 13px); }
   .lost .what { font-weight: 600; flex: 1 1 180px; }
-  .lost .reads { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; flex: 1 1 160px; }
+  .lost .reads { color: var(--muted); font-size: var(--small, 12px); overflow-wrap: anywhere; flex: 1 1 160px; }
   .have { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
-  .tell { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; font-size: 12px; }
+  .tell { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--sq, 8px); font-size: var(--small, 12px); }
   .tell p { margin: 0; flex: 1 1 280px; color: var(--muted); }
   .tell p b { color: var(--text); }
   .tell .good { color: var(--accent); font-weight: 600; }
-  .tell pre { flex: 1 1 100%; margin: 0; padding: 8px; max-height: 160px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; font-size: 11px; white-space: pre-wrap; }
+  .tell pre { flex: 1 1 100%; margin: 0; padding: 8px; max-height: 160px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: var(--sq, 6px); font-size: var(--small, 11px); white-space: pre-wrap; }
   .more { align-self: flex-start; border: 0; background: none; padding: 2px 0; color: var(--muted); }
   .more:hover { color: var(--text); }
-  .report { width: 100%; border-collapse: collapse; font-size: 12px; border: 1px solid var(--line); }
+  .report { width: 100%; border-collapse: collapse; font-size: var(--small, 12px); border: 1px solid var(--line); }
   .report th, .report td { padding: 3px 10px; text-align: left; vertical-align: baseline; border: 1px solid var(--line); }
-  .report th { font-size: 10px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
+  .report th { font-size: var(--small, 10px); font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
   .report td { font-weight: 600; }
   .report .n { text-align: right; font-variant-numeric: tabular-nums; width: 1%; white-space: nowrap; }
   .report td.bad { color: var(--danger); }
@@ -420,17 +421,17 @@
   .report tr.entry.staged .st { color: var(--accent); }
   .report .reads { color: var(--muted); }
   .working { color: var(--text); }
-  button { padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+  button { padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); color: var(--text); font: inherit; font-size: var(--small, 12px); cursor: pointer; }
   button:disabled { opacity: 0.5; cursor: default; }
-  .ways { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .ways { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: var(--small, 12px); padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--sq, 8px); }
   .way { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-  .way b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--panel-2); border: 1px solid var(--line); font-size: 11px; }
+  .way b { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--panel-2); border: 1px solid var(--line); font-size: var(--small, 11px); }
   .way.quiet { color: var(--muted); }
-  .said { margin: 0; padding: 0 0 0 16px; font-size: 12px; color: var(--muted); max-height: 64px; overflow: auto; }
+  .said { margin: 0; padding: 0 0 0 16px; font-size: var(--small, 12px); color: var(--muted); max-height: 64px; overflow: auto; }
   .said li:last-child { color: var(--text); }
   .work { flex: 1 1 0; min-height: 0; display: flex; gap: 12px; }
   .steps { flex: 0 0 250px; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 3px; }
-  .edge { font-size: 11px; color: var(--muted); padding: 4px 8px; border-left: 2px dashed var(--line); margin-left: 8px; }
+  .edge { font-size: var(--small, 11px); color: var(--muted); padding: 4px 8px; border-left: 2px dashed var(--line); margin-left: 8px; }
   .step { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: baseline; text-align: left; padding: 7px 8px; border-left-width: 3px; }
   .step.damaged { border-left-color: var(--danger); }
   .step.staged { border-left-color: var(--accent); }
@@ -444,12 +445,12 @@
   .nav { display: flex; align-items: center; gap: 10px; }
   .body { flex: 1 1 0; min-height: 0; overflow: auto; display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
   figure { margin: 0; flex: 0 1 260px; display: flex; flex-direction: column; gap: 6px; }
-  figcaption { font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
-  .key::before { content: ''; display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  figcaption { font-size: var(--small, 11px); color: var(--muted); display: flex; flex-direction: column; gap: 3px; }
+  .key::before { content: ''; display: inline-block; width: 14px; height: 4px; border-radius: var(--sq, 2px); margin-right: 6px; vertical-align: middle; }
   .key.hurt::before { background: var(--danger); }
   .key.after::before { background: var(--warn); }
   .changes { flex: 1 1 320px; min-width: 0; margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
-  .changes li { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+  .changes li { padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--sq, 8px); display: flex; flex-direction: column; gap: 5px; font-size: var(--small, 12px); }
   .changes li.damaged { border-color: var(--danger); }
   .changes li.staged { border-color: var(--accent); }
   .what { font-weight: 600; }
@@ -459,15 +460,15 @@
   .sure { color: var(--muted); flex: 1 1 200px; }
   .acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
   .type { display: inline-flex; gap: 4px; }
-  .type input { min-width: 0; width: 160px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; }
+  .type input { min-width: 0; width: 160px; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--bg); color: var(--text); font: inherit; font-size: var(--small, 12px); }
   .err { color: var(--danger); }
-  .keep { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 12px; color: var(--muted); padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; }
+  .keep { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: var(--small, 12px); color: var(--muted); padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--sq, 8px); }
   .keep span { flex: 1 1 300px; }
   .keep b { color: var(--text); }
   .keep .ask { color: var(--text); }
   .danger { border-color: var(--danger); color: var(--danger); }
   footer { display: flex; align-items: center; gap: 8px; }
-  .tally { flex: 1; font-size: 12px; color: var(--muted); }
+  .tally { flex: 1; font-size: var(--small, 12px); color: var(--muted); }
   footer button { min-height: 34px; padding: 0 14px; }
   .go { background: var(--accent); border-color: var(--accent); color: var(--on-accent, #fff); font-weight: 600; }
   @media (max-width: 700px) {

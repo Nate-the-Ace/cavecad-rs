@@ -63,6 +63,14 @@ export function onActiveChange(s: TabState, ctx: Ctx, o: { from: string; to: str
   return [{ active: o.to && o.hasTab ? PANEL_PREFIX + o.to : s.before, before: s.before }, ctx];
 }
 
+/** The things a panel picks as part of its own work: picking them there leaves the panel's own tab in front (their
+ *  settings are the tab beside it). A page clicked in Scans is turned to, and Next, Turn and Page complete stay at hand. */
+const OWN: Record<string, readonly string[]> = { scans: ['scanpage'] };
+
+/** Whether a pick of these kinds leaves the tab in front where it is. */
+export const keepsPanelTab = (active: string, kinds: readonly string[]): boolean =>
+  active.startsWith(PANEL_PREFIX) && kinds.length > 0 && kinds.every((k) => OWN[active.slice(PANEL_PREFIX.length)]?.includes(k));
+
 /** A command or pick took over (or one gave way to another): its tab comes to the front. The tab that was in front is
  *  where its end goes back to; a change from one to another with the context tab still in front keeps that. */
 export function onContextStart(s: TabState, ctx: Ctx, wasOn: boolean): [TabState, Ctx] {

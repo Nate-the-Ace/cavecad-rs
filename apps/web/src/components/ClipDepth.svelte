@@ -250,11 +250,11 @@
 <style>
   .dp { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
   .dp.live { pointer-events: auto; cursor: crosshair; }
-  .scale { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; justify-content: space-between; height: 40%; padding: 4px 4px 4px 14px; font-size: 11px; color: #fff; background: linear-gradient(#fde725, #35b779, #31688e, #440154) left / 8px 100% no-repeat; text-shadow: 0 1px 2px #000; }
+  .scale { position: absolute; left: 6px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; justify-content: space-between; height: 40%; padding: 4px 4px 4px 14px; font-size: var(--small, 11px); color: #fff; background: linear-gradient(#fde725, #35b779, #31688e, #440154) left / 8px 100% no-repeat; text-shadow: 0 1px 2px #000; }
   .sw { position: absolute; right: 100px; bottom: 44px; z-index: 2; display: flex; gap: 6px; }
-  .sw button { min-height: 32px; padding: 0 10px; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.6); background: rgba(0, 0, 0, 0.45); color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+  .sw button { min-height: 32px; padding: 0 10px; border-radius: var(--sq, 16px); border: 1px solid rgba(255, 255, 255, 0.6); background: rgba(0, 0, 0, 0.45); color: #fff; font: inherit; font-size: var(--small, 12px); cursor: pointer; }
   .sw button.on { background: #2563eb; border-color: #2563eb; }
-  .line { position: absolute; left: 8px; right: 8px; bottom: 82px; z-index: 2; padding: 6px 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 13px; }
+  .line { position: absolute; left: 8px; right: 8px; bottom: 82px; z-index: 2; padding: 6px 10px; border-radius: var(--sq, 8px); background: rgba(0, 0, 0, 0.6); color: #fff; font-size: var(--fs, 13px); }
   .link { border: 0; background: none; color: #9ec5ff; font: inherit; cursor: pointer; padding: 0; text-decoration: underline; }
   .save { display: flex; gap: 6px; margin-top: 6px; }
   .save input { flex: 1; min-height: 32px; font: inherit; }

@@ -7,6 +7,7 @@
   import { runBetween } from '../lib/pick-run';
   import { room } from '../lib/room.svelte';
   import { osOf, revealLabel } from '../lib/scan-location';
+  import { isMobile } from '../lib/deliver-file';
   import { addScans, revealReal, scans } from '../lib/scans.svelte';
   import { deleteFolders, folderLines, scanFoldersWindow, takeOut } from '../lib/scan-folders.svelte';
   import { isDesktop } from '../lib/desktop';
@@ -82,7 +83,7 @@
       </div>
       {#if scans.message}<div class="msg" role="status">{scans.message}</div>{/if}
       <footer>
-        <button disabled={watcher || busy} onclick={() => void addScans()}><ImagePlus size={14} /> Add folder…</button>
+        <button disabled={watcher || busy} onclick={() => void addScans()}><ImagePlus size={14} /> {isMobile() ? 'Add scans…' : 'Add folder…'}</button>
         <span class="grow"></span>
         <button disabled={watcher || busy || !picked.length || picked.some((l) => !l.path)} title={back ? 'Shows these folders in Scans again' : 'Takes these folders out of Scans for everyone. No file is deleted, and new pictures in them stay out too.'} onclick={() => takeOut(picked.map((l) => l.path), !back)}>{#if back}<CirclePlus size={14} /> Show in Scans{:else}<CircleMinus size={14} /> Remove from Scans{/if}</button>
         <button class="danger" disabled={watcher || busy || !picked.some((l) => l.pages.length)} onclick={() => void remove()}><Trash2 size={14} /> Delete…</button>

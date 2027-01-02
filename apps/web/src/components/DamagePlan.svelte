@@ -59,15 +59,15 @@
 
 <style>
   .plan { margin: 0; flex: 0 1 200px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-  figcaption { font-size: 11px; color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
+  figcaption { font-size: var(--small, 11px); color: var(--muted); display: flex; flex-direction: column; gap: 4px; }
   .key { font-weight: 600; }
-  .key::before { content: ''; display: inline-block; width: 14px; height: 4px; border-radius: 2px; margin-right: 6px; vertical-align: middle; }
+  .key::before { content: ''; display: inline-block; width: 14px; height: 4px; border-radius: var(--sq, 2px); margin-right: 6px; vertical-align: middle; }
   .key.hurt { color: var(--danger); stroke: none; }
   .key.hurt::before { background: var(--danger); }
   .key.after { color: var(--warn); stroke: none; }
   .key.after::before { background: var(--warn); }
   .key.gone { color: var(--muted); }
   .key.gone::before { background: var(--muted); }
-  .quiet { margin: 0; font-size: 12px; color: var(--muted); white-space: normal; overflow: visible; }
+  .quiet { margin: 0; font-size: var(--small, 12px); color: var(--muted); white-space: normal; overflow: visible; }
   .says { white-space: normal; }
 </style>

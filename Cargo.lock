@@ -180,6 +180,7 @@ dependencies = [
  "cave-id",
  "cave-pattern",
  "cave-photo",
+ "cave-scans",
  "cave-survey",
  "cave-team",
  "cave-voice",
@@ -370,6 +371,7 @@ dependencies = [
  "cave-dxf",
  "cave-fixture",
  "cave-id",
+ "cave-survey",
  "serde",
  "serde_json",
 ]

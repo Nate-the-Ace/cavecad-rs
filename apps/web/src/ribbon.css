@@ -1,0 +1,117 @@
+/* The ribbon's look (docs/superpowers/specs/2026-12-31-desktop-look-design.md): every tab, group and control in it, in one
+   place. Loaded by main.ts; everything hangs on `.rib`, the ribbon's own box (components/Ribbon.svelte), so nothing here
+   reaches a panel or the phone; `:where(:not(.tabs))` keeps it out of the user window, which opens from the tab row. A component drawn in the ribbon uses these classes and keeps only its own widths:
+     .tool   a button the height of the group, icon over word      .tools  a run of them
+     .col    two rows of controls (.row), a line between them      .grid   the same two rows, filled down then across
+     .btn    a control one row high, icon then word                .ib     the same with an icon alone
+     label.row / .chk with a tick box in it: a cell that is lit when on (the tick box itself is unseen, and still works)
+   What is on is solid accent. `:root.nowords` (Settings > Display > Button text) hides the word of whatever has an icon. */
+
+.rib { background: var(--panel); font-size: var(--fs); }
+
+/* ---- tabs: cells on a strip a step back; the open one is the ribbon's own colour with no line under it ---- */
+.rib > .tabs { display: flex; align-items: stretch; height: var(--tabs-h); padding: 0 8px 0 0; background: var(--bg); box-shadow: inset 0 -1px 0 var(--line); }
+.rib > .tabs > button { padding: 0 18px; border: 0; border-right: 1px solid var(--line); background: none; color: var(--muted); font-size: calc(var(--fs) + 2px); font-weight: 600; white-space: nowrap; cursor: pointer; box-shadow: inset 0 -1px 0 var(--line); }
+.rib > .tabs > button:hover { background: var(--panel-2); }
+.rib > .tabs > button.ctx { color: var(--accent); }
+.rib > .tabs > button.on { background: var(--panel); color: var(--text-strong); box-shadow: inset 0 3px 0 var(--accent); }
+
+/* ---- groups ---- */
+.rib > .bar { position: relative; display: flex; box-sizing: border-box; height: var(--ribbon-h); overflow: hidden; }
+.rib > :where(:not(.tabs)) section { display: flex; flex-direction: column; flex: none; box-sizing: border-box; height: 100%; border-right: 1px solid var(--line); }
+.rib > :where(:not(.tabs)) .btns { display: flex; align-items: stretch; justify-content: center; height: var(--ribbon-body); overflow: hidden; }
+.rib > :where(:not(.tabs)) .btns > :not(.tool) { flex: none; }
+.rib > :where(:not(.tabs)) .gname { overflow: hidden; text-overflow: ellipsis; height: var(--ribbon-name); line-height: var(--ribbon-name); padding: 0 8px; font-size: 13px; text-align: center; color: var(--muted); white-space: nowrap; }
+.rib > :where(:not(.tabs)) .measure { position: absolute; left: 0; top: 0; display: flex; visibility: hidden; pointer-events: none; white-space: nowrap; height: 100%; }
+
+/* ---- a button the height of the group ---- */
+.rib > :where(:not(.tabs)) .tools, .rib > :where(:not(.tabs)) .home, .rib > :where(:not(.tabs)) .acts, .rib > :where(:not(.tabs)) .ovl { display: flex; align-items: stretch; height: var(--ribbon-body); }
+.rib > :where(:not(.tabs)) .tool { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 62px; height: var(--ribbon-body); box-sizing: border-box; overflow: hidden; padding: 0 10px; background: none; border: 0; border-radius: 0; color: var(--text); font: inherit; font-size: var(--fs); font-weight: 500; white-space: nowrap; cursor: pointer; }
+.rib > :where(:not(.tabs)) .btns .tool + .tool, .rib > :where(:not(.tabs)) .btns > * + .tool, .rib > :where(:not(.tabs)) .btns > .tool + *, .rib > :where(:not(.tabs)) .home > .tool + *, .rib > :where(:not(.tabs)) .acts > * + *, .rib > :where(:not(.tabs)) .ovl > * + * { border-left: 1px solid var(--line); }
+.rib > :where(:not(.tabs)) .tool > span:not(.ico) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.rib > :where(:not(.tabs)) .tool > .lucide-icon, .rib > :where(:not(.tabs)) .tool .ico { flex: none; }
+
+/* ---- two rows of controls ---- */
+.rib > :where(:not(.tabs)) .col, .rib > :where(:not(.tabs)) .cut, .rib > :where(:not(.tabs)) .slots, .rib > :where(:not(.tabs)) .opts, .rib > :where(:not(.tabs)) .scale { display: flex; flex-direction: column; justify-content: flex-start; gap: 1px; box-sizing: border-box; height: var(--ribbon-body); overflow: hidden; font-size: var(--fs); background: linear-gradient(var(--line), var(--line)) 0 var(--row) / 100% 1px no-repeat; }
+.rib > :where(:not(.tabs)) .row { display: flex; align-items: stretch; box-sizing: border-box; height: var(--row); color: var(--text); font-size: var(--fs); line-height: 1; white-space: nowrap; }
+.rib > :where(:not(.tabs)) .row > * { flex: none; }
+.rib > :where(:not(.tabs)) .row > *:not(:last-child) { border-right: 1px solid var(--line); }
+.rib > :where(:not(.tabs)) .row > :is(select, .btn, .name, .snap):only-child, .rib > :where(:not(.tabs)) .row > .snap > button { flex: 1 1 auto; }
+.rib > :where(:not(.tabs)) .row > .row { height: auto; }
+.rib > :where(:not(.tabs)) .row > :is(.lbl, .muted, .label, .tag, span:not(.seg, .undo, .snap, .field)) { display: inline-flex; align-items: center; }
+.rib > :where(:not(.tabs)) .lbl, .rib > :where(:not(.tabs)) .lb { padding: 0 8px; color: var(--muted); }
+.rib > :where(:not(.tabs)) .btns .grid { display: grid; grid-template-rows: var(--row) var(--row); grid-auto-flow: column; gap: 1px 0; align-content: start; box-sizing: border-box; height: var(--ribbon-body); font-size: var(--fs); background: linear-gradient(var(--line), var(--line)) 0 var(--row) / 100% 1px no-repeat; }
+.rib > :where(:not(.tabs)) .btns .grid > * { border-right: 1px solid var(--line); }
+/* a name before the list or field it is for */
+.rib > :where(:not(.tabs)) label.row:has(> :is(select, input:not([type='checkbox']))) { align-items: center; padding-left: 8px; }
+.rib > :where(:not(.tabs)) label.row > select { flex: 1 1 auto; margin-left: 8px; }
+.rib > :where(:not(.tabs)) label.row > span:first-child:not(.lbl) { padding: 0; border-right: 0; color: var(--muted); }
+/* one row on its own is as tall as the group, not half of it: Undo and Redo */
+.rib > :where(:not(.tabs)) .col:has(> .undo:only-child), .rib > :where(:not(.tabs)) .undo { height: var(--ribbon-body); background: none; }
+.rib > :where(:not(.tabs)) .undo { display: flex; align-items: stretch; }
+.rib > :where(:not(.tabs)) .undo > button { width: 44px; height: 100%; padding: 0; border-right: 1px solid var(--line); }
+.rib > :where(:not(.tabs)) .undo > button:last-child { border-right: 0; }
+
+/* ---- controls one row high ---- */
+.rib > :where(:not(.tabs)) :is(.btn, .ib, .small, .mini, .slot, .snap > button, .undo > button, .seg > button) { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; min-height: 0; border: 0; border-radius: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs); font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; }
+.rib > :where(:not(.tabs)) :is(.btn, .small, .mini, .slot, .snap > button) { height: var(--row); padding: 0 10px; }
+.rib > :where(:not(.tabs)) :is(.ib, .small.ico) { width: 34px; height: var(--row); padding: 0; }
+.rib > :where(:not(.tabs)) .row > .btn:only-child { justify-content: flex-start; }
+.rib > :where(:not(.tabs)) .seg { display: inline-flex; align-items: stretch; height: var(--row); border: 0; border-radius: 0; overflow: hidden; }
+.rib > :where(:not(.tabs)) .seg > button { min-width: 26px; padding: 0 9px; border-right: 1px solid var(--line); }
+.rib > :where(:not(.tabs)) .row > .seg:last-child > button:last-child { border-right: 0; }
+.rib > :where(:not(.tabs)) :is(select, input:not([type='checkbox'], [type='range'], [type='color'], [type='radio'])) { box-sizing: border-box; height: var(--row); margin: 0; padding: 0 8px; border: 0; border-radius: 0; background: var(--field); color: var(--text); font: inherit; font-size: var(--fs); line-height: 1; }
+.rib > :where(:not(.tabs)) select { cursor: pointer; }
+.rib > :where(:not(.tabs)) input[type='range'] { align-self: center; width: 96px; margin: 0 8px; accent-color: var(--accent); }
+.rib > :where(:not(.tabs)) input[type='color'] { -webkit-appearance: none; appearance: none; align-self: center; width: 34px; height: var(--row); margin: 0; padding: 0; border: 0; border-radius: 0; background: none; cursor: pointer; }
+.rib > :where(:not(.tabs)) input[type='color']::-webkit-color-swatch-wrapper { padding: 0; }
+.rib > :where(:not(.tabs)) input[type='color']::-webkit-color-swatch { border: 0; border-radius: 0; }
+
+/* a length: its name, the number, the unit, flush */
+.rib > :where(:not(.tabs)) .field { display: flex; align-items: stretch; gap: 0; height: var(--row); font-size: var(--fs); }
+.rib > :where(:not(.tabs)) .field > label { display: inline-flex; align-items: center; flex: 1 1 auto; padding: 0 8px; color: var(--muted); }
+.rib > :where(:not(.tabs)) .field input { width: 5.4em; font-size: var(--fs-num); font-weight: 600; font-variant-numeric: tabular-nums; }
+.rib > :where(:not(.tabs)) .field .unit { display: inline-flex; align-items: center; padding: 0 8px 0 0; background: var(--field); }
+/* what is picked, in words (components/PickWhat.svelte, which the phone draws too) */
+.rib > :where(:not(.tabs)) .col.info { padding: 0 10px; gap: 1px; background: none; font-size: var(--fs); }
+.rib > :where(:not(.tabs)) .col.info > .row { align-items: center; gap: 8px; height: var(--row); }
+.rib > :where(:not(.tabs)) .col.info > .row > * { border-right: 0; }
+.rib > :where(:not(.tabs)) .col.info .tag { height: 18px; border-radius: 0; }
+.rib > :where(:not(.tabs)) .team.compact { max-height: var(--ribbon-body); }
+
+/* a tick box is a cell that lights */
+.rib > :where(:not(.tabs)) :is(label.row, .chk, .toggle):has(> input[type='checkbox']) { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box; height: var(--row); padding: 0 10px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.rib > :where(:not(.tabs)) :is(label.row, .chk, .toggle) > input[type='checkbox'] { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.rib > :where(:not(.tabs)) :is(label.row, .chk, .toggle):has(> input:checked) { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.rib > :where(:not(.tabs)) :is(label.row, .chk, .toggle):has(> input:indeterminate) { box-shadow: inset 0 0 0 2px var(--accent); }
+.rib > :where(:not(.tabs)) :is(label.row, .chk, .toggle):has(> input:disabled) { opacity: 0.45; cursor: default; }
+
+/* ---- states ---- */
+.rib > :where(:not(.tabs)) :is(.tool, .btn, .ib, .small, .mini, .slot, .snap > button, .undo > button, .seg > button):hover:not(:disabled), .rib > :where(:not(.tabs)) label.row:has(> input[type='checkbox']:not(:checked, :disabled)):hover { background: var(--panel-2); }
+.rib > :where(:not(.tabs)) :is(.tool, .btn, .ib, .small, .mini, .slot, .snap > button, .undo > button):disabled { opacity: 0.4; cursor: default; }
+.rib > :where(:not(.tabs)) :is(.tool, .btn, .ib, .small, .slot, .snap > button, .seg > button):is(.on, .pressed, .sel, [aria-pressed='true']), .rib > :where(:not(.tabs)) .tool:active:not(:disabled) { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.rib > :where(:not(.tabs)) :is(.tool, .btn, .small, .slot, .seg > button):is(.on, .pressed, .sel, [aria-pressed='true']):hover:not(:disabled) { background: var(--accent); }
+/* two that are on side by side keep a line between them */
+.rib > :where(:not(.tabs)) .tool.pressed + .tool.pressed, .rib > :where(:not(.tabs)) .btns .grid > :has(> input:checked) { border-color: var(--panel); }
+.rib > :where(:not(.tabs)) :is(.tool, .btn, .ib, .small, .seg):is(.mixed) { box-shadow: inset 0 0 0 2px var(--accent); }
+.rib > :where(:not(.tabs)) :is(button, select, input):focus-visible, .rib > :where(:not(.tabs)) :is(label.row, .chk, .toggle):has(> input:focus-visible) { outline: 2px solid var(--text-strong); outline-offset: -2px; }
+
+/* ---- a folded group's popup, and the menus that open from the ribbon ---- */
+.rib :is(.more, .panelsmenu, .formats) { position: fixed; z-index: 101; box-sizing: border-box; max-height: 70vh; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 0; box-shadow: 0 8px 24px rgb(0 0 0 / 0.35); }
+.rib .more h4 { margin: 0; padding: 5px 10px 4px; font-size: 13px; font-weight: 500; color: var(--muted); background: var(--bg); }
+.rib .more .grid, .rib .more .tools { display: grid; grid-template-columns: 1fr 1fr; grid-column: 1 / -1; gap: 1px; height: auto; background: var(--line); }
+.rib .more .grid .grid { display: flex; flex-wrap: wrap; }
+.rib .more .grid .grid > * { flex: 1 1 auto; border-right: 0; }
+.rib .more .grid .grid > :not(:has(> input:checked)) { background: var(--panel); }
+.rib .more .grid > div:not(.tools) { grid-column: 1 / -1; background-color: var(--panel); }
+.rib .more .tool { flex-direction: row; justify-content: flex-start; gap: 8px; min-width: 0; height: calc(var(--row) + 6px); padding: 0 12px; background: var(--panel); text-align: left; border: 0; }
+.rib .more .tool:hover:not(:disabled) { background: var(--panel-2); }
+.rib .more .tool:is(.pressed, [aria-pressed='true']) { background: var(--accent); }
+.rib :is(.panelsmenu, .formats) button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: calc(var(--row) + 2px); padding: 0 12px; background: none; border: 0; border-radius: 0; color: var(--text); font: inherit; font-size: calc(var(--fs) + 1px); text-align: left; cursor: pointer; }
+.rib :is(.panelsmenu, .formats) button + button { border-top: 1px solid var(--line); }
+.rib :is(.panelsmenu, .formats) button:hover { background: var(--accent-bg); }
+
+/* ---- button text off: buttons close up round their icons, which keep their size ---- */
+:root.nowords .rib > :where(:not(.tabs)) .btns .tool:has(.lucide-icon) { min-width: 38px; padding: 0 8px; }
+:root.nowords .rib > :where(:not(.tabs)) .btns .tool:has(.lucide-icon) > span:not(.ico) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:root.nowords .rib > :where(:not(.tabs)) .btns :is(.btn, .snap > button):has(.lucide-icon) { gap: 0; padding: 0 9px; font-size: 0; }

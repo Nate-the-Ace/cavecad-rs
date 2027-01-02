@@ -52,6 +52,14 @@ impl Entity {
             .unwrap_or_else(|| f.default_value())
     }
 
+    /// A text field without copying it (empty when unset or not text): for a pass over many entities.
+    pub fn text_ref(&self, f: Field) -> &str {
+        match self.fields.get(&f).map(|v| &v.value) {
+            Some(Value::Text(s)) => s,
+            _ => "",
+        }
+    }
+
     /// Text field (empty if unset).
     pub fn text(&self, f: Field) -> String {
         match self.get(f) {

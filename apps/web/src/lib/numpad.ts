@@ -15,13 +15,15 @@ export interface NumpadOptions {
   integer?: boolean;
   /** What the keyboard's Enter key says, when Enter does something in this field. */
   enter?: 'next' | 'done';
+  /** The screen has a number pad of its own (the iPad's Notebook): no system keyboard and no extra keys. */
+  own?: boolean;
   /** Extra keys on touch screens; each one puts its text in the field (pressing it again clears it). */
   keys?: string[];
 }
 
 /** The attributes a number field gets. */
 export function numpadAttrs(o: NumpadOptions = {}): Record<string, string> {
-  const a: Record<string, string> = { inputmode: o.integer ? 'numeric' : 'decimal' };
+  const a: Record<string, string> = { inputmode: o.own ? 'none' : o.integer ? 'numeric' : 'decimal' };
   if (o.enter) a.enterkeyhint = o.enter;
   return a;
 }
@@ -46,7 +48,7 @@ export function keyText(current: string, key: string): string {
 
 /** The touch keys a field shows (none with a mouse). */
 export function touchKeys(o: NumpadOptions, coarse: boolean): string[] {
-  if (!coarse) return [];
+  if (!coarse || o.own) return [];
   return [...(o.signed ? ['±'] : []), ...(o.keys ?? [])];
 }
 

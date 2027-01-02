@@ -1,0 +1,103 @@
+/* The desktop's panels in its look (docs/superpowers/specs/2026-12-31-desktop-look-design.md): every rule hangs on
+   `:root.desk .workspace`, so the phone and the in-cave screen, which show some of these panels too, never have them.
+   Not the Scans panel, which has a redesign of its own. */
+
+/* ---- a button, list or field nothing else has dressed: never the browser's own grey.
+   Weightless on purpose: any rule of a component's own wins ---- */
+:where(:root.desk .workspace) :where(button, select, input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), textarea) { border: 1px solid var(--line); border-radius: 0; background: var(--panel-2); color: var(--text); font: inherit; }
+:where(:root.desk .workspace) :where(button) { cursor: pointer; }
+
+/* ---- words between the controls of a bar, and its groups ---- */
+:root.desk .workspace .strip > :is(span, b, strong, .count, .where, .sync, .msg, .crumb):not(.grow, .spacer, .pin) { align-self: center; padding: 0 10px; font-size: var(--fs); }
+:root.desk .workspace .strip :is(.chips, .undo) { display: flex; flex-wrap: wrap; gap: 0; }
+:root.desk .workspace .strip .chip .n { font-size: inherit; font-weight: 400; }
+:root.desk .workspace .strip .chip.on .n { color: inherit; }
+:root.desk .workspace .strip input[type='search'], :root.desk .workspace .strip .filter { flex: 1 1 150px; width: auto; }
+:root.desk .workspace .strip label { display: flex; align-items: center; gap: 8px; padding-left: 10px; color: var(--muted); font-size: var(--fs); }
+:root.desk .workspace .strip label input { border-left: 1px solid var(--line); }
+:root.desk .workspace .strip.low { border-top: 1px solid var(--line); border-bottom: 0; }
+
+/* ---- tables ---- */
+:root.desk .workspace .panel table { font-size: var(--fs); }
+:root.desk .workspace .panel th { box-sizing: border-box; height: var(--row); padding: 0 8px; border-bottom: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: 13px; font-weight: 500; white-space: nowrap; }
+:root.desk .workspace .panel td { box-sizing: border-box; height: calc(var(--row) + 2px); padding: 0 8px; }
+:root.desk .workspace .panel td :is(select, input:not([type='checkbox'])) { height: calc(var(--row) + 1px); box-sizing: border-box; font-size: var(--fs); }
+
+/* the Notebook: a cell is its field, with no box in it */
+:root.desk .workspace .panel .tripchip { display: flex; }
+:root.desk .workspace .panel .tripchip > .chipbtn { font-size: calc(var(--fs) + 1px); font-weight: 600; }
+:root.desk .workspace .panel .triplist { min-width: 260px; margin: 0; padding: 0; }
+:root.desk .workspace .panel .triplist button { width: 100%; height: auto; min-height: calc(var(--row) + 2px); padding: 0 12px; justify-content: flex-start; border: 0; border-bottom: 1px solid var(--line); }
+:root.desk .workspace .panel .triplist button.picked { background: var(--accent-bg); color: var(--text-strong); box-shadow: var(--lit); }
+:root.desk .workspace .panel .triplist hr { margin: 0; }
+:root.desk .workspace .panel .totals { padding: 5px 10px; font-size: var(--fs); }
+:root.desk .workspace .panel :is(tr.station, tr.shot) td { padding: 0; border-bottom: 1px solid var(--line); }
+:root.desk .workspace .panel tr.station td { border-top: 0; }
+:root.desk .workspace .panel :is(tr.station, tr.shot) td + td { border-left: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+:root.desk .workspace .panel table :is(tr.station, tr.shot) td > input { display: block; width: 100%; min-width: 4.4em; height: calc(var(--row) + 1px); padding: 0 8px; border: 0; background: none; font-size: var(--fs-num); font-variant-numeric: tabular-nums; }
+:root.desk .workspace .panel tr.station td.st { white-space: nowrap; }
+:root.desk .workspace .panel table tr.station td.st > input { display: inline-block; width: 84px; font-weight: 700; }
+:root.desk .workspace .panel :is(tr.station, tr.shot) td > input:is(:hover, :focus) { background: var(--field); }
+:root.desk .workspace .panel :is(tr.station, tr.shot) td > input:focus { outline: 2px solid var(--accent); outline-offset: -2px; }
+:root.desk .workspace .panel :is(tr.station, tr.shot) td:is(.total, .ro), :root.desk .workspace .panel :is(tr.station, tr.shot) td > .ro { padding: 0 8px; font-size: var(--fs-num); font-variant-numeric: tabular-nums; }
+:root.desk .workspace .panel tr.shot.bad td > input { color: var(--warn); }
+:root.desk .workspace .panel tr.gap td { height: 10px; }
+:root.desk .workspace .panel :is(td, th).num { text-align: right; }
+:root.desk .workspace .panel .closures { gap: 0; padding: 0; }
+:root.desk .workspace .panel .closure { min-height: var(--row); padding: 0 10px; border-width: 0 1px 1px 0; font-size: var(--fs); }
+:root.desk .workspace .panel td > button.icon { display: grid; place-items: center; width: var(--row); height: var(--row); border: 0; background: none; }
+
+/* Stations, Cavers */
+:root.desk .workspace .panel tr.sel td, :root.desk .workspace .panel tr.on td { background: var(--accent-bg); }
+:root.desk .workspace .panel td .badge { padding: 0 6px; border-radius: 0; font-size: 13px; line-height: 18px; }
+:root.desk .workspace .panel td > select { width: 100%; border: 0; border-left: 1px solid var(--line); background: none; }
+:root.desk .workspace .panel td:has(> select) { padding: 0; }
+:root.desk .workspace .panel td:has(> input:not([type='checkbox'])) { padding: 0; border-left: 1px solid color-mix(in srgb, var(--line) 55%, transparent); }
+:root.desk .workspace .panel td > input:not([type='checkbox']) { width: 100%; min-width: 120px; padding: 0 8px; border: 0; background: none; }
+:root.desk .workspace .panel td > input:not([type='checkbox']):focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--field); }
+
+/* Layers */
+:root.desk .workspace .panel .tbl :is(th, td) { padding: 0 3px; }
+:root.desk .workspace .panel .tbl :is(th, td).n { padding-left: 8px; }
+:root.desk .workspace .panel .tbl td { font-size: var(--fs); }
+:root.desk .workspace .panel .tbl :is(.tg, .lt, .sw) { border-radius: 0; }
+:root.desk .workspace .panel > .foot { padding: 3px 10px; font-size: 13px; background: var(--bg); }
+
+/* Symbols */
+:root.desk .workspace .panel .bar:has(> .standard) { gap: 0; padding: 0; }
+:root.desk .workspace .panel .bar > input[type='search'] { height: calc(var(--row) + 4px); padding: 0 10px; border: 0; border-bottom: 1px solid var(--line); background: var(--field); font-size: var(--fs); }
+:root.desk .workspace .panel .standard { gap: 0; border-bottom: 1px solid var(--line); }
+:root.desk .workspace .panel .standard button { height: calc(var(--row) + 2px); border: 0; font-size: var(--fs); }
+:root.desk .workspace .panel .standard button + button { border-left: 1px solid var(--line); }
+:root.desk .workspace .panel :is(.standard, .layout) button.on { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+:root.desk .workspace .panel .view { padding-right: 10px; }
+:root.desk .workspace .panel .layout { gap: 0; }
+:root.desk .workspace .panel .layout button { width: calc(var(--row) + 6px); height: calc(var(--row) + 2px); border-width: 0 1px 0 0; }
+:root.desk .workspace .panel h3, :root.desk .workspace .panel h3 .head { font-size: 13px; letter-spacing: 0; text-transform: none; }
+:root.desk .workspace .panel h3 .head { height: var(--row); border: 0; background: none; }
+:root.desk .workspace .panel .tile.armed { background: var(--accent); color: var(--on-accent); }
+:root.desk .workspace .panel .tile.armed :is(canvas, small) { color: inherit; }
+
+/* Patterns, and Device Capture's sections: tabs that join the page under them */
+:root.desk .workspace .panel > .tabs, :root.desk .workspace .panel .tabs[role='tablist'] { display: flex; gap: 0; border: 0; background: var(--bg); box-shadow: inset 0 -1px 0 var(--line); }
+:root.desk .workspace .panel .tabs[role='tablist'] > button { flex: 1; height: calc(var(--row) + 6px); min-height: 0; padding: 0 12px; border: 0; border-right: 1px solid var(--line); border-radius: 0; background: none; color: var(--muted); box-shadow: inset 0 -1px 0 var(--line); font-size: calc(var(--fs) + 1px); font-weight: 600; }
+:root.desk .workspace .panel .tabs[role='tablist'] > button:is(.on, [aria-selected='true']) { background: var(--panel); color: var(--text-strong); box-shadow: inset 0 2px 0 var(--accent); }
+:root.desk .workspace .panel .group { font-size: 13px; letter-spacing: 0; text-transform: none; }
+:root.desk .workspace .panel .item.on { border-color: transparent; box-shadow: var(--lit); }
+:root.desk .workspace .panel .body > .list > .new { justify-content: center; min-height: calc(var(--row) + 2px); font-weight: 600; }
+
+/* Rooms, Chat, Handbook */
+:root.desk .workspace .panel .rooms { gap: 0; padding: 0; }
+:root.desk .workspace .panel .rooms > .head { margin: 0; padding: 4px 10px; border-bottom: 1px solid var(--line); background: var(--bg); }
+:root.desk .workspace .panel .room { min-height: calc(var(--row) + 4px); padding: 0 10px; border-bottom: 1px solid var(--line); }
+:root.desk .workspace .panel .room.sel { color: var(--text-strong); box-shadow: var(--lit); }
+:root.desk .workspace .hb .side h4 { font-size: 13px; text-transform: none; }
+:root.desk .workspace .hb .item { min-height: var(--row); border: 0; }
+
+/* the Map's status and its view menu's button: on the canvas's own edges */
+:root.desk .workspace .vp > .bar { top: 0; left: 0; padding: 4px 10px; border-width: 0 1px 1px 0; border-radius: 0; font-size: var(--fs); }
+:root.desk .workspace .vp .cubemenu > button { width: var(--row); height: var(--row); border-radius: 0; }
+
+/* the Sheet's lists: as wide as their words, while there is room */
+:root.desk .workspace .strip .inline { gap: 0; }
+:root.desk .workspace .strip .inline select { max-width: 170px; }

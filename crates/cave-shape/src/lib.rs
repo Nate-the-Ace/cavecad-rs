@@ -676,6 +676,8 @@ pub fn inward_side(pts: &[[f64; 2]]) -> f64 {
 pub struct Dress<'a> {
     /// True when the person flipped the ornament to the other side.
     pub flip: bool,
+    /// The line's own scale (its Linetype scale; 1 is the type's usual): how big the marks are and how far apart.
+    pub scale: f64,
     /// Seed for anything random (glyph jitter).
     pub seed: u64,
     /// Survey stations in the curve's coordinates (empty when unknown: glyphs take the right side).
@@ -688,6 +690,12 @@ pub fn ornament(key: &str, pts: &[[f64; 2]], closed: bool, dress: Dress) -> Vec<
     let Some(s) = shape(key) else {
         return Vec::new();
     };
+    let k = if dress.scale.is_finite() && dress.scale > 0.0 {
+        dress.scale.clamp(0.1, 10.0)
+    } else {
+        1.0
+    };
+    let (spacing, size) = (s.spacing * k, s.size * k);
     let flip = if dress.flip { -1.0 } else { 1.0 };
     let side = if closed && !matches!(s.kind, Kind::Scallops { .. }) && pts.len() >= 3 {
         inward_side(pts) * flip
@@ -695,24 +703,25 @@ pub fn ornament(key: &str, pts: &[[f64; 2]], closed: bool, dress: Dress) -> Vec<
         flip
     };
     match s.kind {
-        Kind::Ticks => ticks(pts, closed, s.spacing, s.size, side),
-        Kind::Fans { splay_deg } => fans(pts, closed, s.spacing, s.size, side, splay_deg),
-        Kind::Scallops { bulge } => scallops(pts, closed, s.spacing, bulge, side),
-        Kind::DotArrows { dots } => dot_arrows(pts, closed, s.spacing, s.size, dots, dress.flip),
+        Kind::Ticks => ticks(pts, closed, spacing, size, side),
+        Kind::Fans { splay_deg } => fans(pts, closed, spacing, size, side, splay_deg),
+        Kind::Scallops { bulge } => scallops(pts, closed, spacing, bulge, side),
+        Kind::DotArrows { dots } => dot_arrows(pts, closed, spacing, size, dots, dress.flip),
         Kind::Glyphs {
             symbol,
             offset,
             jitter,
         } => {
+            let offset = offset * k;
             let Some(sym) = cave_symbols::symbol(symbol) else {
                 return Vec::new();
             };
             let mut sides = auto_sides(
                 pts,
                 closed,
-                s.spacing,
+                spacing,
                 dress.survey,
-                if offset > 0.0 { offset } else { s.spacing },
+                if offset > 0.0 { offset } else { spacing },
             );
             if dress.flip {
                 for e in &mut sides {
@@ -724,16 +733,16 @@ pub fn ornament(key: &str, pts: &[[f64; 2]], closed: bool, dress: Dress) -> Vec<
             for g in glyph_placements(
                 pts,
                 closed,
-                s.spacing,
+                spacing,
                 offset,
                 &sides,
-                jitter.0,
+                jitter.0 * k,
                 jitter.1.to_radians(),
                 jitter.2,
                 &mut rng,
             ) {
                 // the symbol's own x runs along the curve: its up is the curve's tangent turned a quarter
-                let r = FT * g.scale_mul;
+                let r = FT * k * g.scale_mul;
                 let (ux, uy) = (-g.angle.sin(), g.angle.cos());
                 out.extend(
                     sym.placed([g.x, g.y], [g.x + r * ux, g.y + r * uy])
@@ -792,6 +801,7 @@ mod tests {
                 false,
                 Dress {
                     flip: false,
+                    scale: 1.0,
                     seed: 1,
                     survey: &[]
                 }
@@ -811,6 +821,7 @@ mod tests {
     fn plain(flip: bool) -> Dress<'static> {
         Dress {
             flip,
+            scale: 1.0,
             seed: 1,
             survey: &[],
         }
@@ -921,6 +932,7 @@ mod tests {
             false,
             Dress {
                 flip: false,
+                scale: 1.0,
                 seed: 9,
                 survey: &[],
             },
@@ -933,6 +945,7 @@ mod tests {
                 false,
                 Dress {
                     flip: false,
+                    scale: 1.0,
                     seed: 9,
                     survey: &[]
                 }
@@ -946,6 +959,7 @@ mod tests {
                 false,
                 Dress {
                     flip: false,
+                    scale: 1.0,
                     seed: 10,
                     survey: &[]
                 }
@@ -965,5 +979,38 @@ mod tests {
     fn same_curve_same_ornament() {
         let a = ornament("slope", &line10(), false, plain(false));
         assert_eq!(a, ornament("slope", &line10(), false, plain(false)));
+    }
+
+    #[test]
+    fn a_lines_scale_makes_the_marks_of_every_shape_bigger_and_farther_apart() {
+        let line = [[0.0, 0.0], [40.0, 0.0]];
+        let at = |key: &str, scale: f64| {
+            let dress = Dress {
+                flip: false,
+                scale,
+                seed: 7,
+                survey: &[],
+            };
+            let marks = ornament(key, &line, false, dress);
+            let reach = marks
+                .iter()
+                .flatten()
+                .map(|p| p[1].abs())
+                .fold(0.0, f64::max);
+            (marks.iter().map(Vec::len).sum::<usize>(), reach)
+        };
+        for key in SHAPES.iter().map(|s| s.key).chain(["flowline"]) {
+            let (one, two, half) = (at(key, 1.0), at(key, 2.0), at(key, 0.5));
+            assert!(
+                two.0 < one.0 && one.0 < half.0,
+                "{key}: fewer marks when bigger"
+            );
+            assert!(
+                two.1 > one.1 && one.1 > half.1,
+                "{key}: bigger marks when bigger"
+            );
+            assert_eq!(at(key, f64::NAN), one, "{key}: nonsense is the usual size");
+            assert_eq!(at(key, 0.0), one, "{key}: so is nothing");
+        }
     }
 }

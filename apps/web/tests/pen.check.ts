@@ -1,4 +1,4 @@
-import { PenGuard, PALM_HOLD_MS, isEraser, widthFor } from '../src/lib/pen.ts';
+import { PenGuard, PALM_HOLD_MS, PALM_SIZE_MS, PEN_SILENT_MS, isEraser, widthFor } from '../src/lib/pen.ts';
 
 const eq = (a: unknown, b: unknown, what: string) => {
   if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${what}: got ${JSON.stringify(a)}, wanted ${JSON.stringify(b)}`);
@@ -42,8 +42,13 @@ eq(g.allowTouch(touch(1300 + PALM_HOLD_MS - 1)), false, 'ignored just after the 
 eq(g.allowTouch(touch(1300 + PALM_HOLD_MS + 1)), true, 'fingers work again after a pause');
 g.pen({ type: 'pointermove', timeStamp: 5000, buttons: 0 }); // the pen hovers near the screen
 eq(g.allowTouch(touch(5100)), false, 'ignored while the pen hovers');
-eq(g.allowTouch(touch(6000, 100)), false, 'a palm-sized contact is never a finger');
+eq(g.allowTouch(touch(5000 + PALM_SIZE_MS - 1, 100)), false, 'a palm-sized contact is no finger while the pen is in use');
+eq(g.allowTouch(touch(5000 + PALM_SIZE_MS + 1, 100)), true, 'and is one again once the pen is put away (an iPad thumb is this big)');
 eq(g.allowTouch(touch(6000, 12)), true, 'a fingertip is');
 eq(g.drawing, false, 'hovering is not drawing');
+// A lift that never arrives must not leave the fingers dead.
+g.pen({ type: 'pointerdown', timeStamp: 9000, buttons: 1 });
+eq(g.allowTouch(touch(9000 + PEN_SILENT_MS - 1)), false, 'the pen is down');
+eq(g.allowTouch(touch(9000 + PEN_SILENT_MS + 1)), true, 'a silent pen has gone');
 
 console.log('pen checks ok');

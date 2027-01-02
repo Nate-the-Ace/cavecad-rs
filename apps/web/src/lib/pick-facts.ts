@@ -29,7 +29,7 @@ export function factsOf(subjects: AnySubject[], kindName: (kind: string) => stri
     } else if (s.type === 'voice') f.voices += 1;
     else if (s.type === 'trip') f.trips += 1;
     else if (s.type === 'member') f.members += 1;
-    else if (s.type === 'scan') f.scans += 1;
+    else if (s.type === 'scan' || s.type === 'sketch') f.scans += 1;
     else if (s.type === 'scanpage') {
       f.pages += 1;
       // one page alone can be aligned or trimmed: its trips follow from its matches, so none is needed first

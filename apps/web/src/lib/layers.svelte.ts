@@ -2,7 +2,7 @@
 // Home tab's Layers group, Freeze and the phone's Map menu read and write. The rules are in crates/cave-layers; the
 // display logic in layers-view.ts. Every edit is one step in the `layers` history (a move: in the panel of the pick;
 // a viewframe override: in `sheets`), and bumps `cave.version` so every panel reads the cave again.
-import { deliverExport } from './deliver-file';
+import { deliverExport, openPicker } from './deliver-file';
 import { cave, changed, clearPick, filter, heldForMove, selectedIds, selectIds, setPicks } from './cave.svelte';
 import { engine, type LayerGroupRow, type LayerPart, type LayerRow, type LayerStateRow, type Scope, type Viewframe } from './engine';
 import type { FrameLayer } from './frame-layers';
@@ -388,7 +388,7 @@ export function importState(): void {
       return r;
     });
   };
-  input.click();
+  openPicker(input);
 }
 
 let scanMemo: { data: LayersData; hidden: Set<string> | null } | null = null;

@@ -88,6 +88,37 @@ A `.cavecad` is a SQLite database of the cave's operations in a compressed conta
 
 The 3D passage is the cave void (`crates/cave-void`, spec `docs/superpowers/specs/2026-12-20-cave-void-design.md`): the Smooth survey passage (`cave_mesh::smooth_legs`, `cave_scene::passage_legs`) joined with what station clips' LiDAR saw, measured rock winning where a clip saw the wall (compass-placed clips at a third of the weight). Two aligned grids: fine cells (5 cm, 10 cm on the phone) only in chunks holding clip data plus a one-chunk margin, coarse 20 cm cells elsewhere; where they meet, fine samples take the coarse field's straight-line value and coarse vertices are locked, so there is no gap. Derived, never stored; chunks rebuild only where their inputs change. Surface labels come from a classifier registry (`cave_void::classify`): add a kind of object as a classifier before wall, never by special-casing the mesher. The 3D view draws the passage tube as before and replaces it only in patches where clips changed the passage; the rest of the cave is sampled for the volume alone. The build runs in a worker with its own engine (`lib/void.worker.ts`: the page sends the cave's ops and the clips' depth files, gets back progress, numbers and the passage to draw; `lib/void.svelte.ts`), so it never stalls the page; in the desktop app on a computer the app itself builds it as native code on all but two cores (`apps/desktop/src-tauri/src/voidbuild.rs`, one thread that owns its engine through `cave_wasm::native`; page side `lib/void-native.ts`; the worker takes over when the app cannot), and since `cave_void::crew::Crew` only shares jobs out, the result is the same to the last bit (`crates/cave-void/tests/crew.rs`): keep it so, a job may only read what was settled before it; the Map's Passage (Void / Survey tube) and 3D colour (Surface / Source / Trip / Depth) are device settings `passage3d` and `color3d`, in the Map's ribbon tab. Volume and the build's progress: the open cave's Cave Shelf summary only (`formatVolume`; Nathan, 2026-12-23: not on top of the Map, it is not needed all the time).
 
+## Scan matches are one record each (2026-12-31)
+
+A page's matches, fit and look are each a record of their own (`crates/cave-scans/src/records.rs`), never one map on the
+trip: a field is last-writer-wins as a whole, so two people placing pages of one trip at once lost each other's work. The
+trip's `TripScanAlign` map is read (older caves) and not written. Records are `ScanTrim` entities with a marked view
+(`match|map`), so an app that is not updated still takes the edits: a new kind or field makes it drop the whole batch it
+arrives in. Never put things two people may edit at once into one map, list or JSON field.
+
+## Scans: sketches on scan pages
+
+Spec `docs/superpowers/specs/2026-12-31-trim-and-place-design.md`. A sketch (`cave_scans::Sketch`) is a loop on a page with
+what it is, its stations, a section's wall, fit, turn, look and complete; each part is a `ScanTrim` record of its own with a
+marked view (`sketch|plan`, `pin|<sketch>`, ...), never a new kind or field. Scans placed before are listed as sketches and
+edited in the form they are kept in. Where a sketch goes is `cave_scans::stand` (placed, estimated from its page, waiting for
+stations, or needing something), always worked out, never stored. New sketches bend with `mls`; `rubber` (thin-plate) is only
+for old scans until the cave is switched. A waiting name is matched like a photo's and Bring in ties it (`tie_names`).
+
+One panel, Scans (`panels/ScansPanel.svelte`, desktop dock only; plan `docs/superpowers/plans/2026-12-31-one-scans-panel.md`):
+the list (`components/ScanList.svelte`, rows from `lib/scan-list.ts`), the page with its loops and card
+(`components/PlacePage.svelte`) and the tab (`components/tabs/scans-tab.ts`). State and actions are `lib/place.svelte.ts`,
+engine-free words `lib/place-words.ts`, drawing `lib/place-draw.ts`; adding, keeping, hiding and deleting pages stay in
+`lib/scans.svelte.ts`. Doors are `cave-wasm/src/sketches.rs`, one Undo step each in scope `scans`; `sketch_try` works out a
+drag and writes nothing. A page is listed once: under its first trip once a sketch on it is placed, else in its folder.
+A sketch bends with the survey by itself: never ask a person to check or keep its matches (Nathan, 2026-12-31). The panel
+opens no other panel and has no small map; the open Map, Profile and Cross Section show the live bend. They get new
+sketches with the older scans from `scan_placements` / `scan_profile_placements`; `placedRef` (`lib/scan-ref.ts`) names
+either. A sketch's settings are registry subjects `sketch` (`lib/sketch-props.ts`). A saved layout that names a panel this
+version does not have opens without it (`lib/known-panels.ts`). Checks: `npm run test:place`, `test:scanlist`,
+`test:placetwo` (two engines through the real server; `OLD_WASM=<folder>` adds an older app). Try it by hand: `npm run
+harness`, then `?work=pitfall&panel=scans&pages` or `?work=plumbline&panel=scans&pages` (`&pages` draws sample pages).
+
 ## In-cave survey and sketchpad
 
 Instruments, the survey session and the sketchpad's geometry are Rust (`cave-instrument`, `cave-session`, `cave-sketch`, doors in `cave-wasm/src/survey.rs`); the web app keeps only the Bluetooth transport and the screen. `npm run harness` in `apps/web` opens the real engine on a fresh cave for tapping through it with the simulator. The golden files in those crates were written by the OLD TypeScript (`tools/golden/gen_instrument_golden.mjs`, `gen_session_golden.mjs`, `gen_sketch_golden.mjs`); to regenerate them run the scripts against commit `6d3ced2`, which still has it. Do not format the whole workspace with `cargo fmt` (other crates are not rustfmt-clean): use `cargo fmt -p <crate>`.
@@ -157,6 +188,12 @@ A selected line shows grips the way AutoCAD shows a polyline's: a square on each
 - **No always-visible helper or instruction text.** No tips under lists, "Click … for …" lines, paragraphs under switches or empty-state essays. Where a control is not obvious, fix the control: a clearer name or a lucide icon, an empty state that is itself the action button, a `title` tooltip on the desktop (never the only way to learn something essential), the panel's ? Handbook link. Status that needs action ("2 to check", errors, warnings) and data labels stay.
 - **Flat line icons (lucide, `@lucide/svelte`) only.** No emoji or text glyphs as icons (▶ ⚠ ★ ✓ ▸ ▾ ‹ › ⋯ × and the like). Reactions people send each other (presence emoji, `lib/presence.svelte.ts`) are messages, not icons, and stay. A menu switch is `checked` on its `MenuEntry`, drawn with a tick icon.
 
+- **Sharp corners, and tabs that join what they open** (Nathan, 2026-12-31). Controls have square corners: buttons, fields,
+  menus, chips, switches, sheets, windows (no `border-radius`; the phone's `--p-radius` goes to 0 as its screens are redone).
+  Only round things stay round: a person's avatar, the X1's connection button beside it, status dots. A choice between views
+  of one canvas (Plan, Profile, Section) is a row of rectangular tabs, never buttons: full height of the bar, the open tab in
+  the canvas's own colour with no line between them (`.views` in `components/PadCave.svelte`).
+
 - **Questions go through `ask`** (`apps/web/src/lib/ask.ts`), always awaited: never call `confirm`. In the desktop app Tauri's dialog plugin makes `window.confirm` give a promise, so `if (confirm(...))` is always yes and the thing is done before the person answers. `npm run test:ask` holds this.
 
 ## Active panel tabs (Nathan, 2026-12-23)
@@ -167,6 +204,22 @@ leaving goes back to the tab you were on (`lib/panel-tabs.ts`). Contextual tabs:
 keeps only what you need with your hands in it (undo, what it shows, previous / next, fit, find). Never give one panel a
 fixed ribbon tab, and never open a panel because a tab or group was shown. On the phone (no ribbon) a panel keeps its own
 controls. Spec `docs/superpowers/specs/2026-12-23-panel-tabs-design.md`.
+
+## No panel opens another (standing rule from Nathan, 2026-12-31)
+
+A panel never opens another panel or brings it to the front, and nothing (a new cave, a new trip, a pick, an import)
+rearranges the panels by itself. Where panels go is the person's own choice, kept in View > Saved layouts. A panel opens
+only when the person asks for that panel (its button, a menu item or mark that names it, a saved layout) or starts a
+command that can only be done in it (Pick entrance on the Map). A pick may turn
+panels that are already open (the Cross Section turns to the picked station), never open them. Every caller of `showPanel`
+is listed with its reason in `tests/panels-stay-put.check.ts` (`npm run test:panelsstayput`), which fails on a new one.
+The tutorial is the one exception: it uses its own arrangement and puts the person's back.
+
+## Desktop look and the Cave Shelf (Nathan, 2026-12-31)
+
+The desktop's look (spec `docs/superpowers/specs/2026-12-31-desktop-look-design.md`) hangs on classes `App.svelte` puts on `<html>`: `desk` (the docked layout), `roomy` and `nowords` (Settings > Display: Size, Button text). Sizes are tokens on `:root.desk` in `app.css` (`--row`, `--fs`, `--small`, `--sq` ...); shared shapes are in `desk.css` (`strip`, `menu-rows`, `dwin`), the ribbon in `ribbon.css`, the shelf in `shelf.css`. The phone and the in-cave screen must not change with it: write `border-radius: var(--sq, 6px)` and `font-size: var(--small, 11px)`, where the fallback is theirs. `docs/prototypes/tools/desktop-look/guard.mjs` photographs both for comparing.
+
+The Cave Shelf's window is laid out as CaveStudio's shelf: caves as tabs down the left, All caves or one cave's page beside them, and a bar at the foot that acts on what is picked. Its pictures are drawn from `lines` in the cave's summary (`crates/cave-shelf`; derived, whole decimetres from the cave's own corner), from the side when a cave is deeper than it is wide. Groups of caves are the person's own (`lib/cave-groups.ts`, `cavecad.cavegroups`, server pref key `cavegroups`): never written in a cave. `CaveShelf embedded` is the phone's list and keeps its own look.
 
 ## Mock up the interface before building it (standing rule from Nathan, 2026-12-11)
 

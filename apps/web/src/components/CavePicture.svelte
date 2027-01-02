@@ -78,6 +78,6 @@
 </div>
 
 <style>
-  .pic { width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow: hidden; }
+  .pic { width: 100%; border: 1px solid var(--line); border-radius: var(--p-sq, 8px); background: var(--panel); overflow: hidden; }
   canvas { display: block; }
 </style>

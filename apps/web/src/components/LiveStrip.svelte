@@ -131,7 +131,7 @@
   .live {
     position: absolute; left: var(--p-pad); right: var(--p-pad); bottom: var(--p-pad); height: 40px; z-index: 30;
     display: flex; align-items: center; gap: var(--p-gap); box-sizing: border-box; padding: 0 0 0 2px;
-    border: 1px solid var(--line); border-radius: 12px; overflow: hidden;
+    border: 1px solid var(--line); border-radius: var(--sq, 12px); overflow: hidden;
     background: color-mix(in srgb, var(--panel) 92%, transparent); backdrop-filter: blur(6px); touch-action: manipulation;
   }
   button { font: inherit; color: var(--text); touch-action: manipulation; cursor: pointer; }
@@ -150,7 +150,7 @@
   .flag { flex: none; width: 8px; height: 8px; border-radius: 50%; }
   .flag.problem { background: #e5484d; }
   .flag.caution { background: #f0a020; }
-  .take { flex: none; width: 48px; height: 40px; padding: 0; border: 0; border-radius: 0 11px 11px 0; background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+  .take { flex: none; width: 48px; height: 40px; padding: 0; border: 0; border-radius: var(--sq, 0 11px 11px 0); background: var(--accent); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
   .take.armed { background: #e5484d; }
   .take:disabled { opacity: 0.4; }
   .fold { position: absolute; right: var(--p-pad); bottom: var(--p-pad); width: 28px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 50%; z-index: 30;
@@ -161,7 +161,7 @@
   /* the dock (desktop, web, iPad): its own tokens (phone.css is scoped to .phone), 36px high, centred near the bottom of
      the Map panel: above the scale bar (bottom left, 18-34px up), clear of the toolbar (top left) and the view cube (top right) */
   .live.dock, .fold.dock { --p-pad: 8px; --p-gap: 6px; --p-radius: 6px; --p-font: 13px; }
-  .live.dock { left: 50%; right: auto; bottom: 40px; transform: translateX(-50%); width: min(440px, calc(100% - 16px)); height: 36px; border-radius: 10px; box-shadow: 0 2px 10px rgb(0 0 0 / 0.25); }
+  .live.dock { left: 50%; right: auto; bottom: 40px; transform: translateX(-50%); width: min(440px, calc(100% - 16px)); height: 36px; border-radius: var(--sq, 10px); box-shadow: 0 2px 10px rgb(0 0 0 / 0.25); }
   .dock .dotbtn, .dock .hide { width: 36px; height: 36px; }
   .dock .nums { height: 36px; }
   .dock .n { font-size: 14px; }
@@ -169,5 +169,5 @@
   /* a Map shorter than the view cube plus the strip: no strip, rather than one over the cube or the toolbar */
   @container mapdock (max-height: 250px) { .live.dock, .fold.dock { display: none; } }
   .dock button:focus-visible, .fold.dock:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .dock .take { width: 44px; height: 36px; border-radius: 0 9px 9px 0; }
+  .dock .take { width: 44px; height: 36px; border-radius: var(--sq, 0 9px 9px 0); }
 </style>

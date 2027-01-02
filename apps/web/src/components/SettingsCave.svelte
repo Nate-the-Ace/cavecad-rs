@@ -109,7 +109,7 @@
 
 <style>
   .space { padding: 0 var(--p-pad); }
-  .bar { height: 10px; border-radius: 5px; background: var(--panel-2); overflow: hidden; display: flex; }
+  .bar { height: 10px; border-radius: var(--sq, 5px); background: var(--panel-2); overflow: hidden; display: flex; }
   .bar i { display: block; height: 100%; }
   .bar .ph { background: #2563eb; }
   .bar .cl { background: #7a3fd0; }
@@ -123,7 +123,7 @@
   .sheet {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 51; display: flex; flex-direction: column; gap: var(--p-gap);
     padding: var(--p-pad) var(--p-pad) calc(var(--p-pad) + env(safe-area-inset-bottom)); box-sizing: border-box;
-    background: var(--panel); color: var(--text); border-top: 1px solid var(--line); border-radius: 12px 12px 0 0;
+    background: var(--panel); color: var(--text); border-top: 1px solid var(--line); border-radius: var(--sq, 12px 12px 0 0);
   }
   .sheet header { display: flex; align-items: center; justify-content: space-between; padding-left: 4px; }
   .sheet button { font: inherit; font-size: var(--p-font); min-height: var(--p-hit); padding: 0 12px; border: 1px solid var(--line); border-radius: var(--p-radius); background: var(--panel-2); color: var(--text); display: inline-flex; align-items: center; justify-content: flex-start; gap: 10px; cursor: pointer; touch-action: manipulation; box-sizing: border-box; }

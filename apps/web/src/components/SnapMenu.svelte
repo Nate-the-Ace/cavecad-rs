@@ -40,7 +40,7 @@
 
 {#if snap.menu}
   <button class="shade" aria-label="Close the snap menu" onpointerdown={away} oncontextmenu={(e) => e.preventDefault()}></button>
-  <div class="menu" role="menu" aria-label="Snap for the next point" style="left:{Math.min(snap.menu.x, window.innerWidth - 220)}px; top:{Math.min(snap.menu.y, window.innerHeight - 440)}px">
+  <div class="menu menu-rows" role="menu" aria-label="Snap for the next point" style="left:{Math.min(snap.menu.x, window.innerWidth - 220)}px; top:{Math.min(snap.menu.y, window.innerHeight - 440)}px">
     {#each groups as g}
       <div class="head">{g.name}</div>
       {#each g.modes as m (m.id)}
@@ -57,9 +57,9 @@
 
 <style>
   .shade { position: fixed; inset: 0; background: transparent; border: none; padding: 0; z-index: 40; cursor: default; }
-  .menu { position: fixed; z-index: 41; width: 210px; max-height: calc(100vh - 20px); overflow: auto; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); font-size: 12px; color: var(--text); }
-  .head { padding: 6px 8px 2px; color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; }
-  button[role='menuitem'] { display: flex; align-items: center; gap: 8px; width: 100%; padding: 3px 8px; border: none; background: transparent; color: var(--text); text-align: left; cursor: pointer; font: inherit; border-radius: 3px; }
+  .menu { position: fixed; z-index: 41; width: 210px; max-height: calc(100vh - 20px); overflow: auto; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35); font-size: var(--small, 12px); color: var(--text); }
+  .head { padding: 6px 8px 2px; color: var(--muted); font-size: var(--small, 10px); text-transform: uppercase; letter-spacing: 0.06em; }
+  button[role='menuitem'] { display: flex; align-items: center; gap: 8px; width: 100%; padding: 3px 8px; border: none; background: transparent; color: var(--text); text-align: left; cursor: pointer; font: inherit; border-radius: var(--sq, 3px); }
   button[role='menuitem']:hover, button[role='menuitem'].on { background: var(--panel-2); }
   button.on { color: var(--accent); }
   canvas { width: 20px; height: 20px; }

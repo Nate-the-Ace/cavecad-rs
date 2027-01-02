@@ -122,15 +122,15 @@
   .plan { position: absolute; inset: 0; overflow: hidden; background: var(--bg); }
   svg { display: block; }
   svg.picks { cursor: pointer; }
-  text { font-size: 10px; font-family: system-ui, sans-serif; }
-  .cap { fill: var(--muted); font-size: 11px; }
+  text { font-size: var(--small, 10px); font-family: system-ui, sans-serif; }
+  .cap { fill: var(--muted); font-size: var(--small, 11px); }
   .yours circle { fill: var(--accent); }
   .yours text { fill: var(--accent); }
   .theirs circle { fill: var(--theirs, #d9480f); }
   .theirs text, .tl { fill: var(--theirs, #d9480f); }
   .theirs circle.hollow { fill: var(--panel); stroke: var(--theirs, #d9480f); stroke-width: 1.5; stroke-dasharray: 2 1.5; }
   .float { fill: none; stroke: var(--theirs, #d9480f); stroke-width: 1.2; stroke-dasharray: 5 3; }
-  .tl { font-size: 11px; }
+  .tl { font-size: var(--small, 11px); }
   circle.ring { fill: none; stroke: var(--ok, #16794a); stroke-width: 2; }
   circle.hot { fill: none; stroke: var(--text-strong); stroke-width: 1.5; }
 </style>

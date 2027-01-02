@@ -1,5 +1,6 @@
 <script lang="ts">
   import { numpad } from '../lib/numpad';
+  import { designations } from '../lib/pad-keys';
   // The Survey Notebook: one trip laid out the way a cave survey notes page is. Stations run down the
   // left with their passage dimensions (L R U D) beside them; each shot's tape, compass and clino
   // (foresight and backsight) sit on the line between the two stations. A gap is a chain breaking: the
@@ -13,6 +14,8 @@
   import { stationItems } from '../lib/context-items';
   import PanelUndo from '../components/PanelUndo.svelte';
   import NotebookSheet from '../components/NotebookSheet.svelte';
+  import NotebookPlan from '../components/NotebookPlan.svelte';
+  import NumberPad from '../components/NumberPad.svelte';
   import TeamField from '../components/TeamField.svelte';
   import LengthField from '../components/LengthField.svelte';
   import { cave, changed, setPick, setPicks, type PickKind } from '../lib/cave.svelte';
@@ -27,7 +30,8 @@
   // `compact` is the phone layout (PhoneNotebook only): the same page, edits and logic, drawn on one screen as a
   // fixed two-row header, one bounded scrolling list and a fixed add bar. `lead` is the phone's Notebook | Stations
   // switch, drawn at the left of the first header row. Desktop and iPad never pass either.
-  let { compact = false, lead }: { compact?: boolean; lead?: Snippet } = $props();
+  // `pad` is the iPad's Notebook screen: the same table with the plan and a number pad beside it.
+  let { compact = false, lead, pad = false }: { compact?: boolean; lead?: Snippet; pad?: boolean } = $props();
   /** The phone's sheet: the rarely used trip fields ('more'), or the note (and name) of the row at that index. */
   let sheet = $state<{ kind: 'more' } | { kind: 'row'; i: number } | null>(null);
   /** The phone sheet's team field: a name typed and not yet added is added when the sheet closes (never lost). */
@@ -259,6 +263,41 @@
     });
   }
 
+  // ---- the iPad's number pad ----
+  let root = $state<HTMLDivElement>();
+  /** The reading being edited. */
+  let cell = $state<HTMLInputElement | null>(null);
+  const cells = () => [...(root?.querySelectorAll<HTMLInputElement>('table input.num') ?? [])];
+  /** The letters station names use, this trip's first, for the pad. */
+  const letters = $derived(pad ? (void cave.version, designations(engine.stationRows(false).map((r) => r.station), page?.rows.filter((r) => r.kind === 'station').map((r) => r.label))) : []);
+  /** The check key: keeps the reading and goes to the next; after the page's last one, on to the next shot. */
+  async function nextCell() {
+    if (cell && !cell.matches('.num')) {
+      // a station's name: From goes on to To, and To adds the shot
+      const ends = [...(root?.querySelectorAll<HTMLInputElement>('input.st-in') ?? [])];
+      const end = ends.indexOf(cell);
+      cell.blur();
+      if (end === 0) ends[1]?.focus();
+      else if (end === 1) add(false);
+      return;
+    }
+    const i = cell ? cells().indexOf(cell) : -1;
+    message = '';
+    cell?.blur(); // keeps it (a refused one is said, and the cell stays)
+    await tick();
+    const all = cells();
+    const next = all[message ? i : i + 1];
+    if (next) return next.focus();
+    const row = page?.rows[lastShotRow];
+    if (row && row.distance !== null && from.trim() && to.trim()) add(false);
+  }
+  /** A shot tapped on the plan: its row, with the cursor in its tape. */
+  function showShot(shot: string) {
+    const tape = root?.querySelector<HTMLInputElement>(`[data-shot="${CSS.escape(shot)}"] input[aria-label=Tape]`);
+    tape?.scrollIntoView({ block: 'center' });
+    tape?.focus({ preventScroll: true });
+  }
+
   // Backsight columns show only when the trip takes backsights (a trip that has any is assumed to), so the
   // table fits half a screen; the Backsights box shows them for the page on screen.
   // The Backsights box is in the Notebook's tab (lib/notebook-view.svelte.ts).
@@ -400,10 +439,10 @@
 <svelte:window onpointerdown={compact ? outside : undefined} />
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the panel takes Ctrl/Cmd+Z for its own undo -->
-<div class="panel" class:compact role="region" aria-label="Survey notebook" tabindex="-1" onkeydown={onKey}>
+<div class="panel" class:compact class:pad bind:this={root} onfocusin={(e) => pad && !(e.target as HTMLElement).matches('.words') && (cell = (e.target as HTMLElement).matches('table input.num, td.st input, input.st-in') ? (e.target as HTMLInputElement) : null)} role="region" aria-label="Survey notebook" tabindex="-1" onkeydown={onKey}>
   {#if !compact}
-  <div class="bar">
-    <PanelUndo scope="notebook" label="in the notebook" />
+  <div class="bar strip">
+    {#if !pad}<PanelUndo scope="notebook" label="in the notebook" />{/if}
     <div class="tripchip">
       <button class="chipbtn" aria-haspopup="listbox" aria-expanded={listOpen} title="Turn to another trip, or pick trips to change their settings together" onclick={() => (listOpen = !listOpen)}>{trips.find((t) => t.id === cave.trip) ? tripLabel(trips.find((t) => t.id === cave.trip)!) : 'No trip'} <ChevronDown size={13} /></button>
       {#if listOpen}
@@ -466,13 +505,13 @@
               {#if r.kind === 'gap'}
                 <tr id="nb-row-{i}" class="gap"><td colspan={columns}></td></tr>
               {:else if r.kind === 'station'}
-                <tr id="nb-row-{i}" class="station" class:sel={cave.pick.kind === 'station' && cave.pick.id === r.station} onclick={() => pick(r)} oncontextmenu={(e) => rowMenu(e, r)}>
-                  <td class="st"><input value={r.label} tabindex="-1" title="Click to rename the station (Tab skips it, so entry flows tape, compass, clino, then L R U D)" aria-label="Station name" maxlength="40" onchange={(e) => rename(r, e.currentTarget.value)} onkeydown={enter} />{#if r.anchor}{#if branchRow(i)}<span class="tag" title="The survey branches here from {r.label}, earlier on this page">branch</span>{:else}<span class="tag" title="Where a chain starts; nothing on this page arrives here">start</span>{/if}{/if}</td>
+                <tr id="nb-row-{i}" class="station" class:sel={cave.pick.kind === 'station' && cave.pick.id === r.station} onclick={() => pick(r)} onfocusin={() => pad && pick(r)} oncontextmenu={(e) => rowMenu(e, r)}>
+                  <td class="st"><input readonly={pad} value={r.label} tabindex="-1" title="Click to rename the station (Tab skips it, so entry flows tape, compass, clino, then L R U D)" aria-label="Station name" maxlength="40" onchange={(e) => rename(r, e.currentTarget.value)} onkeydown={enter} />{#if r.anchor}{#if branchRow(i)}<span class="tag" title="The survey branches here from {r.label}, earlier on this page">branch</span>{:else}<span class="tag" title="Where a chain starts; nothing on this page arrives here">start</span>{/if}{/if}</td>
                   <td colspan={backsights ? 6 : 4}></td>
                   {#each SIDES as s}
                     <td class="lr">
                       {#if r.lrud && r.lrud_editable}
-                        <input class="num" use:numpad={{ keys: ['P', '/'], enter: 'done' }} value={lrudText(r.lrud[s], r.lrud[`${s}_open`], units, r.lrud[`${s}_near`])} aria-label="{s} of {r.label}" onchange={(e) => side(r, s, e.currentTarget.value)} onkeydown={enter} />
+                        <input class="num" use:numpad={{ keys: ['P', '/'], enter: 'done', own: pad }} readonly={pad} value={lrudText(r.lrud[s], r.lrud[`${s}_open`], units, r.lrud[`${s}_near`])} aria-label="{s} of {r.label}" onchange={(e) => side(r, s, e.currentTarget.value)} onkeydown={enter} />
                       {:else if r.lrud}
                         <span class="ro" title="Recorded on another trip's page">{lrudText(r.lrud[s], r.lrud[`${s}_open`], units, r.lrud[`${s}_near`])}</span>
                       {/if}
@@ -482,13 +521,13 @@
                   <td></td>
                 </tr>
               {:else}
-                <tr id="nb-row-{i}" data-shot={r.shot} class="shot" class:splay={r.kind === 'splay'} class:out={r.excluded} class:bad={r.warn !== ''} class:sel={(cave.pick.kind === 'leg' || cave.pick.kind === 'splay') && cave.pick.id === r.shot} title={r.warn} onclick={() => pick(r)} oncontextmenu={(e) => rowMenu(e, r)}>
+                <tr id="nb-row-{i}" data-shot={r.shot} class="shot" class:splay={r.kind === 'splay'} class:out={r.excluded} class:bad={r.warn !== ''} class:sel={(cave.pick.kind === 'leg' || cave.pick.kind === 'splay') && cave.pick.id === r.shot} title={r.warn} onclick={() => pick(r)} onfocusin={() => pad && pick(r)} oncontextmenu={(e) => rowMenu(e, r)}>
                   <td class="st">{#if r.kind === 'splay'}<span class="splay-name">{r.label}</span>{/if}</td>
-                  <td><input class="num" use:numpad={{ enter: 'done' }} value={r.distance === null ? '' : lengthText(r.distance, units)} aria-label="Tape" onchange={(e) => reading(r, 'distance', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
-                  <td><input class="num" use:numpad={{ enter: 'done' }} value={angleText(r.az_fs)} aria-label="Compass foresight" onchange={(e) => reading(r, 'az_fs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
-                  {#if backsights}<td><input class="num" use:numpad={{ enter: 'done' }} value={angleText(r.az_bs)} aria-label="Compass backsight" onchange={(e) => reading(r, 'az_bs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>{/if}
-                  <td><input class="num" use:numpad={{ signed: true, enter: 'done' }} value={angleText(r.inc_fs)} aria-label="Clino foresight" onchange={(e) => reading(r, 'inc_fs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
-                  {#if backsights}<td><input class="num" use:numpad={{ signed: true, enter: 'done' }} value={angleText(r.inc_bs)} aria-label="Clino backsight" onchange={(e) => reading(r, 'inc_bs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>{/if}
+                  <td><input class="num" use:numpad={{ enter: 'done', own: pad }} readonly={pad} value={r.distance === null ? '' : lengthText(r.distance, units)} aria-label="Tape" onchange={(e) => reading(r, 'distance', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
+                  <td><input class="num" use:numpad={{ enter: 'done', own: pad }} readonly={pad} value={angleText(r.az_fs)} aria-label="Compass foresight" onchange={(e) => reading(r, 'az_fs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
+                  {#if backsights}<td><input class="num" use:numpad={{ enter: 'done', own: pad }} readonly={pad} value={angleText(r.az_bs)} aria-label="Compass backsight" onchange={(e) => reading(r, 'az_bs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>{/if}
+                  <td><input class="num" use:numpad={{ signed: true, enter: 'done', own: pad }} readonly={pad} value={angleText(r.inc_fs)} aria-label="Clino foresight" onchange={(e) => reading(r, 'inc_fs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>
+                  {#if backsights}<td><input class="num" use:numpad={{ signed: true, enter: 'done', own: pad }} readonly={pad} value={angleText(r.inc_bs)} aria-label="Clino backsight" onchange={(e) => reading(r, 'inc_bs', e.currentTarget.value)} onkeydown={(e) => enterReading(e, i)} /></td>{/if}
                   <td class="num total">{r.total === null ? '' : formatLength(r.total, units, 1)}</td>
                   <td colspan="4"></td>
                   <td class="notes">{#if r.kind === 'splay' && r.note_source}<input value={r.note} maxlength="400" tabindex="-1" title="Click to edit the note (Tab skips it, so entry flows tape, compass, clino, then L R U D)" aria-label="Note on {r.label}" onchange={(e) => note(r, e.currentTarget.value)} onkeydown={enter} />{/if}</td>
@@ -500,9 +539,9 @@
         {/key}
       </table>
     </div>
-    <div class="add">
-      <label>From <input class="st-in" bind:value={from} tabindex="-1" maxlength="40" aria-label="Shot starts at" /></label>
-      <label>To <input class="st-in" bind:value={to} oninput={() => (toTyped = true)} maxlength="40" aria-label="Shot ends at" onkeydown={(e) => e.key === 'Enter' && add(false)} /></label>
+    <div class="add strip low">
+      <label>From <input class="st-in" readonly={pad} bind:value={from} tabindex="-1" maxlength="40" aria-label="Shot starts at" /></label>
+      <label>To <input class="st-in" readonly={pad} bind:value={to} oninput={() => (toTyped = true)} maxlength="40" aria-label="Shot ends at" onkeydown={(e) => e.key === 'Enter' && add(false)} /></label>
       <button onclick={() => add(false)} disabled={!from.trim() || !to.trim()}>Add shot</button>
       <button onclick={() => add(true)} disabled={!from.trim()} title="A reading to a wall: no station at the far end">Add splay</button>
     </div>
@@ -515,6 +554,7 @@
         {/each}
       </div>
     {/if}
+    {#if pad}<aside><NotebookPlan {page} onpick={showShot} /><NumberPad {cell} {letters} onok={nextCell} /></aside>{/if}
   {:else if page}
     {#snippet readings(r: NotebookRow, i: number)}
       <!-- svelte-ignore a11y_no_static_element_interactions: Enter in a reading goes on to the next shot -->
@@ -638,25 +678,25 @@
 
 <style>
   .tripchip { position: relative; }
-  .chipbtn { font: inherit; padding: 2px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--text); cursor: pointer; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chipbtn { font: inherit; padding: 2px 10px; border: 1px solid var(--line); border-radius: var(--sq, 999px); background: var(--panel-2); color: var(--text); cursor: pointer; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .listveil { position: fixed; inset: 0; z-index: 40; }
-  .triplist { position: absolute; z-index: 41; top: 100%; left: 0; margin-top: 2px; min-width: 260px; max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
-  .triplist button { text-align: left; font: inherit; padding: 4px 8px; border: 0; border-radius: 6px; background: none; color: var(--text); cursor: pointer; }
+  .triplist { position: absolute; z-index: 41; top: 100%; left: 0; margin-top: 2px; min-width: 260px; max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; padding: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--sq, 8px); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3); }
+  .triplist button { text-align: left; font: inherit; padding: 4px 8px; border: 0; border-radius: var(--sq, 6px); background: none; color: var(--text); cursor: pointer; }
   .triplist button:hover { background: var(--panel-2); }
   .triplist button.cur { font-weight: 600; }
   .triplist button.picked { background: var(--accent-bg); color: var(--accent); }
   .triplist hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
-  .panel { display: flex; flex-direction: column; height: 100%; background: var(--panel); color: var(--text); font-size: 13px; outline: none; }
+  .panel { display: flex; flex-direction: column; height: 100%; background: var(--panel); color: var(--text); font-size: var(--fs, 13px); outline: none; }
   .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--line); }
-  input, select { font: inherit; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); min-width: 0; }
+  input, select { font: inherit; font-size: var(--small, 12px); padding: 3px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); min-width: 0; }
   input.num { width: 4.6em; text-align: right; }
-  .msg { color: var(--danger); font-size: 12px; }
-  .totals { padding: 4px 10px; border-bottom: 1px solid var(--line); font-size: 12px; }
+  .msg { color: var(--danger); font-size: var(--small, 12px); }
+  .totals { padding: 4px 10px; border-bottom: 1px solid var(--line); font-size: var(--small, 12px); }
   .totals .warn { color: var(--warn); }
-  .note { color: var(--muted); font-size: 11px; margin-left: 8px; }
+  .note { color: var(--muted); font-size: var(--small, 11px); margin-left: 8px; }
   .scroll { flex: 1; overflow: auto; }
   table { border-collapse: collapse; width: 100%; }
-  th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 600; font-size: 11px; color: var(--muted); padding: 4px 4px; border-bottom: 1px solid var(--line); }
+  th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 600; font-size: var(--small, 11px); color: var(--muted); padding: 4px 4px; border-bottom: 1px solid var(--line); }
   td { padding: 1px 3px; }
   td.st, th.st { min-width: 110px; }
   td.st input { width: 80px; font-weight: 600; }
@@ -671,18 +711,38 @@
   tr.gap td { height: 10px; background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 5px); }
   tr.sel td { outline: 1px solid var(--accent); outline-offset: -1px; }
   .splay-name { display: inline-block; margin-left: 22px; padding-left: 8px; border-left: 2px solid var(--line); }
-  .splay-name, .tag { font-size: 11px; color: var(--muted); margin-left: 4px; }
-  .ro { color: var(--muted); font-size: 12px; }
-  .total { color: var(--muted); font-size: 12px; text-align: right; white-space: nowrap; }
+  .splay-name, .tag { font-size: var(--small, 11px); color: var(--muted); margin-left: 4px; }
+  .ro { color: var(--muted); font-size: var(--small, 12px); }
+  .total { color: var(--muted); font-size: var(--small, 12px); text-align: right; white-space: nowrap; }
   .add { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--line); }
-  .add label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 12px; }
+  .add label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--small, 12px); }
   .st-in { width: 90px; }
   .closures { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 10px 8px; border-top: 1px solid var(--line); max-height: 90px; overflow: auto; }
-  .closure { padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); background: none; color: var(--text); cursor: pointer; font-size: 12px; }
+  .closure { padding: 2px 8px; border-radius: var(--sq, 999px); border: 1px solid var(--line); background: none; color: var(--text); cursor: pointer; font-size: var(--small, 12px); }
   .none { padding: 14px; color: var(--muted); }
   button.icon { background: none; border: none; color: var(--muted); cursor: pointer; padding: 2px; }
   button.icon:hover { color: var(--text); }
   button.icon:disabled { opacity: 0.35; cursor: default; }
+
+  /* the iPad: the plan and the number pad at the right, or under the table when it is held upright */
+  .panel.pad { position: relative; box-sizing: border-box; padding-right: 380px; }
+  .pad aside { position: absolute; right: 0; top: 0; bottom: 0; width: 380px; display: grid; grid-template-rows: 1fr 304px; gap: 1px; background: var(--line); border-left: 1px solid var(--line); box-sizing: border-box; }
+  @media (orientation: portrait) {
+    .panel.pad { padding: 0 0 320px; }
+    .pad aside { left: 0; top: auto; width: auto; height: 320px; grid-template: 1fr / 1fr 380px; border: 0; border-top: 1px solid var(--line); }
+  }
+  .pad .tag { margin-left: 2px; }
+  .pad td.st { white-space: nowrap; }
+  .pad td.st input { width: 62px; }
+  .pad .totals, .pad .ro, .pad .total { font-size: 15px; }
+  .pad input { font-size: 17px; height: 36px; box-sizing: border-box; border-radius: 0; }
+  .pad table input.num { width: 100%; min-width: 3.1em; padding: 0 6px; }
+  .pad :is(table input.num, td.st input, input.st-in):focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-bg); }
+  .pad :is(.chipbtn, .add button, .closure, button.icon) { min-height: 40px; }
+  .pad button.icon { min-width: 40px; }
+  .pad .add button { padding: 0 14px; }
+  .pad .triplist button { min-height: 44px; }
+  .pad td.notes { min-width: 90px; }
 
   /* Phone layout: only when PhoneNotebook passes `compact`. Fixed header and add bar, one scrolling list between. */
   .panel.compact { position: relative; overflow: hidden; font-size: 14px; }
@@ -696,7 +756,7 @@
   .r2 :global(button:disabled), .compact button:disabled { opacity: 0.4; }
   button.moreb, .cadd button, button.nxt { flex: none; position: relative; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--p-radius, 8px); background: var(--panel-2); color: var(--text); font: inherit; }
   .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warn); margin-left: 4px; vertical-align: middle; }
-  .sum, .chead .msg { flex: none; min-width: 0; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sum, .chead .msg { flex: none; min-width: 0; font-size: var(--fs, 13px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sum b { color: var(--text); }
   .sum .warn { color: var(--warn); }
   .chead .msg { color: var(--danger); }
@@ -708,13 +768,13 @@
   .track.moving { transition: none; }
   .cst { display: grid; grid-template-columns: 48px minmax(0, 1fr); gap: 3px; align-items: center; padding: 2px 0; }
   .cst .stn { width: 48px; min-height: 44px; padding: 0 2px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: none; border: 0; color: var(--text); font: inherit; font-weight: 600; }
-  .cst .stn.cl { font-weight: 400; font-size: 12px; color: var(--muted); border-left: 2px solid var(--line); padding-left: 4px; }
+  .cst .stn.cl { font-weight: 400; font-size: var(--small, 12px); color: var(--muted); border-left: 2px solid var(--line); padding-left: 4px; }
   .cl1, .cl2 { display: grid; gap: 3px; align-items: center; min-width: 0; }
   .cl1 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .bs .cl1 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .cl2 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .c { position: relative; display: block; min-width: 0; }
-  .c i { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 11px; color: var(--muted); pointer-events: none; }
+  .c i { position: absolute; left: 4px; top: 50%; transform: translateY(-50%); font-style: normal; font-size: var(--small, 11px); color: var(--muted); pointer-events: none; }
   .c input { width: 100%; }
   .compact .c input.num { height: 44px; text-align: right; padding: 0 4px 0 22px; }
   .cl2 .c input.num { padding-left: 14px; }
@@ -723,7 +783,7 @@
   .tape :global(.field) { display: flex; width: 100%; font-size: 16px; }
   .tape :global(.unit) { display: none; }
   .tape :global(.box) { height: 44px; box-sizing: border-box; padding: 0 4px; background: var(--panel-2); border-radius: var(--radius); }
-  .tape :global(.box i) { font-size: 11px; }
+  .tape :global(.box i) { font-size: var(--small, 11px); }
   .tape :global(.box input) { font-size: 16px; padding: 0; }
   .tape :global(.msg) { display: none; }
   .cgap { height: 10px; background: repeating-linear-gradient(135deg, transparent 0 4px, var(--line) 4px 5px); margin: 2px 0; }
@@ -732,12 +792,12 @@
   .cl1.out { text-decoration: line-through; opacity: 0.6; }
   .cl1.bad input, .cl1.bad :global(.box) { border-color: var(--warn); }
   .cadd { display: grid; grid-template-columns: 1fr 1fr auto auto; align-items: center; gap: var(--p-gap, 4px); padding: var(--p-gap, 4px) var(--p-pad, 6px); border-top: 1px solid var(--line); background: var(--panel); flex: none; }
-  .cadd .c i { top: 9px; transform: none; font-size: 10px; }
+  .cadd .c i { top: 9px; transform: none; font-size: var(--small, 10px); }
   .cadd .c input { padding-top: 10px; }
   .cadd button.go { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
   .compact .closures { max-height: none; padding: 0; border: 0; }
   .compact .closure { min-height: 40px; }
-  .fld { display: flex; flex-direction: column; gap: 2px; font-size: 12px; color: var(--muted); min-width: 0; }
+  .fld { display: flex; flex-direction: column; gap: 2px; font-size: var(--small, 12px); color: var(--muted); min-width: 0; }
   .fld input { width: 100%; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--p-gap, 4px); }
   .compact .none { padding: var(--p-pad, 6px); }

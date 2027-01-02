@@ -1,5 +1,6 @@
 // The 3D canvas: camera, orbit controls and drawing of a cave scene. Z is up, y is north.
 // It knows nothing about documents: it receives a `Scene` from the Rust engine and draws it.
+import { compassTurn } from '../compass';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
@@ -12,6 +13,8 @@ import { option } from '../cave.svelte';
 import { arrowAt, attachOf, resolveLeaders, withArrow, withoutArrow } from '../leader-edit';
 import { acquireHover, chosen, clearPick, commit, overrideName, query, snap, snapping } from '../snap.svelte';
 import { drawAperture, drawSnap } from '../snap-draw';
+import { phone } from '../phone.svelte';
+import { still } from '../motion';
 import { sceneThings } from '../snap-scene';
 import { drawingSection } from '../drawing-section';
 import { cameraOf, planFrame, type SnapScene, type SnapThing } from '../snap-types';
@@ -166,6 +169,8 @@ export class CaveView {
   onLineEdited: (id: string, points: [number, number][], widths: number[] | null, straight?: string) => void = () => {};
   /** Which stretches of a map line are straight changed (its points did not). */
   onLineStraight: (id: string, straight: string) => void = () => {};
+  /** A handle was tapped, not dragged (touch): the view's click handling takes it as a plain tap. */
+  onHandleTap: (x: number, y: number) => void = () => {};
   /** A line clicked: `true` toggles it (a phone tap), `add`/`remove` change the selection (a desktop click / Shift-click), else it alone is selected (`''` clears). */
   onSelectLine: (id: string, how?: boolean | 'add' | 'remove') => void = () => {};
   /** The lines under the last press that selected, topmost first (see `takePressStack`). */
@@ -439,6 +444,12 @@ export class CaveView {
         this.fingerAt.set(e.pointerId, { x: e.pageX, y: e.pageY });
         this.twistAngle = null; // a finger more or less: the twist starts again from here
         if (this.fingers.size >= 2) {
+          if (this.dragging) {
+            // the first finger had picked a section up: it goes back where it was
+            this.liveOffsets.delete(this.dragging.id);
+            this.dragging = null;
+            this.requestRender();
+          }
           if (this.liveLine || this.lineEdit || this.eraser.active) {
             // A second finger: that was the start of a pinch or pan, not a line. The gesture goes to the orbit controls.
             this.liveLine = null;
@@ -613,7 +624,8 @@ export class CaveView {
           this.requestRender();
           return;
         }
-        const id = this.dragSections ? this.sectionAt(e.clientX, e.clientY) : null;
+        // a second finger is a pinch, wherever it lands: it never picks a section up
+        const id = this.dragSections && this.fingers.size < 2 ? this.sectionAt(e.clientX, e.clientY) : null;
         if (!id) {
           this.pressLine(e);
           return;
@@ -757,6 +769,15 @@ export class CaveView {
         this.lineEdit = null;
         clearPick();
         this.controls.enabled = true;
+        if (e.pointerType !== 'mouse' && from && Math.hypot(e.clientX - from.x, e.clientY - from.y) <= (e.pointerType === 'pen' ? 5 : 10)) {
+          // a finger or pencil is never quite still: a tap on a handle moves nothing, and picks what is there (a handle often
+          // sits right on a station)
+          const r = canvas.getBoundingClientRect();
+          this.pressStack = this.linesAt(e.clientX - r.left, e.clientY - r.top);
+          if (e.type === 'pointerup') this.onHandleTap(e.clientX, e.clientY);
+          this.requestRender();
+          return;
+        }
         if (edit.bar && Math.hypot(e.clientX - edit.bar.x, e.clientY - edit.bar.y) <= 4) {
           // a click on a midpoint bar with no drag: nothing is added, nothing is saved
           this.requestRender();
@@ -894,7 +915,11 @@ export class CaveView {
 
   // ---- sizing ------------------------------------------------------------------------------
 
-  resize(w: number, h: number) {
+  /** Takes a new size. `keepScale`: the cave keeps its size on screen and more or less of it shows, drawn at once so no
+   *  blank frame is seen; otherwise the same height of cave is fitted to the new height. */
+  resize(w: number, h: number, keepScale = false) {
+    const grew = keepScale && this.height > 1 ? Math.max(1, h) / this.height : 1;
+    const half = this.visibleHalfHeight() * grew;
     this.width = Math.max(1, w);
     this.height = Math.max(1, h);
     this.renderer.setSize(this.width, this.height, false);
@@ -910,8 +935,10 @@ export class CaveView {
     for (const c of this.guideGroup.children) ((c as LineSegments2).material as LineMaterial).resolution.set(this.width, this.height);
     this.persp.aspect = this.width / this.height;
     this.persp.updateProjectionMatrix();
-    this.setOrthoHeight(this.visibleHalfHeight());
-    this.requestRender();
+    if (grew !== 1 && this.camera === this.persp) this.persp.position.sub(this.controls.target).multiplyScalar(grew).add(this.controls.target);
+    this.setOrthoHeight(half);
+    if (keepScale) this.renderNow();
+    else this.requestRender();
   }
 
   // ---- projection --------------------------------------------------------------------------
@@ -1060,6 +1087,80 @@ export class CaveView {
     this.anim = requestAnimationFrame(step);
   }
 
+  private stationAt(label: string): number[] | null {
+    return this.data?.stations.find((s) => s.label === label)?.at ?? null;
+  }
+
+  /** Glides in on a station until about 30 m of cave fills the view (lib/motion.ts); a closer view stays as close. */
+  closeIn(label: string) {
+    const at = this.stationAt(label);
+    if (at) this.glide(at, Math.min(this.visibleHalfHeight(), 15 / Math.min(1, this.width / this.height)), 500);
+  }
+
+  /** Glides to a station, as large as the cave is shown now. */
+  follow(label: string): boolean {
+    const at = this.stationAt(label);
+    if (at && !this.liveLine && !this.fingers.size) this.glide(at, this.visibleHalfHeight(), 400);
+    return !!at;
+  }
+
+  private glide(at: number[], half: number, ms: number) {
+    cancelAnimationFrame(this.anim);
+    const from = this.controls.target.clone(), to = new THREE.Vector3(at[0], at[1], at[2]);
+    const away = this.camera.position.clone().sub(from);
+    const half0 = Math.max(1e-3, this.visibleHalfHeight());
+    const began = performance.now();
+    const step = (now: number) => {
+      const t = still() ? 1 : Math.min(1, Math.max(0, (now - began) / ms));
+      const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      const zoom = Math.exp(Math.log(half / half0) * e);
+      this.controls.target.lerpVectors(from, to, e);
+      if (this.camera === this.persp) this.persp.position.copy(this.controls.target).addScaledVector(away, zoom);
+      else {
+        this.setOrthoHeight(half0 * zoom);
+        this.ortho.position.copy(this.controls.target).add(away);
+      }
+      this.controls.update();
+      this.updateDashes();
+      this.requestRender();
+      if (t < 1) this.anim = requestAnimationFrame(step);
+    };
+    this.anim = requestAnimationFrame(step);
+  }
+
+  /** A leg being drawn out over the survey's own line. */
+  private leg: { from: string; to: string; began: number } | null = null;
+
+  /** Draws a leg out from `from` to `to` in the accent colour, then lets it fade into the survey's own line. */
+  drawLeg(from: string, to: string): boolean {
+    if (still()) return true;
+    if (!this.stationAt(from) || !this.stationAt(to)) return false;
+    this.leg = { from, to, began: performance.now() };
+    this.requestRender();
+    return true;
+  }
+
+  private paintLeg(g: CanvasRenderingContext2D) {
+    if (!this.leg) return;
+    const t = performance.now() - this.leg.began;
+    if (t > 1000) return void (this.leg = null);
+    requestAnimationFrame(() => this.requestRender());
+    const a = this.stationAt(this.leg.from), b = this.stationAt(this.leg.to);
+    const A = a && this.project(a), B = b && this.project(b);
+    if (!A || !B) return;
+    const k = 1 - (1 - Math.min(1, t / 400)) ** 3;
+    g.save();
+    g.globalAlpha = 1 - Math.max(0, (t - 500) / 500);
+    g.strokeStyle = getComputedStyle(this.overlay).getPropertyValue('--accent').trim() || '#188cff';
+    g.lineWidth = 4;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(A[0], A[1]);
+    g.lineTo(A[0] + (B[0] - A[0]) * k, A[1] + (B[1] - A[1]) * k);
+    g.stroke();
+    g.restore();
+  }
+
   private locked = false;
   private pinned = false;
 
@@ -1180,6 +1281,45 @@ export class CaveView {
     this.requestRender();
   }
 
+  /** Where north is on the screen, in radians clockwise from up. */
+  get north(): number {
+    // the way up the screen on the ground: ahead of a tilted camera, its own up when it looks straight down
+    const ahead = this.cameraOffset.negate().normalize();
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+    const g = Math.hypot(ahead.x, ahead.y) > 0.05 ? ahead : up;
+    return -Math.atan2(g.x, g.y);
+  }
+
+  /** Where the compass's turn under way ends, so quick taps each count. */
+  private compassGoal = { north: 0, until: 0 };
+
+  /** A tap on the compass: turns the view about the middle of the screen until north is up, or a quarter turn on when it
+   *  is square already (`compassTurn`). A plan turns flat, at the same size and place; any other view swings to Top.
+   *  Nothing while the view is locked. */
+  faceNorth() {
+    if (this.locked) return;
+    const off = this.cameraOffset;
+    if (!off.length() || off.z / off.length() < 0.999) return this.snapTo(HOME_DIR);
+    const from = this.north;
+    const began = performance.now();
+    const at = began < this.compassGoal.until ? this.compassGoal.north : from;
+    const goal = at + compassTurn(at);
+    this.compassGoal = { north: goal, until: began + 280 };
+    // from where it is now: the rest of a turn under way and this one
+    const turn = goal - at + Math.atan2(Math.sin(at - from), Math.cos(at - from));
+    let done = 0;
+    const step = (now: number) => {
+      const t = Math.max(0, Math.min(1, (now - began) / 280));
+      const want = turn * (1 - Math.pow(1 - t, 3));
+      const r = this.canvas.getBoundingClientRect();
+      this.twistBy(want - done, r.left + r.width / 2, r.top + r.height / 2);
+      done = want;
+      if (t < 1) this.anim = requestAnimationFrame(step);
+    };
+    cancelAnimationFrame(this.anim);
+    this.anim = requestAnimationFrame(step);
+  }
+
   /** Turns the camera around the cave: `dAzimuth` about the vertical axis, `dPolar` toward or away
    *  from straight down. Radians. Used when the view cube is dragged. */
   orbitBy(dAzimuth: number, dPolar: number) {
@@ -1279,6 +1419,7 @@ export class CaveView {
     for (const key of [...this.scanWanted.keys()]) if (!keep.has(key)) this.scanWanted.delete(key);
     for (const request of list) {
       const have = this.scans.get(request.key);
+      if (have && this.scanWanted.get(request.key)?.item === request) continue; // the very same one is there already
       const sig = request.url + '|' + (request.trim ? request.trim.join(';') : '');
       this.scanWanted.set(request.key, { sig, item: request });
       if (have && have.url === sig) {
@@ -1904,7 +2045,7 @@ export class CaveView {
   }
 
   /** The plan position (east, north) under a screen point, on the level of what the camera looks at. */
-  private planPoint(clientX: number, clientY: number): [number, number] | null {
+  planPoint(clientX: number, clientY: number): [number, number] | null {
     const rect = this.canvas.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     const ray = new THREE.Raycaster();
@@ -2132,7 +2273,7 @@ export class CaveView {
       if (out.includes(k) || isStampKind(k.kind) || isFillKind(k.kind) || k.points.length < 2) continue;
       const plan = smooth(k.points.map((q) => [q[0], q[1]] as [number, number]), null, 10, k.closed, k.straight).pts;
       const z = k.points[0][2];
-      for (const line of ornamentFor(k.kind, k.id, plan, k.closed, stationsXY).lines) {
+      for (const line of ornamentFor(k.kind, k.id, plan, k.closed, stationsXY, k.style).lines) {
         const screen = line.map((q) => this.project([q[0], q[1], z])).filter((q): q is [number, number] => !!q);
         if (screen.length === line.length && distanceToPolyline(screen, x, y) <= 7) {
           out.push(k);
@@ -2535,7 +2676,7 @@ export class CaveView {
       let spine = true;
       if (whole && k.points.length >= 2) {
         const plan = smooth(k.points.map((p) => [p[0], p[1]] as [number, number]), null, 10, k.closed, k.straight).pts;
-        const orn = ornamentFor(k.kind, k.id, plan, k.closed, stationsXY);
+        const orn = ornamentFor(k.kind, k.id, plan, k.closed, stationsXY, style);
         spine = orn.spine;
         if (orn.lines.length) {
           const z = k.points[0][2];
@@ -3221,7 +3362,8 @@ export class CaveView {
     this.onRender(this.camera, this.controls.target);
   }
 
-  private project(p: number[]): [number, number] | null {
+  /** Where a place in the cave is on the canvas (px), or null when it is out of the view's depth. */
+  project(p: number[]): [number, number] | null {
     const v = new THREE.Vector3(p[0], p[1], p[2]).project(this.camera);
     if (v.z > 1 || v.z < -1) return null;
     return [(v.x * 0.5 + 0.5) * this.width, (-v.y * 0.5 + 0.5) * this.height];
@@ -3577,8 +3719,10 @@ export class CaveView {
       g.stroke();
       g.fillText(`${length} ${unitName(this.units)}`, 16, base - 6);
     }
+    this.paintLeg(g);
     // Object snap: what a pick here would land on, the guides, the markers and the aperture.
-    if (this.cursorPx && this.wantsPoint() && snapping()) {
+    // A finger that has left the phone points at nothing: no marker or tip stays behind.
+    if (this.cursorPx && this.wantsPoint() && snapping() && (!phone.on || this.fingers.size > 0)) {
       const at = drawSnap(g, snap.result, snap.session, { cursor: this.cursorPx, aperture: snap.settings.aperture, width: this.width, project: (p) => this.project(p), prefs: snap.prefs, overrideName: overrideName(), tab: snap.tab });
       drawAperture(g, at, snap.settings.aperture);
     }

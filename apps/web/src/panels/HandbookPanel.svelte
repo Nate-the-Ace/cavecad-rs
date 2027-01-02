@@ -51,7 +51,7 @@
   {/if}
   {#if wide || !showList}
     <article>
-      <div class="bar">
+      <div class="bar strip">
         <button onclick={goBack} disabled={!handbook.back.length} title="Back" aria-label="Back"><ChevronLeft size={15} /></button>
         <button onclick={goForward} disabled={!handbook.forward.length} title="Forward" aria-label="Forward"><ChevronRight size={15} /></button>
         <span class="crumb">{page?.group} › {page?.title}</span>
@@ -65,24 +65,24 @@
 </div>
 
 <style>
-  .hb { display: flex; height: 100%; overflow: hidden; font-size: 13px; background: var(--panel); color: var(--text); }
+  .hb { display: flex; height: 100%; overflow: hidden; font-size: var(--fs, 13px); background: var(--panel); color: var(--text); }
   .side { width: 220px; flex: none; overflow: auto; padding: 8px; border-right: 1px solid var(--line); }
   .hb:not(.wide) .side { width: 100%; border: 0; }
-  .side input { width: 100%; box-sizing: border-box; margin-bottom: 8px; font: inherit; font-size: 12px; padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); color: var(--text); }
-  .side h4 { margin: 10px 0 4px; font-size: 11px; text-transform: uppercase; color: var(--muted); }
-  .item { display: block; width: 100%; text-align: left; font: inherit; background: none; border: 0; padding: 3px 6px; border-radius: 4px; color: inherit; cursor: pointer; }
+  .side input { width: 100%; box-sizing: border-box; margin-bottom: 8px; font: inherit; font-size: var(--small, 12px); padding: 4px 6px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--field); color: var(--text); }
+  .side h4 { margin: 10px 0 4px; font-size: var(--small, 11px); text-transform: uppercase; color: var(--muted); }
+  .item { display: block; width: 100%; text-align: left; font: inherit; background: none; border: 0; padding: 3px 6px; border-radius: var(--sq, 4px); color: inherit; cursor: pointer; }
   .item.here { background: var(--accent-bg); color: var(--accent); }
   .item:hover { background: var(--hover); }
   .none { color: var(--muted); }
   article { flex: 1; min-width: 0; overflow: auto; }
   .bar { position: sticky; top: 0; z-index: 1; display: flex; gap: 6px; align-items: center; padding: 6px 10px; background: var(--panel); border-bottom: 1px solid var(--line); }
-  .bar button { font: inherit; font-size: 12px; padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); cursor: pointer; }
+  .bar button { font: inherit; font-size: var(--small, 12px); padding: 4px 10px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); color: var(--text); cursor: pointer; }
   .bar button:disabled { opacity: 0.5; cursor: default; }
   .crumb { flex: 1; color: var(--muted); }
   .page { padding: 4px 16px 24px; line-height: 1.5; max-width: 760px; }
   .page :global(a) { color: var(--accent); }
-  .page :global(img) { max-width: 100%; border: 1px solid var(--line); border-radius: 4px; }
-  .page :global(video) { display: block; width: 100%; max-width: 480px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel-2); }
+  .page :global(img) { max-width: 100%; border: 1px solid var(--line); border-radius: var(--sq, 4px); }
+  .page :global(video) { display: block; width: 100%; max-width: 480px; margin: 8px 0; border: 1px solid var(--line); border-radius: var(--sq, 6px); background: var(--panel-2); }
   .page :global(table) { border-collapse: collapse; }
   .page :global(th), .page :global(td) { border: 1px solid var(--line); padding: 4px 8px; text-align: left; vertical-align: top; }
 </style>

@@ -1,0 +1,144 @@
+/* The Cave Shelf's window (components/CaveShelf.svelte; the phone's list keeps its styles there). Sizes come from the
+   desktop's tokens (app.css); a finger gets taller rows. */
+.cshelf { --bar: var(--tabs-h); --tile: 200px; --pic: 132px; --side: 270px; position: fixed; inset: 0; z-index: 40; box-sizing: border-box; display: grid; grid-template-rows: var(--bar) minmax(0, 1fr) var(--bar); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); background: var(--panel); color: var(--text); font-size: var(--fs); line-height: 1.3; outline: none; }
+@media (pointer: coarse) { .cshelf { --row: 40px; --bar: 46px; --tile: 230px; --pic: 158px; } }
+.cshelf *, .cshelf { box-sizing: border-box; }
+.cshelf :is(.bar, .mid) > :is(button, select, .pair), .cshelf :is(.pair, .side, .leaf, .cv, .gn, .tiles, section, .ends, .head, .trouble, .gone) > button { font: inherit; color: inherit; border: 0; border-radius: 0; background: none; cursor: pointer; }
+.cshelf button:disabled { opacity: 0.4; cursor: default; }
+.cshelf :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.cshelf small { font-size: 13px; color: var(--muted); }
+.cshelf .grow { flex: 1; min-width: 0; }
+.cshelf .bad { color: var(--danger) !important; }
+.cshelf .warn { color: var(--warn); }
+.cshelf .lit { color: var(--accent); }
+.cshelf svg { flex: none; }
+
+/* ---- the bars ---- */
+.cshelf .bar { display: flex; align-items: stretch; min-width: 0; background: var(--bg); }
+.cshelf .bar.top { border-bottom: 1px solid var(--line); }
+.cshelf .bar.foot { border-top: 1px solid var(--line); }
+.cshelf .pair { display: flex; }
+.cshelf .bar :is(.bar > button, .pair > button, .bar > select), .cshelf .bar > :is(button, select) { display: flex; align-items: center; gap: 6px; padding: 0 13px; border-left: 1px solid var(--line); font-weight: 600; white-space: nowrap; }
+.cshelf .bar > select { font-weight: 400; }
+.cshelf .bar option { background: var(--panel); }
+.cshelf .bar > button.sq { justify-content: center; width: var(--bar); padding: 0; }
+.cshelf .bar > button.last { border-right: 1px solid var(--line); width: calc(var(--bar) + 1px); }
+.cshelf :is(.bar, .pair, .ends, .head, .trouble, .gone, .gn) > button:hover:not(:disabled, .on, .go) { background: var(--panel-2); }
+.cshelf .bar > button:is(.on, .go), .cshelf .ends > button.on { background: var(--accent); color: var(--on-accent); }
+.cshelf .bar > button.go { padding: 0 26px; }
+.cshelf .find { display: flex; align-items: center; gap: 8px; flex: none; width: var(--side); padding: 0 12px; color: var(--muted); }
+.cshelf .find:focus-within { box-shadow: var(--lit); }
+.cshelf .find input { width: 100%; min-width: 0; height: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; outline: none; }
+.cshelf .me { display: grid; align-items: center; padding: 0 5px; border-left: 1px solid var(--line); }
+.cshelf .me .user { padding: 0; }
+.cshelf .say { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; overflow: hidden; white-space: nowrap; }
+.cshelf .say b { flex: none; font-size: calc(var(--fs) + 2px); }
+.cshelf .say small { overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- the caves: tabs on their side; the open one is the page's own colour with no line between ---- */
+.cshelf .mid { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); min-height: 0; }
+.cshelf .side { overflow-y: auto; background: var(--bg); box-shadow: inset -1px 0 0 var(--line); }
+.cshelf .cv { display: flex; align-items: center; padding-right: 4px; border-bottom: 1px solid var(--line); box-shadow: inset -1px 0 0 var(--line); }
+.cshelf .cv:hover { background: var(--hover); }
+.cshelf .cv.open { background: var(--panel); box-shadow: inset 3px 0 0 var(--accent); }
+.cshelf .cv > .hit { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; min-height: calc(var(--row) + 24px); padding: 3px 4px 3px 9px; text-align: left; }
+.cshelf .cv .t { flex: none; display: grid; place-items: center; width: 46px; height: 38px; color: var(--muted); }
+.cshelf .cv.open .t { color: var(--accent); }
+.cshelf .t .lines { width: 46px; height: 38px; }
+.cshelf .cv .w { min-width: 0; }
+.cshelf .cv :is(b, .w small) { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cshelf .cv b { font-size: calc(var(--fs) + 2px); font-weight: 600; }
+.cshelf .cv .n { padding-right: 9px; font-variant-numeric: tabular-nums; }
+.cshelf .sg { display: inline-grid; place-items: center; flex: none; width: 20px; color: var(--muted); }
+.cshelf .sg.lit { color: var(--accent); }
+.cshelf button.star { display: grid; place-items: center; flex: none; width: var(--row); height: var(--row); padding: 0; color: var(--dim); }
+.cshelf button.star.lit { color: var(--accent); }
+.cshelf .fold { display: flex; align-items: center; gap: 6px; width: 100%; height: calc(var(--row) + 6px); padding: 0 10px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; box-shadow: inset -1px 0 0 var(--line); color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
+
+/* ---- a page ---- */
+.cshelf .leaf { min-width: 0; overflow-y: auto; }
+.cshelf .head { display: flex; align-items: stretch; min-height: var(--bar); border-bottom: 1px solid var(--line); }
+.cshelf h1 { align-self: center; min-width: 0; margin: 0; padding: 0 6px 0 12px; overflow: hidden; font-size: 22px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.cshelf .head > button.star { width: var(--bar); height: auto; }
+.cshelf .head > button:not(.star) { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 0 13px; border-left: 1px solid var(--line); font-weight: 600; white-space: nowrap; }
+.cshelf .head > button.sq { width: var(--bar); padding: 0; }
+.cshelf .trouble { display: flex; align-items: stretch; gap: 8px; min-height: var(--bar); padding-left: 12px; border-bottom: 1px solid var(--line); color: var(--danger); font-weight: 600; }
+.cshelf .trouble > :is(svg, span) { align-self: center; }
+.cshelf .trouble > span { flex: 1; min-width: 0; padding: 5px 0; }
+.cshelf .trouble > button, .cshelf .gone > button { padding: 0 16px; border-left: 1px solid var(--line); color: var(--text); font-weight: 600; white-space: nowrap; }
+.cshelf .trouble > button + button { margin-left: -8px; }
+.cshelf .trouble.warn { color: var(--warn); }
+.cshelf .trouble:is(.calm, .quiet) { color: var(--text); }
+.cshelf .trouble.quiet { color: var(--muted); font-weight: 400; }
+.cshelf .plan { padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.cshelf .facts { display: flex; margin: 0; border-bottom: 1px solid var(--line); }
+.cshelf .facts > div { flex: 1 1 auto; padding: 4px 12px 5px; }
+.cshelf .facts > div + div { border-left: 1px solid var(--line); }
+.cshelf dt { color: var(--muted); font-size: 13px; }
+.cshelf dd { margin: 0; font-size: 21px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cshelf .ends { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; max-height: calc((var(--row) + 4px) * 3); overflow-y: auto; border-bottom: 1px solid var(--line); }
+.cshelf .ends > span { align-self: center; padding: 0 12px; color: var(--muted); }
+.cshelf .ends > button { height: calc(var(--row) + 4px); padding: 0 14px; box-shadow: -1px 0 0 var(--line), 1px 0 0 var(--line), 0 1px 0 var(--line); font-size: calc(var(--fs) + 1px); font-weight: 600; white-space: nowrap; }
+.cshelf .ends > button + button { margin-left: 1px; }
+.cshelf .gn { display: flex; align-items: center; height: calc(var(--row) + 4px); margin: 0; padding: 0 12px; border-bottom: 1px solid var(--line); background: var(--bg); color: var(--muted); font-size: var(--fs); font-weight: 600; }
+.cshelf .gn > button { display: grid; place-items: center; width: calc(var(--row) + 4px); height: 100%; padding: 0; color: var(--muted); }
+.cshelf .gn > button:first-of-type { margin-left: 6px; }
+.cshelf .gn input { width: 260px; height: 100%; margin-left: -12px; padding: 0 12px; border: 0; border-radius: 0; outline: 2px solid var(--accent); outline-offset: -2px; background: var(--field); color: var(--text); font: inherit; }
+.cshelf section.drop { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---- pictures ---- */
+.cshelf .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile), 1fr)); }
+.cshelf .tiles > .tl { position: relative; display: grid; grid-template: var(--pic) auto auto / minmax(0, 1fr) auto; column-gap: 8px; padding: 0 0 7px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); text-align: left; }
+.cshelf .tl:hover:not(:disabled) { background: var(--panel-2); }
+.cshelf .tiles > .tl.pick { background: var(--accent-bg); box-shadow: var(--lit); }
+.cshelf .tl .p { grid-column: 1 / -1; display: grid; place-items: center; height: var(--pic); padding: 10px; overflow: hidden; color: var(--dim); }
+.cshelf .p .lines { width: 100%; height: calc(var(--pic) - 20px); }
+.cshelf .tl :is(b, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cshelf .tl b { padding-left: 12px; font-size: calc(var(--fs) + 1px); font-weight: 600; }
+.cshelf .tl .r { padding-right: 12px; font-size: calc(var(--fs) + 1px); font-weight: 700; font-variant-numeric: tabular-nums; }
+.cshelf .tl small { grid-column: 1 / -1; min-height: 17px; padding: 0 12px; }
+.cshelf .tl .mark { position: absolute; top: 8px; right: 8px; display: flex; }
+.cshelf .tiles > .tl.add { grid-template: 1fr / 1fr; place-items: center; min-height: calc(var(--pic) + 44px); padding: 0 10px; font-weight: 600; text-align: center; }
+.cshelf .tl.add span { display: grid; justify-items: center; gap: 6px; overflow-wrap: anywhere; }
+
+/* a chosen number across: the picture takes its height from its width */
+.cshelf .tiles.set > .tl:not(.add) { grid-template-rows: auto auto auto; align-content: start; }
+.cshelf .tiles.set .p { height: auto; aspect-ratio: 5 / 3; }
+.cshelf .tiles.set .p .lines { height: 100%; min-height: 0; }
+
+/* ---- lists ---- */
+.cshelf .wide { overflow-x: auto; }
+.cshelf table { width: 100%; border-collapse: collapse; font-size: var(--fs); }
+.cshelf table.even { table-layout: fixed; }
+.cshelf :is(th, td) { height: calc(var(--row) + 4px); padding: 0 8px; overflow: hidden; border-bottom: 1px solid var(--line); text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.cshelf th { background: var(--bg); color: var(--muted); font-size: 13px; font-weight: 400; }
+.cshelf .num { text-align: right; font-variant-numeric: tabular-nums; }
+.cshelf .even .num { width: 90px; }
+.cshelf .even .opt { width: 26%; }
+.cshelf .lt { width: 62px; padding-left: 12px; color: var(--dim); }
+.cshelf .lt :is(.lines, svg) { display: block; width: 46px; height: var(--row); }
+.cshelf td b { font-weight: 600; }
+.cshelf td .sg { height: 14px; margin-left: 4px; vertical-align: middle; }
+.cshelf td.team { max-width: 260px; }
+.cshelf tbody tr { cursor: pointer; }
+.cshelf tbody tr:hover { background: var(--panel-2); }
+.cshelf tbody tr.pick { background: var(--accent-bg); outline: 2px solid var(--accent); outline-offset: -2px; }
+.cshelf button.line { display: flex; align-items: center; gap: 6px; width: 100%; height: calc(var(--row) + 4px); padding: 0 12px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+.cshelf button.line:hover:not(:disabled) { background: var(--panel-2); }
+.cshelf .gone { display: flex; align-items: stretch; min-height: calc(var(--row) + 4px); padding-left: 12px; border-bottom: 1px solid var(--line); }
+.cshelf .gone > span { flex: 1; align-self: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+@media (max-width: 900px) {
+  .cshelf { --side: 220px; }
+  .cshelf :is(.opt, td.team) { display: none; }
+  .cshelf .bar :is(.pair, .bar) > button, .cshelf .bar > :is(button, select) { padding: 0 10px; }
+}
+
+/* ---- removing a cave ---- */
+.cshelf .remove p { font-size: 13px; }
+.cshelf .remove .choice { padding: 4px 14px; }
+.cshelf .remove .choice p { margin-bottom: 4px; }
+.cshelf .remove button.danger { border-color: var(--danger); color: var(--danger); }
+.cshelf .remove button.danger.solid { background: var(--danger); color: #fff; }
+.cshelf .remove > .row { display: flex; align-items: stretch; justify-content: flex-end; gap: 0; min-height: 38px; margin-top: 8px; padding: 0; border-top: 1px solid var(--line); }
+.cshelf .remove > .row > button { flex: none; min-height: 38px; border-width: 0 0 0 1px; }

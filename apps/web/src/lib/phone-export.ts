@@ -15,7 +15,7 @@ export async function exportCaveDxf(): Promise<string | null> {
   return said(await deliverFile(name, text, 'application/dxf'), name);
 }
 
-/** Every station as the checklist CSV (the Stations table's download, unfiltered). */
+/** Every station as the checklist CSV. */
 export async function exportStationsCsv(): Promise<string | null> {
   const rows = engine.stationRows(cave.adjusted);
   if (rows.length === 0) return 'No stations yet.';

@@ -1,7 +1,7 @@
 // Hands a file the app made (an export) to the person. Where the browser can share files (a phone: iOS Safari, and
 // WebViews that expose the Web Share API) it opens the share sheet, which offers Save to Files, AirDrop, Mail, ...;
 // elsewhere it downloads, as the desktop always has. Returns how it went, or null when the person cancelled.
-// The dock's exports (Home > Export, the Stations panel's CSV) go through `deliverExport`: share-first on an iPad or
+// The dock's exports (Home > Export) go through `deliverExport`: share-first on an iPad or
 // iPhone only (where a download link does nothing in the app's WebView), the download as before everywhere else.
 
 export type Delivery = 'shared' | 'downloaded';
@@ -56,4 +56,13 @@ export async function deliverFile(name: string, data: Uint8Array | string, type:
   }
   downloadFile(name, data, type);
   return 'downloaded';
+}
+
+/** Opens a made-on-the-spot file field's own picker. It is in the page while the picker is up: an iPad lets go of a field
+ *  that is not, and what was picked is never heard of. */
+export function openPicker(input: HTMLInputElement): void {
+  input.hidden = true;
+  document.body.append(input);
+  for (const end of ['change', 'cancel']) input.addEventListener(end, () => input.remove());
+  input.click();
 }

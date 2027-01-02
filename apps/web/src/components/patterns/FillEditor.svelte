@@ -420,28 +420,28 @@
 <style>
   .editor { display: flex; flex-direction: column; gap: 10px; outline: none; }
   .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-  .small { font-size: 11px; }
-  .muted { color: var(--muted); font-size: 11px; }
+  .small { font-size: var(--small, 11px); }
+  .muted { color: var(--muted); font-size: var(--small, 11px); }
   .name input { flex: 1; min-width: 120px; }
-  .builtin { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent-bg); font-size: 12px; }
+  .builtin { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px; border: 1px solid var(--accent); border-radius: var(--radius); background: var(--accent-bg); font-size: var(--small, 12px); }
   .builtin span { flex: 1; min-width: 180px; }
   .preview { display: flex; flex-direction: column; gap: 4px; }
   .seg { display: inline-flex; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-  .seg button { border: none; border-radius: 0; padding: 2px 8px; font-size: 11px; background: var(--panel-2); color: var(--muted); }
+  .seg button { border: none; border-radius: 0; padding: 2px 8px; font-size: var(--small, 11px); background: var(--panel-2); color: var(--muted); }
   .seg button.on { background: var(--accent-bg); color: var(--text); }
   .try { display: flex; gap: 4px; align-items: center; color: var(--muted); }
   .try input { width: 90px; }
   .stripbox, .partbox { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--radius); }
   .cards { display: flex; gap: 6px; overflow-x: auto; padding: 2px; }
-  .card { flex: none; width: 92px; display: flex; flex-direction: column; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; font-size: 11px; text-align: center; }
+  .card { flex: none; width: 92px; display: flex; flex-direction: column; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: var(--sq, 6px); cursor: pointer; font-size: var(--small, 11px); text-align: center; }
   .card.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-bg); }
   .card:focus-visible { outline: 2px solid var(--accent); }
-  .check { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
-  .add button { font-size: 12px; }
+  .check { display: flex; gap: 6px; align-items: center; font-size: var(--small, 12px); color: var(--muted); }
+  .add button { font-size: var(--small, 12px); }
   .quick { padding-left: 116px; }
-  .quick button { font-size: 11px; padding: 1px 6px; }
+  .quick button { font-size: var(--small, 11px); padding: 1px 6px; }
   .quick button.on { background: var(--accent-bg); border-color: var(--accent); }
-  .field { display: grid; grid-template-columns: 110px 1fr 64px auto; gap: 6px; align-items: center; font-size: 12px; color: var(--muted); }
+  .field { display: grid; grid-template-columns: 110px 1fr 64px auto; gap: 6px; align-items: center; font-size: var(--small, 12px); color: var(--muted); }
   .field select, .field .dashes { grid-column: 2 / 5; }
   .val { font-variant-numeric: tabular-nums; }
   input[type='number'] { width: 64px; }
@@ -452,10 +452,10 @@
   button:disabled { opacity: 0.5; cursor: default; }
   .primary { background: var(--accent-bg); border-color: var(--accent); }
   .btns { margin-left: auto; display: flex; gap: 3px; }
-  .btns button { font-size: 11px; }
+  .btns button { font-size: var(--small, 11px); }
   .actions .danger { margin-left: auto; color: var(--danger, #c0392b); }
-  .unsaved { font-size: 11px; color: var(--warn, #d08a00); }
-  .problem { color: var(--danger, #c0392b); font-size: 12px; margin: 0; }
-  .note { font-size: 12px; color: var(--muted); margin: 0; }
+  .unsaved { font-size: var(--small, 11px); color: var(--warn, #d08a00); }
+  .problem { color: var(--danger, #c0392b); font-size: var(--small, 12px); margin: 0; }
+  .note { font-size: var(--small, 12px); color: var(--muted); margin: 0; }
   .footer { position: sticky; bottom: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px 0 2px; background: var(--panel); border-top: 1px solid var(--line); }
 </style>

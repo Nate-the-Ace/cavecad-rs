@@ -67,7 +67,7 @@
 <style>
   .guide { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--accent); border-radius: var(--radius); }
   .head { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-  .muted { color: var(--muted); font-size: 12px; }
+  .muted { color: var(--muted); font-size: var(--small, 12px); }
   .say { margin: 0; font-size: 16px; font-weight: 700; color: var(--warn); }
   .say.done { color: var(--accent); }
   .dots { display: flex; align-items: center; gap: 6px; }
@@ -82,13 +82,13 @@
   .t.cov { fill: var(--accent); stroke: var(--accent); opacity: 0.85; }
   .t.next { stroke: var(--warn); stroke-width: 2.4; }
   .x { font-size: 8px; text-anchor: middle; fill: var(--text); font-weight: 700; }
-  .plus { font-size: 10px; text-anchor: middle; fill: var(--warn); font-weight: 700; }
+  .plus { font-size: var(--small, 10px); text-anchor: middle; fill: var(--warn); font-weight: 700; }
   .n, .cap { font-size: 7px; text-anchor: middle; fill: var(--muted); }
-  .list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; font-size: 12px; }
+  .list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 2px 10px; font-size: var(--small, 12px); }
   .list li { display: flex; align-items: center; gap: 4px; color: var(--muted); }
   .list li.cov { color: var(--text); }
   .list li.next { color: var(--warn); font-weight: 700; }
-  .box { width: 11px; height: 11px; border: 1px solid var(--muted); border-radius: 2px; display: inline-block; }
+  .box { width: 11px; height: 11px; border: 1px solid var(--muted); border-radius: var(--sq, 2px); display: inline-block; }
   .row { display: flex; flex-wrap: wrap; gap: 8px; }
   .row button { flex: 1; min-height: 40px; }
 </style>

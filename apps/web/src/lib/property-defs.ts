@@ -1,7 +1,7 @@
 // The properties of every kind of object (see `properties.ts`): what a station, a leg or splay, and a drawn object each
 // expose, classified into groups so a selection can show what it shares. A property that two kinds both have (the Note,
 // for instance) is ONE property here, which is what lets stations, legs and symbols be changed together.
-import { engine, SCAN_LOOK_DEFAULT, type ScanAlignment, type ScanLook, type ShotDetail, type ShotEdit, type StationDetail, type PhotoInfo, type VoiceNoteInfo, type MeasureInfo, type CaverRow, type LayerRow, type Scope, type TypeStyle } from './engine';
+import { engine, SCAN_LOOK_DEFAULT, type ScanAlignment, type ScanLook, type ScanSketch, type ShotDetail, type ShotEdit, type StationDetail, type PhotoInfo, type VoiceNoteInfo, type MeasureInfo, type CaverRow, type LayerRow, type Scope, type TypeStyle } from './engine';
 import { caverNameProp, noteByProp, photoByProp } from './caver-props';
 import { photoStationProp } from './photo-props';
 import { nearProps, stationProps } from './station-props';
@@ -16,14 +16,15 @@ import { trackAt } from './clip-track';
 import { deviceOffset, type TripDay } from './media-time';
 import type { TrackAt } from './media-span';
 import { voice } from './voice.svelte';
-import { parseScanRef, type ScanRef } from './scan-ref';
+import { SKETCH, parseScanRef, type ScanRef } from './scan-ref';
+import { sketchProps } from './sketch-props';
 import { cave } from './cave.svelte';
 import { isStampKind } from './symbols';
 import { noteProp, scanPage, type NoteData } from './note-prop';
 import { applyAll, applyTick, commonProps, type Prop, type Subject, type Value } from './properties';
 import { memberProps, parseMemberId, tripProps, type MemberData, type TripData, type TripSettingsIO } from './trip-props';
-import { placementFor, scanFitProp, scanLookProps, scanPageProps, type Placement, type ScanIO, type ScanPageData } from './scan-props';
-import { align, isHidden, setHidden } from './scans.svelte';
+import { WHOLE_PAGE, pagePlacement, scanFitProp, scanLookProps, scanPageProps, type Placement, type ScanIO, type ScanPageData } from './scan-props';
+import { isHidden, setHidden } from './scans.svelte';
 import { frameProps, gridProps, sheetProps, splitFrame, titleProps, type FrameData, type GridData, type SheetData } from './sheet-props';
 import { orderedScales } from './sheet.svelte';
 import { gridParams, gridSet, shownStations } from './section-grid.svelte';
@@ -54,6 +55,8 @@ export type VoiceSubject = Subject<VoiceNoteInfo> & { type: 'voice' };
 export type MeasureSubject = Subject<MeasureInfo> & { type: 'measure' };
 /** A caver of the cave, picked in the Cavers view (its Note is the note kept about them). */
 export type CaverSubject = Subject<CaverRow> & { type: 'caver' };
+/** A sketch on a scan page, looped in Scans (its pick id is a placed scan's, lib/scan-ref.ts). */
+export type SketchSubject = Subject<ScanSketch> & { type: 'sketch' };
 /** A trip (spec 2026-12-14-trips-scans-registry). */
 export type TripSubject = Subject<TripData> & { type: 'trip' };
 /** A person on a trip, by `<trip>\t<caver>` (lib/trip-props.ts `memberId`). */
@@ -70,7 +73,7 @@ export type SheetSubject = Subject<SheetData> & { type: 'sheet' };
 export type HaloSubject = Subject<HaloData> & { type: 'halo' };
 /** A layer picked in the Layers panel (id: the layer's; spec 2026-12-23-layers-design). */
 export type LayerSubject = Subject<LayerData> & { type: 'layer' };
-export type AnySubject = StationSubject | ShotSubject | DrawnSubject | ScanSubject | PhotoSubject | VoiceSubject | MeasureSubject | CaverSubject | TripSubject | MemberSubject | ScanPageSubject | FrameSubject | GridSubject | SheetSubject | HaloSubject | LayerSubject;
+export type AnySubject = StationSubject | ShotSubject | DrawnSubject | ScanSubject | SketchSubject | PhotoSubject | VoiceSubject | MeasureSubject | CaverSubject | TripSubject | MemberSubject | ScanPageSubject | FrameSubject | GridSubject | SheetSubject | HaloSubject | LayerSubject;
 
 const station = (s: Subject): StationDetail => s.data as StationDetail;
 const shot = (s: Subject): ShotDetail => s.data as ShotDetail;
@@ -442,8 +445,21 @@ const placeOf = (s: Subject): Placement | null => {
     const d = (s as ScanSubject).data;
     return { ref: d.ref, look: d.look, mode: d.align?.mode ?? null, matches: d.align?.anchors.length ?? 0 };
   }
+  if (s.type === 'sketch') {
+    const k = (s as SketchSubject).data;
+    return { ref: { trip: SKETCH, view: k.view, path: k.id }, look: k.look, mode: k.fit, matches: k.names.length };
+  }
   return s.type === 'scanpage' ? (s as ScanPageSubject).data.at : null;
 };
+/** Changes every placed sketch on a page as one undo step. */
+const eachOn = (page: string, change: (k: ScanSketch) => string): string =>
+  engine.editGroup(() => {
+    for (const k of engine.sketchList(cave.adjusted)) {
+      const r = k.page === page && k.spot ? change(k) : 'ok';
+      if (r !== 'ok') return r;
+    }
+    return 'ok';
+  });
 const scanIO: ScanIO = {
   setComplete: (paths, on) => engine.scanSetComplete(paths, on),
   // through the scans list, so a page hidden or shown leaves or comes back to the tree at once
@@ -451,9 +467,10 @@ const scanIO: ScanIO = {
     const m = setHidden(paths, on);
     return m ? `error: ${m}` : 'ok';
   },
-  setMode: (trip, view, path, mode) => engine.scanSetMode(trip, view, path, mode),
-  look: (trip, view, path) => engine.scanLook(trip, view, path) ?? SCAN_LOOK_DEFAULT,
-  setLook: (trip, view, path, look) => engine.scanSetLook(trip, view, path, look),
+  // a sketch keeps its own fit and look, under its id; a page's go to every sketch on it
+  setMode: (trip, view, path, mode) => (trip === WHOLE_PAGE ? eachOn(path, (k) => engine.sketchSetFit(k.id, mode)) : trip === SKETCH ? engine.sketchSetFit(path, mode) : engine.scanSetMode(trip, view, path, mode)),
+  look: (trip, view, path) => (trip === SKETCH || trip === WHOLE_PAGE ? engine.sketchList(cave.adjusted).find((k) => (trip === SKETCH ? k.id === path : k.page === path && k.spot))?.look : engine.scanLook(trip, view, path)) ?? SCAN_LOOK_DEFAULT,
+  setLook: (trip, view, path, look) => (trip === WHOLE_PAGE ? eachOn(path, (k) => engine.sketchSetLook(k.id, look)) : trip === SKETCH ? engine.sketchSetLook(path, look) : engine.scanSetLook(trip, view, path, look)),
 };
 /** The cave's trips as choices ([id, `date · name`]). */
 const tripChoices = (): [string, string][] => tripDays().map((t) => [t.id, tripLabel(t)]);
@@ -528,6 +545,7 @@ export const PROPERTIES: Prop[] = [
   ...layerProps({ set: (id, part, v) => engine.layerSet(id, part, v), linetypes: () => [...LINETYPE_LABELS.filter(([v]) => v !== ''), ...patternChoices('lines')] }, (s) => s.data as LayerData),
   scanFitProp(scanIO, placeOf),
   ...SCAN_PROPERTIES,
+  ...sketchProps({ setKind: (id, k) => engine.sketchSetKind(id, k), setDone: (id, on) => engine.sketchSetDone(id, on), setTurn: (id, t) => engine.sketchSetTurn(id, t) }, (s) => s.data as ScanSketch),
   ...scanPageProps(scanIO, pageOf, tripChoices, (m) => formatLength(m, cave.units, 2)),
   ...tripProps(tripIO, tripOfSubject, (m) => formatLength(m, cave.units, 1), stationChoices),
   ...memberProps(tripIO, memberOf),
@@ -562,7 +580,7 @@ export const PROPERTIES: Prop[] = [
       station: s.type === 'station' ? station(s) : undefined,
       shot: s.type === 'shot' ? shot(s) : undefined,
       drawn: s.type === 'drawn' ? drawn(s) : undefined,
-      scan: s.type === 'scan' ? { path: (s as ScanSubject).data.ref.path } : s.type === 'scanpage' ? { path: (s as ScanPageSubject).data.path } : undefined,
+      scan: s.type === 'scan' ? { path: (s as ScanSubject).data.ref.path } : s.type === 'scanpage' ? { path: (s as ScanPageSubject).data.path } : s.type === 'sketch' ? { path: (s as SketchSubject).data.page } : undefined,
       photo: s.type === 'photo' ? { caption: photoOf(s).caption } : undefined,
       voice: s.type === 'voice' ? { title: voiceOf(s).title } : undefined,
       measure: s.type === 'measure' ? { label: (s.data as MeasureInfo).label } : undefined,
@@ -635,9 +653,13 @@ export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn
       if (data) out.push({ type: 'drawn', id, data: { ...data, onLayer: on[i] ?? null } });
     });
   }
+  const sketches = sel.scans?.some((id) => parseScanRef(id)?.trip === SKETCH) ? engine.sketchList(cave.adjusted) : [];
   for (const id of sel.scans ?? []) {
     const ref = parseScanRef(id);
-    if (ref) out.push({ type: 'scan', id, data: { ref, look: engine.scanLook(ref.trip, ref.view, ref.path) ?? SCAN_LOOK_DEFAULT, align: engine.scanAlignment(ref.trip, ref.view, ref.path) } });
+    if (ref?.trip === SKETCH) {
+      const data = sketches.find((k) => k.id === ref.path);
+      if (data) out.push({ type: 'sketch', id, data });
+    } else if (ref) out.push({ type: 'scan', id, data: { ref, look: engine.scanLook(ref.trip, ref.view, ref.path) ?? SCAN_LOOK_DEFAULT, align: engine.scanAlignment(ref.trip, ref.view, ref.path) } });
   }
   if (sel.photos?.length) {
     const all = engine.photoList();
@@ -689,16 +711,16 @@ export function loadSubjects(sel: { stations?: string[]; shots?: string[]; drawn
   if (sel.scanPages?.length) {
     const pageTrips = engine.scanPageTrips();
     const done = new Set(engine.scanCompleted());
-    const view = align.view;
+    const all = engine.sketchList(cave.adjusted);
     for (const raw of sel.scanPages) {
       const path = scanPage(raw);
-      const ref = placementFor(path, engine.scanHolder(path), view, (t) => !!engine.scanAlignment(t, view, path) || !!engine.scanTrim(t, view, path));
-      const al = ref ? engine.scanAlignment(ref.trip, ref.view, ref.path) : null;
-      const at: Placement | null = ref ? { ref, look: engine.scanLook(ref.trip, ref.view, ref.path) ?? SCAN_LOOK_DEFAULT, mode: al?.mode ?? null, matches: al?.anchors.length ?? 0 } : null;
+      const mine = all.filter((k) => k.page === path);
+      const at = pagePlacement(path, mine);
+      const moved = mine.flatMap((k) => (k.moved === null ? [] : [k.moved]));
       out.push({
         type: 'scanpage',
         id: path,
-        data: { path, complete: done.has(path), hidden: isHidden(path), trips: pageTrips.find((p) => p.path === path)?.trips ?? [], at, drift: al?.drift ?? null },
+        data: { path, complete: done.has(path), hidden: isHidden(path), trips: pageTrips.find((p) => p.path === path)?.trips ?? [], at, drift: moved.length ? Math.max(...moved) : null },
       });
     }
   }

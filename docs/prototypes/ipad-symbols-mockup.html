@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPad in the cave: placing symbols</title>
+<style>
+  :root { --panel: #1b2733; --panel-2: #213040; --line: #374d62; --text: #ecf5fe; --muted: #a9b8c6; --accent: #188cff; --accent-bg: #2e455c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0e151c; color: var(--text); font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .page { max-width: 1700px; margin: 0 auto; padding: 16px 16px 60px; }
+  h1 { font-size: 22px; margin: 0; } h2 { font-size: 18px; margin: 32px 0 8px; } h3 { font-size: 15px; margin: 0 0 8px; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  svg.i { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .player { position: sticky; top: 0; z-index: 5; background: #0e151c; padding: 10px 0; display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+  .play { height: 40px; width: 104px; border: 0; border-radius: 20px; background: var(--accent); color: #fff; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+  .player input { flex: 1; min-width: 160px; height: 32px; accent-color: var(--accent); }
+  .set { display: flex; gap: 4px; } .set button { height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); color: var(--muted); }
+  .set button.on { background: var(--accent-bg); border-color: var(--accent); color: var(--text); }
+  .grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 14px; }
+  .cell { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #0e151c; }
+  .cell header { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .cell header b { font-size: 16px; } .cell header span { color: var(--muted); } .cell header button { margin-left: auto; }
+  .cell header button { width: 40px; height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel-2); display: grid; place-items: center; }
+  iframe { display: block; width: 100%; border: 0; }
+  .grid.one { grid-template-columns: 1fr; } .grid.one .cell:not(.big) { display: none; }
+  .item { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); margin: 10px 0; max-width: 932px; }
+  .pick { display: flex; flex-wrap: wrap; gap: 10px; } .pick button { min-height: 44px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); text-align: left; }
+  .n { color: var(--muted); margin-right: 6px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="maximize" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></symbol><symbol id="x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol><symbol id="play" viewBox="0 0 24 24"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></symbol><symbol id="pause" viewBox="0 0 24 24"><rect x="14" y="3" width="5" height="18" rx="1"/><rect x="5" y="3" width="5" height="18" rx="1"/></symbol></svg>
+<div class="page">
+  <h1>In the cave: placing symbols</h1>
+  <div class="player">
+    <button class="play" id="go"></button>
+    <input type="range" id="scrub" min="100" max="115" step="0.02" aria-label="Position in the demo">
+    <div class="set" id="size"><button data-v="1133x744">mini</button><button data-v="1180x820" class="on">11 inch</button><button data-v="1376x1032">13 inch</button></div>
+    <div class="set" id="hand"><button data-v="L" class="on">Left-handed</button><button data-v="R">Right-handed</button></div>
+  </div>
+  <div class="grid" id="grid"></div>
+
+  <h2>Questions</h2>
+  <div class="item" data-fb="s2-1"><h3><span class="n">1</span>Used last: always showing, or a section that closes like the rest?</h3><div class="pick"><button data-choice="Always">Always showing, one row (shown)</button><button data-choice="Section">A section that closes</button></div></div>
+  <div class="item" data-fb="s2-2"><h3><span class="n">2</span>Is this the right hold menu: Add to Faves, Place one, Size?</h3><div class="pick"><button data-choice="Yes">Yes</button><button data-choice="Change">Change it (say how)</button></div></div>
+</div>
+<script>
+const $ = (id) => document.getElementById(id), ic = (n) => `<svg class="i" aria-hidden="true"><use href="#${n}"/></svg>`;
+const CELLS = [['0', 'Landscape'], ['1', 'Portrait']];
+$('grid').innerHTML = CELLS.map(([way, k]) => `<section class="cell"><header><b>${k}</b><button title="Show larger" aria-label="Show ${k} larger">${ic('maximize')}</button></header><iframe title="${k}" src="ipad-cave-switch-mockup.html#embed&way=${way}"></iframe></section>`).join('');
+const cells = [...document.querySelectorAll('.cell')], demos = () => cells.map((c) => c.querySelector('iframe').contentWindow.demo).filter(Boolean);
+let T = 100, playing = false, last = 0, up = false;
+function draw() { for (const d of demos()) d.seek(T); $('scrub').value = T; }
+function fit() {
+  const one = $('grid').classList.contains('one');
+  for (const c of cells) { const f = c.querySelector('iframe'); f.style.height = (one ? innerHeight - 130 : Math.min(innerHeight - 150, 900)) + 'px'; }
+}
+function areas() {}
+function play(on) { playing = on; $('go').innerHTML = on ? ic('pause') + 'Pause' : ic('play') + 'Play'; last = performance.now(); if (on) requestAnimationFrame(tick); }
+function tick(now) { if (!playing) return; T += Math.min(0.1, (now - last) / 1000); last = now; if (T > 115) T = 100; draw(); requestAnimationFrame(tick); }
+$('go').onclick = () => play(!playing);
+$('scrub').oninput = (e) => { play(false); T = +e.target.value; draw(); };
+for (const id of ['size', 'hand']) $(id).onclick = (e) => { const b = e.target.closest('button'); if (!b) return; [...$(id).children].forEach((q) => q.classList.toggle('on', q === b)); for (const d of demos()) d.set(id, b.dataset.v); fit(); areas(); draw(); };
+$('grid').onclick = (e) => { const b = e.target.closest('header button'); if (!b) return; const c = b.closest('.cell'), on = !c.classList.contains('big'); cells.forEach((q) => q.classList.toggle('big', on && q === c)); $('grid').classList.toggle('one', on); b.innerHTML = ic(on ? 'x' : 'maximize'); b.title = on ? 'Show both' : 'Show larger'; fit(); draw(); };
+addEventListener('resize', () => { fit(); draw(); });
+fit(); play(false);
+addEventListener('load', () => { fit(); areas(); draw(); if (!matchMedia('(prefers-reduced-motion: reduce)').matches && location.hash !== '#hold') play(true); });
+</script>
+<script src="tools/feedback.js"></script>
+</body>
+</html>

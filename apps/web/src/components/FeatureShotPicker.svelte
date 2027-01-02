@@ -71,13 +71,13 @@
 
 <style>
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; z-index: 75; }
-  .box { width: min(560px, 94vw); max-height: 90vh; overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 10px; padding: 0 14px 14px; outline: none; }
+  .box { width: min(560px, 94vw); max-height: 90vh; overflow: auto; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: var(--sq, 10px); padding: 0 14px 14px; outline: none; }
   header { display: flex; align-items: center; justify-content: space-between; padding: 10px 0 4px; }
   header button { min-height: 40px; min-width: 40px; display: grid; place-items: center; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); }
-  .lab { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 8px 0; }
+  .lab { display: flex; align-items: center; gap: 8px; font-size: var(--fs, 13px); margin: 8px 0; }
   .lab input, .lab select { flex: 1; min-width: 0; min-height: 38px; padding: 0 8px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); font: inherit; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; }
-  .tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; min-height: 76px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: 11px; line-height: 1.2; text-align: center; }
+  .tile { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px; min-height: 76px; background: var(--panel-2); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius); cursor: pointer; font: inherit; font-size: var(--small, 11px); line-height: 1.2; text-align: center; }
   .tile:hover { border-color: var(--accent); }
   canvas { width: 44px; height: 44px; }
   @media (max-width: 600px) {

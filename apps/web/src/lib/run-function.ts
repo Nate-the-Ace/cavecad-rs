@@ -49,7 +49,7 @@ function arm(family: string, key: string) {
 const last = (family: string, fallback: string) => String(cave.options[`last.${family}`] ?? fallback);
 
 /** The history each panel keeps (CLAUDE.md: every panel that can be edited has its own Undo and Redo). */
-const PANEL_SCOPE: Record<string, Scope> = { map: 'map', profile: 'profile', section: 'section', sheet: 'sheets', stations: 'stations', notebook: 'notebook', scans: 'scans' };
+const PANEL_SCOPE: Record<string, Scope> = { map: 'map', profile: 'profile', section: 'section', sheet: 'sheets', notebook: 'notebook', scans: 'scans' };
 
 /**
  * The history Undo and Redo act on: that of the panel in use. Null when that panel keeps none (the Console, the

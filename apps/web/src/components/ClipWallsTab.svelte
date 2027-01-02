@@ -29,9 +29,7 @@
 {/if}
 
 <style>
-  .cut { display: flex; flex-direction: column; justify-content: center; gap: 4px; height: 100%; font-size: 12px; }
-  .row { display: flex; align-items: center; gap: 8px; height: 26px; white-space: nowrap; }
-  .name { min-width: 128px; color: var(--text); }
-  .cut :global(input) { padding: 2px 6px; width: 6em; }
-  .said { margin: 0; max-width: 300px; font-size: 12px; line-height: 1.35; color: var(--muted); white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .row { align-items: center; }
+  .name { min-width: 150px; padding: 0 10px; }
+  .said { margin: 0; align-self: center; padding: 0 10px; max-width: 320px; font-size: var(--fs, 13px); line-height: 1.3; color: var(--muted); white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 </style>

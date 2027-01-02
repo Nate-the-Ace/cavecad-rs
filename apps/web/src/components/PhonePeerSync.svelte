@@ -1,10 +1,14 @@
 <script lang="ts">
   // Phone-to-phone sync (lib/peer-link.svelte.ts): a button in the phone's top bar, and its sheet. The instruments
   // phone opens the link and taps Sync; the other phones Join. Native phone app only.
+  import { phone } from '../lib/phone.svelte';
   import { onDestroy } from 'svelte';
-  import { ArrowLeftRight, Check, Radio, RefreshCw, Search, Square } from '@lucide/svelte';
-  import { peer, startPeer, stopPeer, syncPeers, ago } from '../lib/peer-link.svelte';
-  import { cave } from '../lib/cave.svelte';
+  import { ArrowLeftRight, Check, Plus, Radio, RefreshCw, Search, Square } from '@lucide/svelte';
+  import { peer, startPeer, stopPeer, syncPeers, ago, giveTo, rolesChanged, tripHere } from '../lib/peer-link.svelte';
+  import { cave, changed } from '../lib/cave.svelte';
+  import { caveMode, setKept } from '../lib/cave-mode.svelte';
+  import { engine } from '../lib/engine';
+  import PhoneRole from './PhoneRole.svelte';
 
   let open = $state(false);
   let now = $state(Date.now());
@@ -23,6 +27,20 @@
             ? `Connecting to ${peer.detail || 'the instruments phone'}`
             : 'Looking for the instruments phone',
   );
+
+  const here = phone.on ? 'This phone' : 'This iPad';
+  const trip = $derived(tripHere());
+  let adding = $state('');
+  function addMember(e: Event) {
+    e.preventDefault();
+    const n = adding.trim();
+    if (!n) return;
+    const r = engine.tripAddMember(trip, n);
+    if (r.startsWith('error')) return void (peer.error = r.replace(/^error: /, ''));
+    adding = '';
+    changed();
+    rolesChanged();
+  }
 </script>
 
 <button class="sync" class:on={peer.mode !== 'off'} class:linked={linked > 0} aria-label="Phone sync: {status}" title="Phone sync" onclick={() => (open = true)}>
@@ -31,7 +49,7 @@
 
 {#if open}
   <div class="veil" role="presentation" onclick={() => (open = false)}></div>
-  <div class="sheet" role="dialog" aria-label="Phone sync">
+  <div class="sheet" class:mid={!phone.on} role="dialog" aria-label="Phone sync">
     <header><b>Phone sync</b><button class="done" onclick={() => (open = false)}>Done</button></header>
     <div class="row">
       <button class:on={peer.mode === 'hub'} onclick={() => startPeer('hub')} disabled={!cave.hasCave}><Radio size={18} /> Instruments phone</button>
@@ -45,13 +63,24 @@
     {/if}
     {#if linked && peer.allSame}<p class="line ok"><Check size={16} /> Every phone up to date</p>{/if}
     <div class="list">
+      {#if trip && peer.mode !== 'off'}
+        <div class="entry"><b>{here}</b></div>
+        <PhoneRole name={here} holder={caveMode.holder} {trip} onhold={(c) => setKept({ holder: c })} />
+      {/if}
       {#each peer.links as l (l.id)}
         <div class="entry">
           <b>{l.name}</b>
           <span>{#if l.same}<Check size={14} />{/if} synced {ago(peer.lastSync[l.name] ?? l.syncedAt, now)}</span>
         </div>
+        {#if trip && peer.mode === 'hub'}<PhoneRole name={l.name} holder={l.holder} {trip} disabled={!l.caughtUp} onhold={(c) => giveTo(l.id, c)} />{/if}
       {/each}
     </div>
+    {#if trip && peer.mode === 'hub'}
+      <form class="add" onsubmit={addMember}>
+        <input bind:value={adding} placeholder="Add a caver" aria-label="Add a caver" autocapitalize="words" autocomplete="off" />
+        <button type="submit" disabled={!adding.trim()} aria-label="Add"><Plus size={18} /></button>
+      </form>
+    {/if}
     {#if peer.last}<p class="line">{peer.last}</p>{/if}
   </div>
 {/if}
@@ -65,8 +94,9 @@
   .sheet {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 51; max-height: 75vh; display: flex; flex-direction: column; gap: var(--p-gap);
     padding: var(--p-pad) var(--p-pad) calc(var(--p-pad) + env(safe-area-inset-bottom)); box-sizing: border-box;
-    background: var(--panel); color: var(--text); border-top: 1px solid var(--line); border-radius: 12px 12px 0 0;
+    background: var(--panel); color: var(--text); border-top: 1px solid var(--line); border-radius: var(--p-radius) var(--p-radius) 0 0;
   }
+  .sheet.mid { left: 50%; right: auto; top: 50%; bottom: auto; transform: translate(-50%, -50%); width: min(560px, calc(100% - 24px)); padding-bottom: var(--p-pad); border: 1px solid var(--line); border-radius: 0; } /* the iPad: in the middle */
   header { display: flex; align-items: center; justify-content: space-between; padding-left: 4px; flex: none; }
   .row { display: flex; gap: var(--p-gap); align-items: center; flex: none; }
   .row > * { flex: 1 1 0; min-width: 0; }
@@ -80,6 +110,8 @@
   .line.warn { color: var(--warn); }
   .line.ok { color: var(--accent); }
   .list { overflow-y: auto; touch-action: pan-y; }
-  .entry { display: flex; justify-content: space-between; gap: 8px; padding: 6px 2px; border-bottom: 1px solid var(--line); font-size: var(--p-font-small); }
+  .add { display: flex; flex: none; }
+  .add input { flex: 1; min-width: 0; min-height: 44px; padding: 0 8px; border: 1px solid var(--line); border-right: 0; border-radius: 0; background: var(--panel-2); color: var(--text); font: inherit; font-size: 16px; box-sizing: border-box; }
+  .entry { display: flex; justify-content: space-between; gap: 8px; padding: 8px 2px 4px; font-size: var(--p-font-small); }
   .entry span { color: var(--muted); display: inline-flex; align-items: center; gap: 4px; }
 </style>

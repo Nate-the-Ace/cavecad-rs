@@ -4,6 +4,9 @@
   // note already has text (growing while the phone makes it, then editable), the note-by slot, Re-record (after a
   // recording) and Done; Remove when opened from Notes. Language and Transcribe again are folded under Transcript options. Title, station and text are written as edits in `scope`: the
   // same settings the property registry edits (lib/property-defs.ts), so nothing here is a setting of its own.
+  import { shade, up } from '../lib/motion';
+  import { centered } from '../lib/centered';
+  import { phone } from '../lib/phone.svelte';
   import { ChevronRight, Play, Square } from '@lucide/svelte';
   import { cave, changed } from '../lib/cave.svelte';
   import { engine, type Scope } from '../lib/engine';
@@ -74,11 +77,14 @@
     changed();
     onremove?.();
   }
+
+  const sheet = (n: Element) => (phone.on ? up(n) : shade(n)); // on the computer it stands in the middle
 </script>
 
 {#if n}
-  <div class="veil" role="presentation" onclick={() => leave(onclose)}></div>
-  <div class="sheet" role="dialog" aria-label="Voice note at {n.station_label}">
+  <div class:mid={!phone.on} use:centered>
+  <div class="veil" transition:shade|global role="presentation" onclick={() => leave(onclose)}></div>
+  <div class="sheet" transition:sheet|global role="dialog" aria-label="Voice note at {n.station_label}">
     <header>
       {#if onrerecord}<button class="ghost" onclick={() => leave(onrerecord)}>Re-record</button>{:else}<span></span>{/if}
       <b>Voice note at {n.station_label || 'no station'}</b>
@@ -91,7 +97,8 @@
       <div class="bar" aria-hidden="true">{#each BARS as h, i (i)}<i class:p={i / BARS.length < played} style:height="{h}%"></i>{/each}</div>
       <span class="meta">{missing ? (voice.status[n.id] === 'loading' ? 'Loading…' : `${shortNotePath(n.path)} missing`) : clock(n.seconds)}</span>
     </div>
-    <label class="f"><span>Title</span><input bind:value={title} placeholder="Optional" onblur={saveTitle} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
+    <div class="two" class:one={phone.on}>
+    <label class="f"><span>Title</span><input bind:value={title} placeholder={phone.on ? 'Title' : 'Optional'} onblur={saveTitle} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></label>
     <label class="f">
       <span>Station</span>
       <select value={n.station ?? ''} onchange={(e) => move(e.currentTarget.value)}>
@@ -99,6 +106,7 @@
         {#each stations as s (s.id)}<option value={s.id}>{s.label}</option>{/each}
       </select>
     </label>
+    </div>
     {#if showText}
       <label class="f">
         <span>Text{#if making} <em>(being made on this device…)</em>{/if}</span>
@@ -124,25 +132,34 @@
     {#if onremove}<button class="rm" onclick={remove}>Remove</button>{/if}
     {#if message}<p class="msg" role="status">{message}</p>{/if}
   </div>
+  </div>
 {/if}
 
 <style>
   .veil { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.35); z-index: 40; }
-  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 88%; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); background: var(--panel); border-radius: 14px 14px 0 0; box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.2); max-width: 560px; margin: 0 auto; }
+  .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 41; max-height: 88%; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px calc(16px + env(safe-area-inset-bottom)); background: var(--panel); border-radius: var(--sq, 14px 14px 0 0); box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.2); max-width: 560px; margin: 0 auto; }
+  .mid > .veil { z-index: 70; }
+  .mid > .sheet { z-index: 71; top: var(--mid); bottom: auto; transform: translateY(-50%); max-height: min(88%, var(--tall)); width: min(560px, calc(100% - 24px)); box-sizing: border-box; padding-bottom: 14px; border: 1px solid var(--line); border-radius: 0; }
+  .two { display: contents; }
+  .two.one { display: flex; align-items: flex-start; border: 1px solid var(--line); }
+  .one .f { flex: 1; min-width: 0; }
+  .one .f + .f { flex: none; max-width: 40%; border-left: 1px solid var(--line); }
+  .one .f > span:first-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .one :is(input, select) { width: 100%; height: 44px; padding: 0 12px; border: 0; border-radius: 0; background: var(--panel-2); font-size: 17px; }
   header { display: flex; justify-content: space-between; align-items: center; }
   header button { min-height: 40px; padding: 0 10px; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
   header .done { font-weight: 700; }
-  .player { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+  .player { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--sq, 10px); background: var(--panel-2); }
   .play { width: 36px; height: 36px; flex: none; display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent); color: #fff; cursor: pointer; }
   .play:disabled { background: var(--muted); opacity: 0.6; }
   .bar { flex: 1; height: 26px; display: flex; align-items: center; gap: 2px; }
-  .bar i { flex: 1; background: var(--accent); opacity: 0.45; border-radius: 2px; }
+  .bar i { flex: 1; background: var(--accent); opacity: 0.45; border-radius: var(--sq, 2px); }
   .bar i.p { opacity: 1; }
   .f { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); }
   .f input, .f select, .f textarea { min-height: 40px; font: inherit; font-size: 15px; color: var(--text); }
   .f em { font-style: normal; }
   .meta { margin: 0; font-size: 12px; color: var(--muted); white-space: nowrap; }
-  .again { align-self: flex-start; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); color: var(--text); font: inherit; cursor: pointer; }
+  .again { align-self: flex-start; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--sq, 10px); background: var(--panel-2); color: var(--text); font: inherit; cursor: pointer; }
   .rm { align-self: flex-start; min-height: 40px; border: 0; background: none; color: #e5484d; font: inherit; cursor: pointer; }
   .msg { margin: 0; font-size: 12px; }
   .opts { display: flex; flex-direction: column; gap: 10px; }

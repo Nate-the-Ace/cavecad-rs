@@ -65,7 +65,7 @@ ok(whatName({ ...none, trips: 1 }) === 'Trip' && whatName({ ...none, trips: 3 })
 ok(ids({ ...none, trips: 1 }) === 'open-page,trip-scans,delete-trip,undo-notebook,done', 'one trip: Open page, Scans, Delete trip, Undo, Done');
 ok(ids({ ...none, trips: 3 }) === 'trip-scans,undo-notebook,done', 'three trips: Scans, Undo, Done');
 ok(ids({ ...none, members: 1 }) === 'cavers,take-off,undo-notebook,done' && ids({ ...none, members: 2 }) === 'take-off,undo-notebook,done', 'members: Cavers for one, Take off trip');
-ok(ids({ ...none, pages: 2 }) === 'align,trim,undo-scans,done', 'pages: Align and Trim (greyed unless one linked page), Undo');
+ok(ids({ ...none, pages: 2 }) === 'open-page,undo-scans,done', 'pages: Open in Scans (greyed unless one page), Undo');
 ok(ids({ ...none, scans: 2 }) === 'undo-scans,done' && ids({ ...none, stations: 1, scans: 1 }) === 'undo-stations,undo-scans,done', 'placed scans: the Scans undo');
 // a switch drawn as a button
 ok(pressState({ value: true, various: false }) === 'on', 'on');
