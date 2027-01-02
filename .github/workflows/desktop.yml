@@ -6,7 +6,9 @@
 # Test builds for admins (the "dev" update channel): `gh workflow run desktop.yml --ref <branch> -f channel=dev`
 # puts them on the draft release "desktop-dev" instead; then `deploy/update-downloads.sh --dev` offers them to
 # admins only. Both channels share the run number, so versions never go backwards across them.
-# The apps are not code-signed yet: macOS and Windows will warn the first time one is opened.
+# The Mac app is signed with Nathan's Developer ID and notarized by Apple (secrets APPLE_*; docs/MAC-SIGNING.md). A Mac
+# build without them fails on purpose: Tauri alone would only warn and ship an app macOS refuses to open.
+# The Windows app is not code-signed yet: Windows will warn the first time it is opened.
 # Each build is versioned <milestone>.<n>, n counting this milestone's builds from 0: apps/desktop/milestone.json holds
 # the milestone (0.2) and the run number of its first build; a new milestone sets both (firstRun = the next run's
 # number), so versions never go backwards. Its updates are signed with the CaveCAD update key (secrets
@@ -92,7 +94,24 @@ jobs:
             gh release delete-asset "$RELEASE_TAG" "$f" --yes --repo "$GITHUB_REPOSITORY" || echo "no earlier $f to remove"
           done
 
+      # Stops here when a secret is missing, and puts the notarization key in a file, which is how Apple's tool wants it
+      - name: Check the Apple signing secrets
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: |
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_KEY_ID APPLE_API_ISSUER APPLE_API_KEY_P8; do
+            [ -n "${!v}" ] || { echo "::error::secret $v is not set (docs/MAC-SIGNING.md)"; exit 1; }
+          done
+          (umask 077; printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8")
+
       - uses: tauri-apps/tauri-action@v0
+        id: tauri
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # signs each update file (the app refuses any update not signed with this key; its public half is in
@@ -100,6 +119,14 @@ jobs:
           # each would replace the others' entries; the `updates` job below writes it once, for every platform.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # Mac only (the other builds ignore these): Tauri signs the app, has Apple notarize it, and staples the ticket to
+          # it. It stops if the certificate is not the kind named here.
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: Developer ID Application
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY_PATH: ${{ runner.temp }}/AuthKey.p8
           # accounts: the offline pass's public key, CaveCAD's sign-in page, and the API host the desktop app calls
           VITE_PASS_PUBLIC_KEY: ${{ vars.PASS_PUBLIC_KEY }}
           VITE_SIGNIN_URL: ${{ vars.SIGNIN_URL }}
@@ -110,7 +137,7 @@ jobs:
           projectPath: apps/desktop
           tagName: ${{ env.RELEASE_TAG }}
           releaseName: ${{ inputs.channel == 'dev' && 'CaveCAD desktop (test build, admins)' || 'CaveCAD desktop (latest build)' }}
-          releaseBody: Unsigned builds of the CaveCAD desktop app. macOS and Windows warn the first time you open one. Built from the commit this release's tag points at.
+          releaseBody: Builds of the CaveCAD desktop app. The Mac app is signed and notarized; Windows warns the first time you open it. Built from the commit this release's tag points at.
           releaseDraft: true
           prerelease: true
           # test builds: the localhost debug bridge (src-tauri/src/bridge.rs) and a window that keeps running when covered
@@ -119,6 +146,37 @@ jobs:
           # name the action ignores, so all three builds uploaded a latest.json at once and two of them failed with
           # "already_exists" (the installers were on the release; the `updates` job below was skipped)
           includeUpdaterJson: false
+
+      # Tauri notarizes the app but not the .dmg around it. The .dmg gets its own ticket here and replaces the uploaded one
+      # (the update file is not touched, so its update signature stays right). Then both are checked as a Mac would.
+      - name: Notarize the .dmg and check what people will download
+        if: matrix.platform == 'macos-latest'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARTIFACTS: ${{ steps.tauri.outputs.artifactPaths }}
+          KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          DMG=$(jq -r '.[] | select(endswith(".dmg"))' <<<"$ARTIFACTS")
+          UPDATE=$(jq -r '.[] | select(endswith(".app.tar.gz"))' <<<"$ARTIFACTS")
+          [ -f "$DMG" ] && [ -f "$UPDATE" ] || { echo "::error::no .dmg or update file in $ARTIFACTS"; exit 1; }
+          mkdir "$RUNNER_TEMP/update" && tar -xzf "$UPDATE" -C "$RUNNER_TEMP/update"
+          APP="$RUNNER_TEMP/update/CaveCAD.app"
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          xcrun stapler validate "$APP"
+          spctl --assess --type execute --verbose=2 "$APP"
+          xcrun notarytool submit "$DMG" --wait --timeout 30m \
+            --key "$RUNNER_TEMP/AuthKey.p8" --key-id "$KEY_ID" --issuer "$ISSUER"
+          # fails if Apple refused it: there is then no ticket to staple
+          xcrun stapler staple "$DMG"
+          spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
+          gh release upload "$RELEASE_TAG" "$DMG" --clobber --repo "$GITHUB_REPOSITORY"
+
+      - name: Remove the Apple key
+        if: always() && matrix.platform == 'macos-latest'
+        shell: bash
+        run: rm -f "$RUNNER_TEMP/AuthKey.p8"
 
   # The update list (latest.json) for every platform, once all three builds are on the release.
   updates:
@@ -141,7 +199,7 @@ jobs:
             -p "CaveCAD_${VERSION}_amd64.AppImage.sig" -p "CaveCAD_${VERSION}_amd64.deb.sig" -p "CaveCAD-${VERSION}-1.x86_64.rpm.sig" \
             -p "CaveCAD_${VERSION}_x64-setup.exe.sig" -p "CaveCAD_${VERSION}_x64_en-US.msi.sig"
           python3 ../deploy/make-latest-json.py "$VERSION" \
-            "Unsigned builds of the CaveCAD desktop app. macOS and Windows warn the first time you open one. Built from the commit this release's tag points at." \
+            "Builds of the CaveCAD desktop app. The Mac app is signed and notarized; Windows warns the first time you open it. Built from the commit this release's tag points at." \
             "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG" > latest.json
           python3 -c "import json; p=json.load(open('latest.json'))['platforms']; assert len(p) == 11, p; print(sorted(p))"
           gh release upload "$RELEASE_TAG" latest.json --clobber --repo "$GITHUB_REPOSITORY"
